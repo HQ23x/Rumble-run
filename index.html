@@ -5111,6 +5111,8 @@ let save=loadSave();
 function loadSave(){ try{const s=JSON.parse(lsGet(SAVE_KEY)); if(s&&s.settings) return Object.assign({},defaultSave,s,{settings:Object.assign({},defaultSave.settings,s.settings),best:s.best||{}});}catch(e){} return JSON.parse(JSON.stringify(defaultSave)); }
 function persist(){ lsSet(SAVE_KEY, JSON.stringify(save)); }
 const S=save.settings;
+// Phones start on Low graphics the first time (players can still pick Medium/High in Settings).
+try{ if(!lsGet(SAVE_KEY) && window.matchMedia && matchMedia('(pointer:coarse)').matches) S.quality='low'; }catch(e){}
 
 /* ============================ AUDIO ============================ */
 const Audio2={ ctx:null, master:null, musicGain:null, sfxGain:null, musicTimer:null, started:false,
@@ -15534,6 +15536,46 @@ function turn(b, x,y,z, ang){ if(!b||!b.parent) return;
   Player.model.getWorldQuaternion(_mq); _ax.set(x,y,z).applyQuaternion(_mq);          // model axis -> world
   b.parent.getWorldQuaternion(_pq); _ax.applyQuaternion(_pq.invert()).normalize();      // world -> parent space
   b.quaternion.premultiply(_q.setFromAxisAngle(_ax, ang)); }
+
+/* Floppy ears + tail: the Mixamo clips don't move these extra bones, so we drive them
+   here with simple springs. Ears trail back with speed and lift when falling; the tail
+   wags faster when running, and each segment lags the one before it. */
+const SEC={ rest:null, wagT:0, hist:[] };
+function spring(s, k, target, dt){ s.v+=((target-s.x)*k - s.v*2*Math.sqrt(k))*dt; s.x+=s.v*dt; }
+const sp={ back:{x:0,v:0}, out:{x:0,v:0} };
+function secondary(dt){
+  const names=['EarL','EarR','Tail1','Tail2','Tail3'];
+  if(!SEC.rest){ SEC.rest={}; for(const n of names){ const b=bone(n); if(b) SEC.rest[n]=b.quaternion.clone(); } }
+  for(const n in SEC.rest) bone(n).quaternion.copy(SEC.rest[n]);       // clips don't touch them: start from rest each frame
+  const Pl=Player, v=Pl.vel||{x:0,y:0,z:0}, speed=Math.hypot(v.x,v.z), run=Math.min(1,speed/8), air=!Pl.grounded;
+  // ears: back with speed, out/up when falling, a little bounce with the stride
+  spring(sp.back, 60, run*.45 + (air? .15:0), dt);
+  spring(sp.out, 45, Math.max(0, Math.min(.9, -v.y*.07)) + (curName==='djump'? .5:0), dt);
+  const bob=Math.sin(SEC.wagT*12)*.08*run;
+  turn(bone('EarL'), 1,0,0, sp.back.x+bob); turn(bone('EarL'), 0,0,1, -sp.out.x);
+  turn(bone('EarR'), 1,0,0, sp.back.x-bob); turn(bone('EarR'), 0,0,1,  sp.out.x);
+  // tail: wag about the up axis; segments replay the base motion a little later
+  SEC.wagT+=dt*(5+9*run);
+  const wag=Math.sin(SEC.wagT)*(.25+.35*run); SEC.hist.push(wag); if(SEC.hist.length>12) SEC.hist.shift();
+  const at=k=>SEC.hist[Math.max(0,SEC.hist.length-1-k)];
+  turn(bone('Tail1'), 0,1,0, wag); turn(bone('Tail2'), 0,1,0, at(4)*.8); turn(bone('Tail3'), 0,1,0, at(8)*.9);
+  if(air) turn(bone('Tail1'), 1,0,0, Math.max(-.5, Math.min(.5, v.y*.04)));            // tail lifts/drops with the jump
+}
+
+/* Sounds for the new moves (footsteps/landing already exist in RR44): a whoosh on the
+   double-jump flip and when letting go of a vine, and a swish each time the vine swings
+   through the bottom of its arc. */
+let sndPrev='', swingSide=0;
+function whoosh(vol, freq){ try{ if(typeof Audio2!=='undefined' && Audio2.noise) Audio2.noise(.22, vol, freq); }catch(e){} }
+function moveSounds(){
+  if(curName!==sndPrev){
+    if(curName==='djump') whoosh(.3, 1400);
+    if(curName==='swingoff') whoosh(.25, 900);
+    sndPrev=curName; }
+  if(curName==='swing'){ const sp=(window.RR44||{}).x45&&RR44.x45.sp, v=sp&&sp.vine&&sp.vine.v;
+    if(v){ const side=Math.sign(v.th); if(side && swingSide && side!==swingSide && Math.abs(v.w)>.6) whoosh(Math.min(.3,.08+Math.abs(v.w)*.08), 700); swingSide=side||swingSide; } }
+  else swingSide=0;
+}
 function slipOverlay(w, t){
   const wob=Math.sin(t*9);
   turn(bone('Spine'),  1,0,0, -0.22*w); turn(bone('Spine1'), 1,0,0, -0.18*w);         // lean back
@@ -15559,11 +15601,29 @@ const _ua=Player.updateAnim; Player.updateAnim=function(dt){ const r=_ua.apply(t
       play(clip, clip==='djump'? .04 : clip==='jump'? .08 : .15);
       if(curName==='run' && cur){ const v=Player.vel; cur.setEffectiveTimeScale(Math.max(.7, Math.min(1.6, Math.hypot(v.x,v.z)/8))); }
       mixer.update(dt);
-      slipW+=((want==='slip'?1:0)-slipW)*Math.min(1,dt*10); slipT+=dt; if(slipW>.01) slipOverlay(slipW, slipT); } }catch(e){ console.warn('[RR50] anim',e); }
+      slipW+=((want==='slip'?1:0)-slipW)*Math.min(1,dt*10); slipT+=dt; if(slipW>.01) slipOverlay(slipW, slipT);
+      if(bone('EarL')||bone('Tail1')) secondary(dt);
+      moveSounds(); } }catch(e){ console.warn('[RR50] anim',e); }
   return r; };
 let force='';
 const api={ get state(){ return curName; }, get slipW(){ return slipW; }, bone:n=>bone(n), clips:()=>Object.keys(CLIPS), force:s=>{ force=s||''; } };   // force: testing aid, e.g. RR50.force('slip')
 window.RR50=api;
+})();
+</script>
+<script>
+/* Phones: if a level runs below ~35 fps for a few seconds on Medium/High, drop to Low once
+   (saved, and still changeable in Settings). Touch devices only, so desktops are never changed. */
+(function installAutoQuality(){
+  if(typeof S==='undefined' || typeof applyQuality!=='function') return;
+  let coarse=false; try{ coarse=matchMedia('(pointer:coarse)').matches; }catch(e){}
+  if(!coarse) return;
+  let last=performance.now(), acc=0, frames=0, done=false;
+  (function tick(now){ if(done) return; requestAnimationFrame(tick);
+    const dt=now-last; last=now; if(typeof Game==='undefined' || Game.state!=='play' || document.hidden || dt>250){ acc=0; frames=0; return; }
+    acc+=dt; frames++;
+    if(acc>4000){ const fps=frames*1000/acc; acc=0; frames=0;
+      if(fps<35 && S.quality!=='low'){ S.quality='low'; try{ applyQuality(); persist(); }catch(e){} done=true; console.info('[auto-quality] low fps ('+fps.toFixed(0)+'), switched to Low'); } }
+  })(last);
 })();
 </script>
 </body>
