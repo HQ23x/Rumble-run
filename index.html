@@ -446,7 +446,7 @@
     <div class="setting"><label>Touch Controls</label><div class="toggle" id="tgTouch"></div></div>
     <div class="setting"><label>Graphics Quality</label>
       <select id="quality" class="btn small ghost" style="padding:8px;">
-        <option value="high">High</option><option value="med" selected>Medium</option><option value="low">Low</option>
+        <option value="auto" selected>Auto (detect phone / PC)</option><option value="low">Phone</option><option value="med">Phone+ / Laptop</option><option value="high">PC</option><option value="ultra">PC Ultra</option>
       </select>
     </div>
     <div class="row" style="margin-top:18px;"><button class="btn small" id="settingsBack">‹ Back</button></div>
@@ -5111,6 +5111,12 @@ let save=loadSave();
 function loadSave(){ try{const s=JSON.parse(lsGet(SAVE_KEY)); if(s&&s.settings) return Object.assign({},defaultSave,s,{settings:Object.assign({},defaultSave.settings,s.settings),best:s.best||{}});}catch(e){} return JSON.parse(JSON.stringify(defaultSave)); }
 function persist(){ lsSet(SAVE_KEY, JSON.stringify(save)); }
 const S=save.settings;
+// Phones start on Low graphics the first time (players can still pick Medium/High in Settings).
+// Graphics tier: S.gfx is the player's choice (auto/low/med/high/ultra); S.quality is the effective low/med/high used everywhere.
+const GFX={ phone:(()=>{ try{ return matchMedia('(pointer:coarse)').matches||/Android|iPhone|iPad|iPod/i.test(navigator.userAgent); }catch(e){ return false; } })() };
+GFX.resolve=function(){ const g=S.gfx||'auto'; S.quality = g==='auto' ? (GFX.phone?'low':'high') : g==='ultra' ? 'high' : g; GFX.ultra = g==='ultra'; GFX.tier = GFX.ultra?'ultra':S.quality; return GFX.tier; };
+if(!S.gfx) S.gfx='auto';
+GFX.resolve(); window.GFX=GFX;
 
 /* ============================ AUDIO ============================ */
 const Audio2={ ctx:null, master:null, musicGain:null, sfxGain:null, musicTimer:null, started:false,
@@ -7241,7 +7247,7 @@ function sideWall(d0,d1,side,color,h){ h=h||10; const len=Math.abs(d1-d0); const
    ALL of it is visual-only (never added as a solid) and sits beyond x|6| so it
    cannot block the player, the bonus routes (max x~8 are above it), or the camera. */
 /* foliage density scales with graphics quality so weak devices stay smooth */
-function densScale(){ return (S&&S.quality==='low')?0.22 : (S&&S.quality==='med')?0.42 : 0.68; }
+function densScale(){ return (S&&S.quality==='low')?0.22 : (S&&S.quality==='med')?0.42 : (window.GFX&&GFX.ultra)?0.9 : 0.68; }
 
 function buildEnclosure(theme, len){
   len=len||130; const z0=12, z1=-(len+24); const cz=(z0+z1)/2, depth=Math.abs(z1-z0);
@@ -10660,7 +10666,8 @@ function updateHazards(dt){ const P=Player; const py=P.pos.y+0.85;
     if(h.type==='crusher'){ h.t0+=dt*h.spd; const ph=(Math.sin(h.t0)+1)/2;
       const y=lerp(h.top,h.low,Math.pow(ph,0.6)); h.head.position.y=y;
       const dx=Math.abs(P.pos.x-h.x), dz=Math.abs(P.pos.z-h.z);
-      if(dx<h.w/2+P.radius && dz<h.dep/2+P.radius && y<h.low+1.8 && py<y+1.2 && P.invuln<=0) Player.hurt({x:(P.pos.x-h.x)||1,z:0});
+      // hurt exactly where the visible head is: box w x 1.4 x dep*.6 centred on y, spikes down to y-1.2; player body ~1.9 tall
+      if(dx<h.w/2+P.radius*.6 && dz<h.dep*.3+P.radius*.6 && py<y+.7 && py+1.9>y-1.2 && P.invuln<=0) Player.hurt({x:(P.pos.x-h.x)||1,z:0});
     } else if(h.type==='fire'){ h.t0+=dt; const cyc=h.onT+h.offT; const on=(h.t0%cyc)<h.onT; h.flame.visible=on;
       if(on){ h.flame.scale.y=0.7+0.3*Math.sin(h.t0*20);
         const dx=Math.abs(P.pos.x-h.x), dz=Math.abs(P.pos.z-h.z);
@@ -11095,7 +11102,7 @@ function wireUI(){
   const vol=$('volMaster'); vol.value=Math.round(S.volume*100);
   vol.addEventListener('input',()=>{ S.volume=vol.value/100; Audio2.apply(); persist(); });
   bindToggle('tgMusic','music'); bindToggle('tgSfx','sfx'); bindToggle('tgShake','shake'); bindToggle('tgTouch','touch');
-  const q=$('quality'); q.value=S.quality; q.addEventListener('change',()=>{ S.quality=q.value; applyQuality(); persist(); });
+  const q=$('quality'); q.value=S.gfx||'auto'; q.addEventListener('change',()=>{ S.gfx=q.value; GFX.resolve(); applyQuality(); persist(); });
 }
 
 /* ============================ BOOT ============================ */
@@ -12515,16 +12522,17 @@ if(typeof Particles!=='undefined'){
 // quality tiers: low = direct render, med = shadows + FXAA/grade + half-res bloom, high = sharper shadows + full bloom
 applyQuality=function RR44_applyQuality(){
   const q=qual();
-  pixelCap = q==='high'?1.5 : q==='med'?1.0 : .75;
+  const U=!!(window.GFX&&GFX.ultra);
+  pixelCap = U?2 : q==='high'?1.5 : q==='med'?1.0 : .75;
   renderer.setPixelRatio(Math.min(devicePixelRatio||1,pixelCap));
   const sh=q!=='low';
   const changed = renderer.shadowMap.enabled!==sh;
   renderer.shadowMap.enabled=sh; renderer.shadowMap.type=THREE.PCFSoftShadowMap;
   renderer.outputEncoding=THREE.sRGBEncoding; renderer.toneMapping=THREE.ACESFilmicToneMapping;
   if(typeof sun!=='undefined' && sun){
-    sun.castShadow=sh; const s=q==='high'?2048:1024;
+    sun.castShadow=sh; const s=U?4096:q==='high'?2048:1024;
     if(sun.shadow.mapSize.x!==s){ sun.shadow.mapSize.set(s,s); if(sun.shadow.map){ sun.shadow.map.dispose(); sun.shadow.map=null; } }
-    const e=q==='high'?24:18, c=sun.shadow.camera; c.left=-e; c.right=e; c.top=e; c.bottom=-e; c.near=1; c.far=90; c.updateProjectionMatrix();
+    const e=U?32:q==='high'?24:18, c=sun.shadow.camera; c.left=-e; c.right=e; c.top=e; c.bottom=-e; c.near=1; c.far=90; c.updateProjectionMatrix();
     sun.shadow.bias=-.0004; sun.shadow.normalBias=.03; sun.shadow.radius=q==='high'?3:2;
   }
   if(changed && scene) scene.traverse(o=>{ if(o.material){ (Array.isArray(o.material)?o.material:[o.material]).forEach(m=>m.needsUpdate=true); } });
@@ -13176,7 +13184,11 @@ function buildLilyPad(s,i){ const m=s.mesh; padMats();
     for(let k=0;k<7;k++){ const p=new THREE.Mesh(G_SPH(),PADM.petal); const a=k/7*TAU; p.scale.set(.1,.07,.22); p.position.set(Math.cos(a)*.18,.1,Math.sin(a)*.18); p.rotation.y=-a+Math.PI/2; p.rotation.x=-.5; f.add(p); }
     for(let k=0;k<5;k++){ const p=new THREE.Mesh(G_SPH(),PADM.petal); const a=k/5*TAU+.3; p.scale.set(.07,.06,.15); p.position.set(Math.cos(a)*.09,.2,Math.sin(a)*.09); p.rotation.y=-a+Math.PI/2; p.rotation.x=-.9; f.add(p); }
     const h=new THREE.Mesh(G_SPH(),PADM.heart); h.scale.setScalar(.08); h.position.y=.22; f.add(h); g.add(f); }
-  m.add(g); }
+  m.add(g);
+  // the pad inherits the platform mesh's scale, so it can render wider than its collision box: grow the box to the pad
+  // (square half-size .8 x radius keeps the corners close to the round edge)
+  try{ m.updateMatrixWorld(true); const b=new THREE.Box3().setFromObject(body), r=Math.min(b.max.x-b.min.x,b.max.z-b.min.z)/2;
+    if(r*.8>s.h.x+.1){ s.h.x=s.h.z=r*.8; if(s.data&&s.data.base) s.data.h0=s.h.x; } }catch(_){} }
 let _gb=null,_gs=null; const G_BOX=()=>_gb||(_gb=new THREE.BoxGeometry(1,1,1)); const G_SPH=()=>_gs||(_gs=new THREE.SphereGeometry(1,10,8));
 
 /* ---------------- lily pads ---------------- */
@@ -13561,6 +13573,36 @@ const ROSTER={
   citadel:{walk:['sentinel','knight'], fly:['mine','mine',false]},
 };
 RR.ROSTER=ROSTER;
+/* ---------- RR51: sculpted enemy models (assets/models/enemies/<name>.glb, TRELLIS + tools/blender/clean_enemies.py).
+   Each GLB is 1 unit tall, feet at 0, front +z. It is sized to the height of the code-built model it
+   replaces, so hitboxes and spawn heights stay the same. Until a file loads, the code-built one is used. */
+(function(){
+  const NAMES=['boar','beetle','puffmoth','sentinel','clay','scarab','drone','boltbot','buzzdrone','sheep','kite','crab','jelly','slug','bat','penguin','owl','frog','wisp','soldier','gearcopter','knight','mine'];
+  const SRC={}, FIT={}, MODELS_ORIG=Object.assign({},MODELS);
+  const loader=THREE.GLTFLoader? new THREE.GLTFLoader() : null;
+  const READY=['boar','beetle','puffmoth','drone'];   // models generated so far; add names as their GLBs land
+  if(loader) READY.forEach(n=>loader.load('assets/models/enemies/'+n+'.glb', g=>{ const m=g.scene;
+    m.traverse(o=>{ if(o.isMesh){ o.castShadow=true; o.userData.rr47out=true; /* RR47's inverted-hull outline misaligns on these meshes */ const mt=o.material; if(mt){ mt.metalness=0; mt.roughness=Math.max(.55,mt.roughness||0); } } });
+    SRC[n]=m; }, undefined, ()=>{}));
+  // boar / sentinel / drone had no code-built roster model: they mix in as alternates once their GLB has loaded
+  MODELS.boar=MODELS.boar||(()=>MODELS_ORIG.beetle()); MODELS.sentinel=MODELS.sentinel||(()=>MODELS_ORIG.clay()); MODELS.drone=MODELS.drone||(()=>MODELS_ORIG.buzzdrone());
+  FIT.boar={h:1.75,y:-.92}; FIT.sentinel={h:2.6,y:-1.4}; FIT.drone={h:1.5,y:-.75};
+  const ALT={beetle:'boar',clay:'sentinel',buzzdrone:'drone',puffmoth:'drone',scarab:'drone',kite:'drone',jelly:'drone',owl:'drone',wisp:'drone',gearcopter:'drone',crab:'sentinel',sheep:'boar',penguin:'boar',knight:'sentinel'};
+  const FLY={puffmoth:1,scarab:1,drone:1,buzzdrone:1,kite:1,jelly:1,bat:1,owl:1,wisp:1,gearcopter:1,mine:1};
+  for(const n of NAMES){ const orig=MODELS[n]; if(!orig) continue;
+    MODELS[n]=function(){ const src=SRC[n]; if(!src) return orig();
+      if(!FIT[n]){ const b=new THREE.Box3().setFromObject(orig()); FIT[n]={h:(b.max.y-b.min.y)*1.08, y:b.min.y}; }
+      const f=FIT[n], g=grp(), u=g.userData, body=src.clone();
+      body.scale.setScalar(f.h); body.position.y=f.y; g.add(body); u.body=body; u.sculpt=true;
+      u.extra=(e,dt,t)=>{
+        if(FLY[n]){ body.position.y=f.y+Math.sin(t*3)*.12; body.rotation.z=Math.sin(t*2.2)*.08; }
+        else { const k=e.moving?Math.abs(Math.sin(t*(u.heavy?7:11))):0; body.scale.set(f.h*(1+k*.05), f.h*(1-k*.07), f.h*(1+k*.05)); }
+        if(n==='mine'){ g.rotation.y+=dt*.6; const arm=e.mine&&e.mine.armed; const s=arm?1+(1-e.mine.t)*.25*(Math.sin(t*(10+(1-e.mine.t)*30))>0?1:.6):1; g.scale.setScalar(s); }
+        if(e.state==='charge' && !FLY[n]) body.rotation.x=lerp(body.rotation.x,.15,dt*6); else body.rotation.x=lerp(body.rotation.x,0,dt*6); };
+      return g; };
+  }
+  window.RR51={src:SRC, alt:m=>ALT[m]&&SRC[ALT[m]]?ALT[m]:null};
+})();
 function anySupportUnder(x,z){ return (World.solids||[]).some(s=>s.kind!=='crate'&&Math.abs(x-s.c.x)<=s.h.x&&Math.abs(z-s.c.z)<=s.h.z); }
 
 const _mk=makeEnemy;
@@ -13575,6 +13617,7 @@ makeEnemy=function RR45_makeEnemy(o){ o=Object.assign({},o||{});
     if(slot==='fly' && o.type!=='drone' && o.y!=null) o.y+=1.9;
     if(slot==='walk' && o.type==='drone'){ o.y=null; }
     o.type=base; model=r[1]; if(slot==='fly') o.rr45shoot=r[2];
+    if(!custom && window.RR51 && RR51.alt(model) && (n>>1)%2===1) model=RR51.alt(model);
   }
   const e=_mk.call(this,o); if(!model) return e;
   try{ attachModel(e,model,custom,o); }catch(err){ console.warn('[RR45] model',model,err); }
@@ -13675,7 +13718,9 @@ function addBeats(period,max,fromD){
   const items=list.map((p,i)=>{ const s=p.s; const grpA=i%2===0; const col=grpA?0xff7a5a:0xb89aff;
     const ind=new THREE.Mesh(BOX(),M(col,{emissive:col,roughness:.3})); ind.userData.rr45=true; ind.scale.set(s.h.x*2*.8,.06,s.h.z*2*.8); ind.position.y=s.h.y+.03; s.mesh.add(ind);
     const pip=new THREE.Mesh(SPH(),M(0xffffff,{emissive:col})); pip.userData.rr45=true; pip.scale.setScalar(.22); pip.position.set(0,s.h.y+.25,-s.h.z+.3); s.mesh.add(pip);
-    return {s,A:grpA,ind,pip,rot:0}; });
+    // own copies of the materials so an "off" platform can fade to a ghost (it has no collision while flipped)
+    const mats=[]; s.mesh.traverse(o=>{ if(!o.isMesh||!o.material||o.material.opacity===0) return; o.material=o.material.clone(); o.material.transparent=true; o.material.userData.op=o.material.opacity; mats.push(o.material); });
+    return {s,A:grpA,ind,pip,rot:0,mats,fade:1}; });
   MECH.beats={items,period,t:0,phase:0,lastBeat:-1}; return items.length; }
 function updateBeats(dt){ const B=MECH.beats; if(!B) return; B.t+=dt; const beat=B.period/4;
   const bi=Math.floor(B.t/beat); if(bi!==B.lastBeat){ B.lastBeat=bi; const flip=bi%4===0; if(bi>0){ if(flip) sfx('flip'); else sfx('tick'); } }
@@ -13683,6 +13728,7 @@ function updateBeats(dt){ const B=MECH.beats; if(!B) return; B.t+=dt; const beat
   for(const it of B.items){ const on=(ph===0)===it.A; const target=on?0:Math.PI/2;
     it.rot=lerp(it.rot,target,Math.min(1,dt*14)); it.s.mesh.rotation.x=it.rot;
     if(on){ solidOn(it.s); } else if(it.rot>.4){ solidOff(it.s); }
+    it.fade=lerp(it.fade,on?1:.18,Math.min(1,dt*10)); if(it.mats) for(const m of it.mats){ m.opacity=m.userData.op*it.fade; m.depthWrite=it.fade>.9; }
     const pulse=warn&&on?(Math.sin(B.t*30)>0?1.6:1):1; it.ind.scale.y=.06*pulse; it.pip.scale.setScalar(on?.22*(1+.3*Math.max(0,Math.sin((B.t%beat)/beat*Math.PI))):.12); } }
 function resetBeats(){ const B=MECH.beats; if(!B) return; B.t=0; B.lastBeat=-1; B.items.forEach(it=>{ it.rot=it.A?0:Math.PI/2; it.s.mesh.rotation.x=it.rot; if(it.A) solidOn(it.s); else solidOff(it.s); }); }
 
@@ -13973,7 +14019,7 @@ const RCAPS=[]; X.RCAPS=RCAPS;
 let _invis=null; const INVIS=()=>_invis||(_invis=new THREE.MeshBasicMaterial({visible:false}));
 /* ---------- per-world landscape palette ---------- */
 const TH45={
- jungle:{top:0x5fae3e,dark:0x3f7a2c,slope:0x7a5a3e,deep:0x3a2a1e,trail:[0xb08656,0x6fbf45],side:0x6a4e36,rise:[4.2,3],map:'grass',dress:'jungle'},
+ jungle:{top:0x4a8f2c,dark:0x346a22,slope:0x7a5a3e,deep:0x3a2a1e,trail:[0xb08656,0x6fbf45],side:0x6a4e36,rise:[4.2,3],map:'grass',dress:'jungle'},
  temple:{top:0xe2c890,dark:0xd4b47c,slope:0xc09060,deep:0x7a5a38,trail:[0xc8a46e,0xe2c890],side:0xa07a48,rise:[3.4,2.4],map:null,dress:'desert'},
  factory:{top:0x5a636e,dark:0x4a525c,slope:0x3a424c,deep:0x2a2e34,trail:[0x9aa4ae,0x5a636e],side:0x3a424c,rise:[5,3],quant:1.8,map:null,dress:'industrial'},
  core:{top:0x3a2e30,dark:0x2a2224,slope:0x5a4038,deep:0x1a1012,trail:[0x6a5450,0x3a2e30],side:0x2e2426,rise:[5,3.5],map:'cliff',dress:'volcanic'},
@@ -14367,15 +14413,142 @@ function bendTick(dt){ if(!BEND.on){ BEND.u.value.w=0; return; } const zp=Player
    ===================================================================== */
 const TERRAIN={ levels:new Proxy({},{get:(t,k)=>(AUTHORED[k]&&CUR.theme!=='sky'&&CUR.L&&!CUR.L.boss&&!CUR.L.arena&&TH45[CUR.theme])?TH45[CUR.theme]:undefined}) };
 X.terrain=TERRAIN;
+/* ---------- nature kit (Quaternius Stylized Nature MegaKit, CC0) -> assets/models/nature/jungle_kit.glb,
+   built by tools/blender/build_nature_kit.py. Each node = one model (base at y=0, metres). ---------- */
+const NKIT={ready:false, parts:{}};
+try{ if(THREE.GLTFLoader) new THREE.GLTFLoader().load('assets/models/nature/jungle_kit.glb', g=>{
+  g.scene.updateMatrixWorld(true);
+  g.scene.children.forEach(node=>{ const list=[]; node.traverse(o=>{ if(!o.isMesh) return;
+      const m=o.material; m.metalness=0; if(m.map){ m.map.anisotropy=4; } if(m.transparent||m.alphaTest>0){ m.alphaTest=.3; m.transparent=false; m.side=THREE.DoubleSide; }
+      m.vertexColors=false;   // the kit's vertex colours are a wind mask, not colour (they tinted grass straw-yellow)
+      if(/^Grass/.test(m.name)) m.color.setHex(0x9ee07a); else if(/^Leaves(\.|$)/.test(m.name)) m.color.setHex(0xc8f0a8);   // match the jungle ground's greens
+      m.userData.rr44=true; const geo=o.geometry.clone(); geo.applyMatrix4(o.matrixWorld); list.push({geo,mat:m}); });
+    NKIT.parts[node.name]=list; });
+  NKIT.ready=true; }, undefined, e=>console.warn('[nature kit]',e)); }catch(e){}
+// chunky cartoon trees (tools/blender/cartoon_trees.py): <name> full, <name>_lo no leaf shell, <name>_bb crossed cutout.
+// Their vertex colours ARE the colour (canopy gradient), unlike the kit's.
+try{ if(THREE.GLTFLoader) new THREE.GLTFLoader().load('assets/models/nature/cartoon_trees.glb', g=>{
+  g.scene.updateMatrixWorld(true);
+  g.scene.children.forEach(node=>{ const list=[]; node.traverse(o=>{ if(!o.isMesh) return; let m=o.material; m.metalness=0;
+      if(/_bb$/.test(node.name)){ const b=new THREE.MeshBasicMaterial({map:m.map,alphaTest:.5,side:THREE.DoubleSide}); m=b; }   // pre-lit picture
+      else if(m.map&&(m.transparent||m.alphaTest>0)){ m.alphaTest=.4; m.transparent=false; m.side=THREE.DoubleSide; }
+      m.userData.rr44=true; const geo=o.geometry.clone(); geo.applyMatrix4(o.matrixWorld); list.push({geo,mat:m}); });
+    NKIT.parts[node.name]=list; });
+  NKIT.trees=true; }, undefined, e=>console.warn('[cartoon trees]',e)); }catch(e){}
+X.nkit=NKIT;
+function nkitBuild(place){   // place: [[name,x,y,z,scale,rotY], ...] -> one InstancedMesh per model part
+  const by={}; place.forEach(p=>{ (by[p[0]]=by[p[0]]||[]).push(p); });
+  const M4=new THREE.Matrix4(), Q=new THREE.Quaternion(), S=new THREE.Vector3(), Pp=new THREE.Vector3(), UP=new THREE.Vector3(0,1,0); let n=0;
+  for(const name in by){ const parts=NKIT.parts[name.replace(/_lo$/,'')]; if(!parts) continue; const arr=by[name];   // '_lo' = far copy: same model, no shadow
+    for(const pt of parts){ const im=new THREE.InstancedMesh(pt.geo,pt.mat,arr.length); im.userData.rr44=true; im.userData.rr45=true; im.userData.nkit=name;
+      im.castShadow=/Tree|Pine|Rock_/.test(name)&&!/_(lo|bb)$/.test(name); const leafy=pt.mat&&(pt.mat.alphaTest>0||pt.mat.transparent||/leaf|leaves|grass|canopy|flower|fern|plant|clover/i.test((pt.mat.name||'')+name)); im.receiveShadow=!/_bb$/.test(name)&&!leafy; im.frustumCulled=false;   /* foliage self-shadowing = dark blotches */
+      const tree=/^(CommonTree|Pine)/.test(name);   // kit trees only: squatter, rounder to match the chunky look
+      arr.forEach((p,i)=>{ Q.setFromAxisAngle(UP,p[5]||0); S.set(p[4]*(tree?1.3:1),p[4]*(tree?.78:1),p[4]*(tree?1.3:1)); Pp.set(p[1],p[2],p[3]); M4.compose(Pp,Q,S); im.setMatrixAt(i,M4); });
+      World.root.add(im); n+=arr.length; } }
+  return n; }
+// ---- blade grass: thousands of real blades in chunks, root-to-tip colour, wind sway, fade with distance; amount set by the graphics tier ----
+const GRASS={ t:{value:0}, far:{value:30}, cam:{value:new THREE.Vector3()}, chunks:[] }; window.GRASS=GRASS;
+function grassField(rows,hAt,spanAt,extra){
+  const tier=(window.GFX&&GFX.tier)||'med';   // blades per m², band width each side of the path, view distance, blade segments
+  const T={low:{den:15,band:6,far:26,seg:2,wide:1.4}, med:{den:12,band:10,far:34,seg:2}, high:{den:24,band:20,far:55,seg:3}, ultra:{den:40,band:28,far:75,seg:4}}[tier]||{den:12,band:8,far:30,seg:2};
+  if(!GRASS.geo||GRASS.seg!==T.seg){ GRASS.seg=T.seg; const P=[],U=[],N=[],I=[]; const n=T.seg;
+    for(let k=0;k<=n;k++){ const v=k/n, w=.085*(1-v*.9); P.push(-w,v,0, w,v,0); U.push(0,v,1,v); N.push(0,1,0,0,1,0); }
+    for(let k=0;k<n;k++){ const a=k*2; I.push(a,a+1,a+2, a+1,a+3,a+2); }
+    const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.Float32BufferAttribute(P,3)); g.setAttribute('uv',new THREE.Float32BufferAttribute(U,2));
+    g.setAttribute('normal',new THREE.Float32BufferAttribute(N,3)); g.setIndex(I); GRASS.geo=g; }
+  if(!GRASS.mat){ const m=new THREE.MeshLambertMaterial({color:0xffffff,side:THREE.DoubleSide}); m.userData.rr44=true;
+    m.onBeforeCompile=sh=>{ sh.uniforms.gT=GRASS.t; sh.uniforms.gFar=GRASS.far; sh.uniforms.gCam=GRASS.cam;
+      sh.vertexShader='uniform float gT; uniform float gFar; uniform vec3 gCam; varying float vH;\n'+sh.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
+        vH=uv.y; vec3 ip=(modelMatrix*instanceMatrix*vec4(0.0,0.0,0.0,1.0)).xyz;
+        float dc=distance(ip.xz,gCam.xz); float fade=1.0-smoothstep(gFar*.7,gFar,dc); transformed.y*=fade; transformed.x*=mix(1.0,1.6,1.0-fade);
+        float w=sin(gT*1.7+ip.x*.35+ip.z*.22)*.6+sin(gT*2.9+ip.x*.9-ip.z*.6)*.25;
+        float b=uv.y*uv.y; transformed.z+=w*.55*b; transformed.x+=w*.18*b;`);
+      sh.fragmentShader='#undef DOUBLE_SIDED\nvarying float vH;\n'+sh.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+        diffuseColor.rgb = mix(diffuseColor.rgb*vec3(.4,.55,.38), diffuseColor.rgb, smoothstep(0.0,.9,vH))*.78;`); };
+    GRASS.mat=m; }
+  GRASS.far.value=T.far; GRASS.chunks=[];
+  const LC=h=>new THREE.Color(h).convertSRGBToLinear();
+  const TIPS=[0x3f9a22,0x4aa428,0x37881e,0x55aa2c,0x428f24,0x5fae32].map(LC), FLW=[0x9a6ae8,0x7a5ad8,0xf0d040].map(LC);   // a sprinkle of purple/yellow 'flowers'
+  const M4=new THREE.Matrix4(), Q=new THREE.Quaternion(), E=new THREE.Euler(), Sv=new THREE.Vector3(), Pv=new THREE.Vector3();
+  let seed=1337; const r=()=>{ seed=(seed*16807)%2147483647; return seed/2147483647; };
+  const CH=12; let total=0, chunk=[];   // a chunk = 12 terrain rows (~14 m): one InstancedMesh, hidden when off screen or beyond view distance
+  const flush=()=>{ if(!chunk.length) return; const im=new THREE.InstancedMesh(GRASS.geo,GRASS.mat,chunk.length); im.userData.rr44=true; im.userData.rr45=true; im.name='RR_GRASS';
+    let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9,z0=1e9,z1=-1e9;
+    chunk.forEach((b,i)=>{ E.set(b[4],b[3],b[5]); Q.setFromEuler(E); Sv.set(b[6],b[7],b[6]); Pv.set(b[0],b[1],b[2]); M4.compose(Pv,Q,Sv); im.setMatrixAt(i,M4); im.setColorAt(i,b[8]);
+      x0=Math.min(x0,b[0]);x1=Math.max(x1,b[0]);y0=Math.min(y0,b[1]);y1=Math.max(y1,b[1]+1);z0=Math.min(z0,b[2]);z1=Math.max(z1,b[2]); });
+    im.receiveShadow=false; im.castShadow=false; im.frustumCulled=false;
+    im.userData.cullS=new THREE.Sphere(new THREE.Vector3((x0+x1)/2,(y0+y1)/2,(z0+z1)/2),Math.hypot(x1-x0,y1-y0,z1-z0)/2+1);
+    GRASS.chunks.push(im); World.root.add(im); total+=chunk.length; chunk=[]; };
+  const blade=(x,h,dd,sc,fl)=>chunk.push([x,h-.04,Z(dd),r()*Math.PI*2,(r()-.5)*.35,(r()-.5)*.35,(.9+r()*.6)*(T.wide||1),sc,fl?FLW[Math.floor(r()*FLW.length)]:TIPS[Math.floor(r()*TIPS.length)]]);
+  rows.forEach((row,j)=>{ if(j%CH===0) flush(); const {d,ri}=row; const top=ri.top, floorH=Math.min(0,...ri.spans.map(q=>q[2]))-1.0;   /* grass on all ground except pit bottoms */
+    for(const s2 of[-1,1]){ const edge=s2<0?ri.L:ri.R, n=Math.round(T.den*T.band*1.2);
+      for(let k=0;k<n;k++){ const u=Math.pow(r(),1.25)*T.band, x=edge+s2*(u-.15), dd=d+(r()-.5)*1.2;
+        if(spanAt(j,x)) continue; const h=hAt(x,dd); if(h<floorH||h>top+22) continue;
+        if(u<.6&&r()<.5) continue;   // a touch thinner right at the path edge
+        const fl=r()<.012; blade(x,h,dd,fl?.3+r()*.15:(.22+r()*.3)*(u<1.2?.7:1),fl); } }
+    for(const q of ri.spans){ const w=q[1]-q[0]; if(!q[3]||w<6) continue;   // wide trail blocks: only the middle is dirt, the outer edges are painted grass
+      for(const side of[-1,1]){ const n=Math.round(T.den*w*.3*1.2); for(let k=0;k<n;k++){ const f=.39+r()*.11, x=(q[0]+q[1])/2+side*f*w, dd=d+(r()-.5)*1.2; blade(x,q[2],dd,(.18+r()*.26)*(f<.42?.6:1),r()<.01); } } }
+    const sp=ri.spans; for(let q=0;q+1<sp.length;q++){ const a=sp[q][1], b=sp[q+1][0]; if(b-a<.4) continue;   // strips between two separate paths
+      const n=Math.round(T.den*(b-a)*1.2); for(let k=0;k<n;k++){ const x=a+r()*(b-a), dd=d+(r()-.5)*1.2; if(spanAt(j,x)) continue; const h=hAt(x,dd); if(h<floorH-1.6) continue; blade(x,h,dd,.2+r()*.25,false); } } });
+  flush();
+  if(extra&&extra.length){ chunk=extra; flush(); }   // pit-lip grass
+  return total; }
+(function grassTick(){ const F=new THREE.Frustum(), M=new THREE.Matrix4(), WS=new THREE.Sphere();
+  (function loop(now){ requestAnimationFrame(loop); GRASS.t.value=now/1000;
+    if(!GRASS.chunks.length||typeof camera==='undefined'||!camera) return; GRASS.cam.value.copy(camera.position);
+    camera.updateMatrixWorld(); M.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse); F.setFromProjectionMatrix(M);
+    const far=GRASS.far.value+8;
+    for(const im of GRASS.chunks){ if(!im.parent) continue; const s0=im.userData.cullS, s=WS.copy(s0).applyMatrix4(im.matrixWorld); im.visible=F.intersectsSphere(s)&&Math.hypot(s.center.x-camera.position.x,s.center.z-camera.position.z)<far+s.radius; } })(performance.now()); })();
+// ---- pit lips: break the straight, cut-out edge where a path piece ends at a pit (dirt clods, stones, overhanging grass). Visual only. ----
+function pitLips(){
+  const caps=(RCAPS||[]).filter(c=>c.m&&c.m.visible&&c.w>=3); if(!caps.length) return [];
+  let seed=911; const r=()=>{ seed=(seed*16807)%2147483647; return seed/2147483647; };
+  const LC=h=>new THREE.Color(h).convertSRGBToLinear();
+  const DIRT=[0x6a4a30,0x5a3e28,0x7a5a3e,0x4e3622].map(LC), STONE=[0x8a8478,0x7a756a,0x9a9488].map(LC), MOSS=[0x3f7a24,0x4a8a2a,0x356a20].map(LC);
+  const TIPS=[0x3f9a22,0x4aa428,0x37881e,0x55aa2c].map(LC);
+  const clods=[], blades=[];
+  for(const c of caps){ const out=c.end?-1:1, z0=Z(c.d);   // out = direction (in z) from the path piece toward the pit
+    for(let t=-c.w/2-.35; t<=c.w/2+.35; t+=.32+r()*.18){ const x=c.x+t;
+      // dirt clods straddling the edge, mossy on top
+      clods.push([x+(r()-.5)*.2, c.top-.2-r()*.18, z0+out*(-.12+r()*.34), .3+r()*.32, .2+r()*.18, .26+r()*.3, r()*6.28, DIRT[Math.floor(r()*DIRT.length)]]);
+      if(r()<.45) clods.push([x+(r()-.5)*.3, c.top-.05, z0+out*(-.25+r()*.2), .22+r()*.18, .09+r()*.06, .2+r()*.16, r()*6.28, MOSS[Math.floor(r()*MOSS.length)]]);
+      if(r()<.16) clods.push([x, c.top-.12, z0+out*(.05+r()*.2), .28+r()*.25, .22+r()*.2, .26+r()*.22, r()*6.28, STONE[Math.floor(r()*STONE.length)]]);
+      // grass hanging over the lip
+      for(let k=0;k<5;k++) blades.push([x+(r()-.5)*.4, c.top-.06, z0+out*(-.45+r()*.55), r()*6.28, -out*(.25+r()*.45), (r()-.5)*.3, .9+r()*.5, .22+r()*.22, TIPS[Math.floor(r()*TIPS.length)]]);
+      // a dark dirt face just below the lip, so the cut face reads as earth, not a box
+      clods.push([x+(r()-.5)*.25, c.top-.55-r()*.35, z0+out*(.02+r()*.12), .32+r()*.25, .3+r()*.25, .18+r()*.12, r()*6.28, DIRT[3]]); } }
+  if(!pitLips.geo){ const g=new THREE.IcosahedronGeometry(1,1), p=g.attributes.position; for(let i=0;i<p.count;i++){ const k=.82+((Math.sin(i*12.9898)*43758.5453)%1+1)%1*.36; p.setXYZ(i,p.getX(i)*k,p.getY(i)*k,p.getZ(i)*k); } g.computeVertexNormals(); pitLips.geo=g; }
+  if(!pitLips.mat){ pitLips.mat=new THREE.MeshStandardMaterial({color:0xffffff,roughness:.95,metalness:0,flatShading:true}); pitLips.mat.userData.rr44=true; }
+  const im=new THREE.InstancedMesh(pitLips.geo,pitLips.mat,clods.length); im.userData.rr44=true; im.userData.rr45=true; im.name='RR_PIT_LIPS';
+  const M4=new THREE.Matrix4(), Q=new THREE.Quaternion(), UP=new THREE.Vector3(0,1,0), S=new THREE.Vector3(), P=new THREE.Vector3();
+  clods.forEach((q,i)=>{ Q.setFromAxisAngle(UP,q[6]); S.set(q[3],q[4],q[5]); P.set(q[0],q[1],q[2]); M4.compose(P,Q,S); im.setMatrixAt(i,M4); im.setColorAt(i,q[7]); });
+  im.castShadow=false; im.receiveShadow=true; World.root.add(im);
+  return blades; }
+// ground texture for grassy terrain: thousands of small blade strokes (tileable), so ground beyond the 3D blades still reads as grass, not a flat carpet
+function grassGroundTex(){ if(grassGroundTex.t) return grassGroundTex.t;
+  const N=512, cv=document.createElement('canvas'); cv.width=cv.height=N; const g=cv.getContext('2d');
+  g.fillStyle='rgb(200,214,182)'; g.fillRect(0,0,N,N);
+  let seed=4242; const r=()=>{ seed=(seed*16807)%2147483647; return seed/2147483647; };
+  for(let i=0;i<70;i++){ const x=r()*N, y=r()*N, rad=20+r()*60, v=r()<.5?160:235; for(const ox of[-N,0,N]) for(const oy of[-N,0,N]){ const gr=g.createRadialGradient(x+ox,y+oy,0,x+ox,y+oy,rad); gr.addColorStop(0,'rgba('+v+','+(v+15)+','+(v-10)+',.35)'); gr.addColorStop(1,'rgba(0,0,0,0)'); g.fillStyle=gr; g.fillRect(x+ox-rad,y+oy-rad,rad*2,rad*2); } }
+  g.lineCap='round';
+  for(let pass=0;pass<3;pass++){ const cnt=[2600,6000,4000][pass];
+    for(let i=0;i<cnt;i++){ const x=r()*N, y=r()*N, len=6+r()*14, a=-Math.PI/2+(r()-.5)*1.3, bend=(r()-.5)*5;
+      const v=pass===0?125+r()*35:pass===1?180+r()*40:225+r()*30; g.strokeStyle='rgb('+(v*.92|0)+','+(v|0)+','+(v*.78|0)+')'; g.lineWidth=pass===2?1:1.2+r()*.8;
+      const ex=Math.cos(a)*len, ey=Math.sin(a)*len;
+      for(const ox of[-N,0,N]) for(const oy of[-N,0,N]){ if(x+ox<-30||x+ox>N+30||y+oy<-30||y+oy>N+30) continue; g.beginPath(); g.moveTo(x+ox,y+oy); g.quadraticCurveTo(x+ox+ex*.5+bend,y+oy+ey*.5,x+ox+ex,y+oy+ey); g.stroke(); } } }
+  const t=new THREE.CanvasTexture(cv); t.wrapS=t.wrapT=THREE.RepeatWrapping; t.encoding=THREE.sRGBEncoding;
+  try{ t.anisotropy=Math.min(renderer.capabilities.getMaxAnisotropy(), (window.GFX&&GFX.tier==='low')?4:16); }catch(e){}
+  grassGroundTex.t=t; return t; }
 function terrainLevel(){ const cfg=TERRAIN.levels[CUR.key]; if(!cfg) return false;
   const len=World.length||300, all=plats().filter(p=>p.k!=='moving'), th=(RR.THEMES||{})[CUR.theme]||{}, floor=th.ground?th.ground.y:-14;
   const sideZones=AUTH.cam.filter(z=>z.mode==='side');
   // per-row path info
   const ground=all.filter(p=>p.w>=5.5||(p.d1-p.d0)>=8||p.s.rr45smooth);
   const rowInfo=d=>{ const cov=ground.filter(p=>d>=p.d0-.05&&d<=p.d1+.05&&Math.abs(p.x)<14); if(!cov.length) return null;
-    const spans=cov.map(p=>[p.x-p.w/2,p.x+p.w/2,p.top]).sort((a,b)=>a[0]-b[0]); return {spans,L:spans[0][0],R:Math.max(...spans.map(s=>s[1])),top:Math.max(...spans.map(s=>s[2]))}; };
+    const spans=cov.map(p=>[p.x-p.w/2,p.x+p.w/2,p.top,!!(p.s&&p.s.rr45smooth)]).sort((a,b)=>a[0]-b[0]); return {spans,L:spans[0][0],R:Math.max(...spans.map(s=>s[1])),top:Math.max(...spans.map(s=>s[2]))}; };
   const noise=(x,d)=>Math.sin(x*.21+d*.07)*1.1+Math.sin(x*.47-d*.13)*.55+Math.sin(d*.031+x*.05)*1.6;
   const xsF=[]; for(let x=-90;x<-24;x+=6) xsF.push(x); for(let x=-24;x<=24.01;x+=1.2) xsF.push(+x.toFixed(2)); for(let x=30;x<=90;x+=6) xsF.push(x);
+  if(AUTH.ditch){ for(let x=-2.1;x<=2.11;x+=.15) xsF.push(+x.toFixed(2)); xsF.sort((a,b)=>a-b); for(let i=xsF.length-1;i>0;i--) if(xsF[i]-xsF[i-1]<.05) xsF.splice(i,1); }   // fine columns so the ditch gets straight walls
   const ds=[]; for(let d=-30; d<=len+30; d+=1.2) ds.push(d);
   let lastRow={L:-5,R:5,top:0,spans:[[-5,5,0]]};
   const LC=h=>new THREE.Color(h).convertSRGBToLinear(); const grassC=LC(cfg.top), dark=LC(cfg.dark), dirt=LC(cfg.slope), deep=LC(cfg.deep);
@@ -14383,25 +14556,60 @@ function terrainLevel(){ const cfg=TERRAIN.levels[CUR.key]; if(!cfg) return fals
   for(let pass=0;pass<2;pass++) rows.forEach((r,j)=>{ const a=rows[Math.max(0,j-1)], b=rows[Math.min(rows.length-1,j+1)]; r.pitS=((a.pitS!=null?a.pitS:a.pit)+r.pit*2+b.pit)/4; });
   rows.forEach((r,j)=>{ let acc=0,n=0; for(let k=-5;k<=5;k++){ const q=rows[clamp(j+k,0,rows.length-1)]; acc+=q.sd; n++; } r.sdS=acc/n; });
   const pos=[], col=[], uv=[], idx=[]; const nx=xsF.length;
-  rows.forEach((row,j)=>{ const {d,ri,gap}=row; const pitK=Math.max(row.pitS||0,gap?1:0);
+  // a short hole in one path (the path continues on both sides) must look like a pit, not flat grass you'd fall through
+  const spanAt=(j,x)=>{ const r=rows[j]; return r&&!r.gap&&r.ri.spans.find(s=>x>=s[0]-.05&&x<=s[1]+.05); };
+  const holeAt=(j,x)=>{ if(spanAt(j,x)) return null; let a=null,b=null; for(let k=1;k<=6&&!a;k++) a=spanAt(j-k,x); for(let k=1;k<=6&&!b;k++) b=spanAt(j+k,x); return a&&b?Math.min(a[2],b[2]):null; };
+  // gaps between paths become rounded, natural-looking holes: depth grows with the distance from the hole's rim
+  // (rounded-rectangle distance, wobbled by noise) instead of a straight rectangular cut
+  rows.forEach((r,j)=>{ if(!r.gap) return; let a=j,b=j; while(a>0&&rows[a-1].gap) a--; while(b<rows.length-1&&rows[b+1].gap) b++;
+    r.dd=Math.min(r.d-(rows[a].d-.6), (rows[b].d+.6)-r.d); });
+  const RIM=2.2, rimK=(dd,dx,x,d)=>{ const q1=Math.max(0,RIM-dd), q2=Math.max(0,RIM-dx); const sdf=RIM-Math.hypot(q1,q2)+Math.sin(x*1.7+d*.9)*.25+Math.sin(d*2.3-x*.6)*.2;
+    return THREE.MathUtils.smoothstep(sdf,0,RIM); };
+  const patch=(x,d)=>Math.sin(x*.13+d*.05)*Math.sin(d*.11-x*.07)+.5*Math.sin(x*.31+d*.27);   // soft colour patches
+  const i0=xsF.indexOf(0);
+  rows.forEach((row,j)=>{ const {d,ri,gap}=row; const pitK=Math.max(row.pitS||0,gap?1:0); let ux=0, px=null, ph=null; const uv0=uv.length;
     const riseL=cfg.rise[0]+Math.sin(d*.045)*1.4, riseR=lerp(cfg.rise[1]+Math.sin(d*.06+2)*1.2,-3.2,row.sdS);
     xsF.forEach((x,i)=>{ let h, c;
       const inSpan=ri.spans.find(s=>x>=s[0]-.05&&x<=s[1]+.05);
+      const hole=(!gap&&!inSpan)?holeAt(j,x):null;
       if(!gap&&inSpan){ h=inSpan[2]-.08; c=grassC; }
+      else if(hole!=null){ // hole in one path: rounded bowl, deepest in the middle
+        let ka=1,kb=1; while(ka<=6&&!spanAt(j-ka,x)) ka++; while(kb<=6&&!spanAt(j+kb,x)) kb++;
+        const nb=spanAt(j-ka,x)||spanAt(j+kb,x), dx=nb?Math.min(x-nb[0],nb[1]-x):1;
+        const k=rimK(Math.min(ka,kb)*1.2-.6,dx+.4,x,d); h=hole-.08-5*k; c=k>.45?deep:dirt; }
       else { const uL=ri.L-x, uR=x-ri.R; const between=x>ri.L&&x<ri.R; // pit between parallel paths
-        if(pitK>.01&&x>ri.L-1.5&&x<ri.R+1.5&&!(inSpan&&!gap)){ const bank=THREE.MathUtils.smoothstep(Math.min(x-(ri.L-1.5),(ri.R+1.5)-x),0,2.5); h=ri.top-.45-(6*pitK*bank)-Math.abs(noise(x,d))*.3*pitK; if(cfg.water!=null) h=Math.max(h,cfg.water-.3*bank); c=pitK>.5?deep:dirt; }
-        else if(between){ if(AUTH.ditch&&d>AUTH.ditch.a-1&&d<AUTH.ditch.b+1){ const e=Math.min(x-ri.spans[0][1],(ri.spans[1]?ri.spans[1][0]:ri.R)-x); h=ri.top-.08-1.15*THREE.MathUtils.smoothstep(e,0,1.1); c=e<.6?grassC:dark; } else { h=cfg.water!=null?cfg.water:ri.top-4.2; c=deep; } }
+        const wL=1.3+1.6*(.5+.5*Math.sin(d*.27+1.3))+.7*(.5+.5*Math.sin(d*.9)+.3*Math.sin(d*2.1)), wR=1.3+1.6*(.5+.5*Math.sin(d*.23+4.1))+.7*(.5+.5*Math.sin(d*1.1+2)+.3*Math.sin(d*1.7+1));   /* each rim winds in and out on its own */
+        if(gap&&x>ri.L-wL&&x<ri.R+wR){ const k=rimK(row.dd,Math.min(x-(ri.L-wL),(ri.R+wR)-x),x,d);
+          h=ri.top-.08-6*k-Math.abs(noise(x,d))*.3*k; if(cfg.water!=null) h=Math.max(h,cfg.water-.3*k); c=k>.5?deep:(k>.08?dirt:grassC); }
+        else if(pitK>.01&&!gap&&x>ri.L-1.5&&x<ri.R+1.5&&!inSpan&&!between){ h=ri.top-.08; c=grassC; }
+        else if(between){ if(AUTH.ditch&&d>AUTH.ditch.a-1&&d<AUTH.ditch.b+1){ const e=Math.min(x-ri.spans[0][1],(ri.spans[1]?ri.spans[1][0]:ri.R)-x); h=ri.top-.08-1.15*THREE.MathUtils.smoothstep(e,0,.14); c=e<.14?dirt:grassC; /* flat floor matching the ditch collision (top-1.2), steep sides */ } else { h=cfg.water!=null?cfg.water:ri.top-4.2; c=deep; } }
         else { const u=uL>0?uL:uR, rise=uL>0?riseL:riseR; const k=THREE.MathUtils.smoothstep(u,.6,9);
           h=ri.top-.08+rise*k+noise(x,d)*THREE.MathUtils.smoothstep(u,2,14)+Math.max(0,u-16)*.18*(rise>0?1:.4);
           if(cfg.quant&&u>1.6){ const q=cfg.quant, cx=Math.floor(x/6), cz=Math.floor(d/6), cell=Math.abs(cx*7+cz*13); h=ri.top+Math.round((ri.top-.08+rise*k+((cell%5)-2)*1.1-ri.top)/q)*q; }
-          const steep=Math.abs(rise)*(k*(1-k))*4; c=(rise<0&&u>2.5&&u<5)?dirt:(steep>1.1?dirt:(((i+j)%7===0)?dark:grassC)); }
+          const steep=Math.abs(rise)*(k*(1-k))*4; const pn=patch(x,d);
+          c=(steep>2.4)?dirt.clone().lerp(dark,.45):(steep>1.4?dark.clone().lerp(dirt,.25):grassC.clone().lerp(dark,THREE.MathUtils.smoothstep(pn,.35,1.1)*.7).multiplyScalar(1+.12*THREE.MathUtils.smoothstep(-pn,.4,1.2))); }
         }
-      pos.push(x,h,Z(d)); col.push(c.r,c.g,c.b); uv.push(x/3,d/3); });
+      // texture runs along the ground's surface (not straight down), so it doesn't stretch up slopes
+      if(px!=null) ux+=Math.hypot(x-px,h-ph); px=x; ph=h;
+      pos.push(x,h,Z(d)); col.push(c.r,c.g,c.b); uv.push(ux/4,d/4); });
+    if(i0>=0){ const off=uv[uv0+2*i0]; for(let q=uv0;q<uv.length;q+=2) uv[q]-=off; }   // line rows up at the path centre
     if(j>0) for(let i=0;i<nx-1;i++){ const a=(j-1)*nx+i, b=a+1, c2=j*nx+i, e=c2+1; idx.push(a,c2,b, b,c2,e); } });
   const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3)); g.setAttribute('color',new THREE.Float32BufferAttribute(col,3)); g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2)); g.setIndex(idx); g.computeVertexNormals();
-  let map=null; try{ if(cfg.map) map=RR.surfMat(cfg.map).map; }catch(_){}
+  let map=null; try{ if(cfg.map) map=cfg.map==='grass'?grassGroundTex():RR.surfMat(cfg.map).map; }catch(_){}
   const m=new THREE.MeshStandardMaterial({vertexColors:true,map,roughness:cfg.dress==='snow'?.7:.95,metalness:cfg.dress==='industrial'?.3:0,side:THREE.DoubleSide}); m.userData.rr44=true;
   const mesh=new THREE.Mesh(g,m); mesh.userData.rr44=true; mesh.userData.rr45=true; mesh.receiveShadow=true; mesh.frustumCulled=false; World.root.add(mesh);
+  // where a wide path piece meets a narrower one, the wider one's corner sticks out as a hard step. Cover each such
+  // corner with a grass wedge so the path edge tapers diagonally instead (visual only; the collision is unchanged).
+  { const wp=[], wc=[], wu=[]; const gs=ground.slice().sort((a,b)=>a.d0-b.d0); let wn=0;
+    const tri=(a,b,c2,y)=>{ for(const p of[a,b,c2]){ wp.push(p[0],y,Z(p[1])); const k=.92+.16*Math.abs(Math.sin(p[0]*3.1+p[1]*1.7)); wc.push(grassC.r*k,grassC.g*k,grassC.b*k); wu.push(p[0]/4,p[1]/4); } wn++; };
+    for(let i=0;i<gs.length;i++) for(let k=i+1;k<gs.length;k++){ const p=gs[i], q=gs[k]; if(q.d0>p.d1+.45) break;
+      if(Math.abs(q.d0-p.d1)>.45||Math.abs(q.top-p.top)>.06) continue; if(Math.abs(p.x-q.x)>Math.max(p.w,q.w)/2) continue;
+      const J=(p.d1+q.d0)/2, y=p.top+.06;
+      for(const s of[-1,1]){ const ep=p.x+s*p.w/2, eq=q.x+s*q.w/2, ext=s*(eq-ep); if(Math.abs(ext)<.25) continue;
+        if(ext>0){ const L=Math.min(3.2,(q.d1-q.d0)*.45,ext*3); tri([ep,J],[eq,J],[eq,J+L],y); }          // q wider: taper forward
+        else { const L=Math.min(3.2,(p.d1-p.d0)*.45,-ext*3); tri([eq,J],[ep,J],[ep,J-L],y); } } }       // p wider: taper backward
+    if(wn){ const wg=new THREE.BufferGeometry(); wg.setAttribute('position',new THREE.Float32BufferAttribute(wp,3)); wg.setAttribute('color',new THREE.Float32BufferAttribute(wc,3)); wg.setAttribute('uv',new THREE.Float32BufferAttribute(wu,2)); wg.computeVertexNormals();
+      const wm=new THREE.Mesh(wg,m); wm.userData.rr44=true; wm.userData.rr45=true; wm.receiveShadow=true; wm.frustumCulled=false; World.root.add(wm); X.pathWedges=wn; } }
   const hAt=(x,d)=>{ const fj=clamp((d-ds[0])/1.2,0,ds.length-1.001), j=Math.floor(fj), tj=fj-j; let i=0; while(i<nx-2&&xsF[i+1]<x) i++; const ti=clamp((x-xsF[i])/(xsF[i+1]-xsF[i]),0,1);
     const y=(jj,ii)=>pos[(jj*nx+ii)*3+1]; const a=lerp(y(j,i),y(j,i+1),ti), b=lerp(y(j+1,i),y(j+1,i+1),ti); return lerp(a,b,tj); };
   // ---- dressing on the banks: trees, bushes, rocks ----
@@ -14415,7 +14623,10 @@ function terrainLevel(){ const cfg=TERRAIN.levels[CUR.key]; if(!cfg) return fals
   const tall=(x,h,z,sc)=>{ trunks.push([x,h+3.6*sc,z,.3*sc,7.2*sc,.3*sc,0x5a3e28]);
     for(let q=0;q<3;q++){ crowns.push([x+(rnd()-.5)*.6*sc,h+(6.6+q*.9)*sc,z+(rnd()-.5)*.6*sc,(2.4-q*.5)*sc,(.7+rnd()*.2)*sc,(2.4-q*.5)*sc,G1[(q+2)%G1.length],0,rnd()*3,0]); } };
   const pine=(x,h,z,sc)=>{ trunks.push([x,h+1*sc,z,.22*sc,2*sc,.22*sc,0x4a3424]); for(let q=0;q<3;q++) pines.push([x,h+(2.2+q*1.25)*sc,z,(1.7-q*.42)*sc,(2.2-q*.3)*sc,(1.7-q*.42)*sc,q%2?0x2f6a32:0x3a7a3a]); };
-  const D2=cfg.dress, ex={a:[],b:[],c:[],d:[],e:[],em:[]};
+  const D2=cfg.dress, ex={a:[],b:[],c:[],d:[],e:[],em:[]}, kitP=[];
+  // cartoon tree by distance from the path: full leafy (near), no leaf shell (mid), crossed cutout (far)
+  const CT=['Round','Round','Round','Layered','Layered','Umbrella','Umbrella','Pine','Pine','Autumn'];
+  const ctree=u=>'CartoonTree_'+CT[Math.floor(rnd()*CT.length)]+(u>(GFX.ultra?34:S.quality==='high'?24:densScale()<.3?14:18)?'_bb':u>(GFX.ultra?16:S.quality==='high'?11:8)?'_lo':'');
   const pal=(arr)=>arr[Math.floor(rnd()*arr.length)];
   const palm=(x,h,z,sc)=>{ const lean=(rnd()-.5)*.5; for(let q=0;q<4;q++) trunks.push([x+Math.sin(lean)*q*1.1*sc,h+(.8+q*1.5)*sc,z,(.3-q*.04)*sc,1.6*sc,(.3-q*.04)*sc,0x8a6a44,0,0,-lean*.6]);
     const tx=x+Math.sin(lean)*4.4*sc, ty=h+6.2*sc; for(let q=0;q<7;q++){ const a=q/7*TAU; ferns.push([tx+Math.cos(a)*1.5*sc,ty-.3*sc,z+Math.sin(a)*1.5*sc,.55*sc,2.6*sc,.3*sc,pal([0x4f9a34,0x5aaa3a,0x3f8a2e]),Math.PI/2.2,-a+Math.PI/2,0]); } };
@@ -14433,7 +14644,16 @@ function terrainLevel(){ const cfg=TERRAIN.levels[CUR.key]; if(!cfg) return fals
   rows.forEach((row,j)=>{ if(j%2) return; const {d,ri}=row;
     for(const s2 of[-1,1]){ const edge=s2<0?ri.L:ri.R; for(let k=0;k<4;k++){ const u=3.5+Math.pow(rnd(),.8)*60; const x=edge+s2*u; if(Math.abs(x)>85) continue; const h=hAt(x,d); if(h<ri.top-1.2&&D2!=='swamp') continue;
       const r=rnd(), far=u>26, sc=(far?1.2:.85)+rnd()*.6, z=Z(d)+(rnd()-.5)*1.2;
-      if(D2==='jungle'){
+      if(D2==='jungle'&&NKIT.ready){   // sculpted kit models in the same spots as the code-built shapes
+        const ry=rnd()*TAU;
+        if(NKIT.trees&&u>4.5&&r<(far?.62:.5)) kitP.push([ctree(u),x,h,z,sc*(.8+rnd()*.25),ry]);   // denser cartoon forest
+        else if(!NKIT.trees&&r<(far?(u>40?.16:.3)*(densScale()<.3?.45:1):.34)&&u>4.5){ const t=rnd(), lo=u>14?'_lo':'';   /* kit trees are fuller: fewer needed far away */   /* far trees: low-detail copy, no shadow */
+          if(t<.55) kitP.push(['CommonTree_'+(1+Math.floor(rnd()*5))+lo,x,h,z,sc*.85,ry]);
+          else if(t<.8) kitP.push([(rnd()<.5?'CommonTree_3':'CommonTree_4')+lo,x,h,z,sc*.9,ry]); else kitP.push(['Pine_'+(1+Math.floor(rnd()*3))+lo,x,h,z,sc*.95,ry]); }
+        else if(r<.6&&!far) kitP.push(['Bush_Common_Flowers',x,h,z,.8+rnd()*.5,ry]);
+        else if(r<.7&&!far) kitP.push([rnd()<.6?'Fern_1':'Plant_1_Big',x,h,z,.7+rnd()*.4,ry]);
+        else if(r<.76&&u<18) kitP.push(['Rock_Medium_'+(1+Math.floor(rnd()*3)),x,h-.15,z,.3+rnd()*.35,ry]); }
+      else if(D2==='jungle'){
         if(r<(far?.62:.34)&&u>4.5){ const t=rnd(); if(t<.55) broad(x,h,z,sc); else if(t<.8) tall(x,h,z,sc); else pine(x,h,z,sc); }
         else if(r<.6&&!far) bushes.push([x,h+.05,z,1+rnd()*.8,.7+rnd()*.4,1+rnd()*.8,rnd()<.5?0x4f9a34:0x3f8a2e]);
         else if(r<.7&&!far) ferns.push([x,h+.25,z,.9+rnd()*.5,.5,.9+rnd()*.5,0x5aaa3a,0,rnd()*3,0]);
@@ -14446,6 +14666,30 @@ function terrainLevel(){ const cfg=TERRAIN.levels[CUR.key]; if(!cfg) return fals
       else if(D2==='swamp'){ if(h<-.6){ if(r<.25&&!far) ex.c.push([x,-.45,z,.06,1.4+rnd(),.06,0x6a7a3a]); continue; } if(r<.24&&u>4) deadTree(x,h,z,sc); else if(r<.44) bushes.push([x,h+.05,z,1.2+rnd(),.6+rnd()*.4,1.2+rnd(),pal([0x3a5426,0x2e4a22,0x4a6a2e])]); else if(r<.6&&!far){ for(let q=0;q<5;q++) ex.c.push([x+(rnd()-.5)*1.4,h+.7,z+(rnd()-.5)*1.4,.05,1.4+rnd(),.05,0x7a8a3a,(rnd()-.5)*.3,0,(rnd()-.5)*.3]); } else if(r<.68&&!far) mush(x,h,z,sc*.7); }
       else if(D2==='city'){ if(r<(far?.7:.4)&&u>3.5) building(x,h,z,sc); else if(r<.5&&!far){ ex.c.push([x,h+1.6,z,.08,3.2,.08,0x2a2a32]); ex.em.push([x,h+3.3,z,.3,.3,.3,0xffd88a]); } }
     } } });
+  // jungle path edges: grass, flowers, clover, mushrooms and pebbles hugging both sides of every path span
+  if(D2==='jungle'&&NKIT.ready){ const lowQ=(typeof S!=='undefined'&&S&&S.quality==='low')||(window.save&&save.settings&&save.settings.quality==='low');
+    const GR=['Grass_Common_Short','Grass_Common_Short','Grass_Common_Tall','Grass_Wispy_Tall','Clover_1'], FL=['Flower_3_Group','Flower_4_Group'];
+    rows.forEach((row,j)=>{ if(row.gap||j%(lowQ?3:2)) return; const {d,ri}=row;
+      ri.spans.forEach(sp=>{ for(const side of[-1,1]){ const xe=side<0?sp[0]:sp[1];
+        const inner=ri.spans.some(o=>o!==sp&&(side<0?o[1]>xe-1.2&&o[1]<=xe:o[0]<xe+1.2&&o[0]>=xe)); if(inner) continue;   // edge touching another path
+        const k=lowQ?1:2; for(let q=0;q<k;q++){ const u=.15+rnd()*1.6, x=xe+side*u; const h=hAt(x,d); if(h<sp[2]-.6) continue;
+          const z=Z(d)+(rnd()-.5)*1.2, r=rnd(), ry=rnd()*TAU;
+          if(r<.62){ const g=pal(GR); for(let c=0;c<3;c++) kitP.push([g,x+(rnd()-.5)*.6,h-.05,z+(rnd()-.5)*.6,.7+rnd()*.45,rnd()*TAU]); }
+          else if(r<.8) kitP.push([pal(FL),x,h-.05,z,.5+rnd()*.25,ry]);
+          else if(r<.88) kitP.push(['Mushroom_Common',x,h-.02,z,.6+rnd()*.5,ry]);
+          else kitP.push(['Pebble_Round_'+(1+Math.floor(rnd()*3)),xe-side*(.1+rnd()*.5),sp[2]-.06,z,.8+rnd()*.8,ry]); } } }); }); }
+  // 3D grass clumps scattered over the banks near the path, so the ground isn't just a flat painted texture
+  if(D2==='jungle'&&NKIT.ready&&GFX.tier==='low'){ const lowQ=densScale()<.3, GB=['Grass_Common_Short','Grass_Common_Short','Grass_Common_Tall','Clover_1','Grass_Wispy_Tall'];
+    rows.forEach((row,j)=>{ if(row.gap||j%2) return; const {d,ri}=row;
+      for(const s2 of[-1,1]){ const edge=s2<0?ri.L:ri.R; for(let k=0;k<(lowQ?2:4);k++){ const u=1.8+Math.pow(rnd(),1.4)*12, x=edge+s2*u; const h=hAt(x,d);
+        if(h<ri.top-.6||h>ri.top+5) continue; const g=pal(GB), z=Z(d)+(rnd()-.5)*1.2;
+        for(let c=0;c<2;c++) kitP.push([g,x+(rnd()-.5)*.8,h-.06,z+(rnd()-.5)*.8,.8+rnd()*.5,rnd()*TAU]); } } }); }
+  // extra trees for a dense forest wall: mostly cheap cutouts far up the banks, a few more mid-distance
+  if(D2==='jungle'&&NKIT.ready&&NKIT.trees){ rows.forEach((row,j)=>{ if(j%2) return; const {d,ri}=row;
+    for(const s2 of[-1,1]){ const edge=s2<0?ri.L:ri.R; for(let k=0;k<5;k++){ const u=19+rnd()*50, x=edge+s2*u; if(Math.abs(x)>85) continue;
+      const h=hAt(x,d); if(h<ri.top-1.2) continue; kitP.push([ctree(u),x,h,Z(d)+(rnd()-.5)*1.2,1.0+rnd()*.5,rnd()*TAU]); } } }); }
+  if(kitP.length){ X.kitCount=nkitBuild(kitP); }
+  if(D2==='jungle'){ try{ let lips=[]; try{ lips=pitLips(); }catch(e){ console.warn('pitLips',e); } X.grassBlades=grassField(rows,hAt,spanAt,lips); }catch(e){ console.warn('grassField',e); } }
   const TR=geo('trunk',()=>new THREE.CylinderGeometry(.62,1,1,9)), BL=geo('blob',()=>new THREE.IcosahedronGeometry(1,1)), PN=geo('pine',()=>new THREE.ConeGeometry(1,1,9)), FN=geo('fern',()=>new THREE.ConeGeometry(1,1,6));
   inst(TR,gmat(0,{roughness:.92}),trunks); inst(BL,gmat(0,{roughness:.72}),crowns); inst(BL,gmat(0,{roughness:.9}),crownsD); inst(PN,gmat(0,{roughness:.8}),pines);
   inst(BL,gmat(0,{roughness:.75}),bushes); inst(FN,gmat(0,{roughness:.8}),ferns); inst(OCT(),gmat(0,{roughness:.95}),rocks);
@@ -14490,7 +14734,7 @@ function arenaBowl(cx,cz,R,o){ const rings=[], segs=72; for(let r=0;r<=R+.01;r+=
   rings.forEach((r,j)=>{ for(let i=0;i<=segs;i++){ const a=i/segs*TAU, x=cx+Math.cos(a)*r, z=cz+Math.sin(a)*r;
       const nz=Math.sin(a*5+r*.2)*.8+Math.sin(a*11-r*.13)*.5+Math.sin(a*2.3+r*.07)*1.4; let h=0, c=top;
       if(r<=R){ h=0; const ring=Math.abs(r-(R-2.2)); c=ring<1.4?path:(r<3.5?path:((i+j)%9===0?dark:top)); if(o.inner) h=o.inner(r,a); }
-      else { const u=r-R; h=o.rise*THREE.MathUtils.smoothstep(u,0,9)+nz*THREE.MathUtils.smoothstep(u,2,14)+Math.max(0,u-18)*.35; c=u<1.5?path:(u<6?slope:top); if(o.gap&&o.gap(a)) h=Math.min(h,-.3+u*.02); }
+      else { const u=r-R; h=o.rise*THREE.MathUtils.smoothstep(u,0,9)+nz*THREE.MathUtils.smoothstep(u,2,14)+Math.max(0,u-18)*.35; c=u<1.5?path:(u<6?slope:top); if(o.gap&&o.gap(a)) h=Math.min(h,-.08); }   /* entry lane: flat, just under the walkable path (was rising above it) */
       pos.push(x,h,z); col.push(c.r,c.g,c.b); uv.push(x/3,z/3); }
     if(j>0) for(let i=0;i<segs;i++){ const a=(j-1)*(segs+1)+i, b=a+1, c2=j*(segs+1)+i, e=c2+1; idx.push(a,b,c2, b,e,c2); } });
   const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3)); g.setAttribute('color',new THREE.Float32BufferAttribute(col,3)); g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2)); g.setIndex(idx); g.computeVertexNormals();
@@ -15479,6 +15723,8 @@ function apply(){
   // fit to the game's size: soles on FOOT_Y, HEIGHT tall
   const k=HEIGHT/SRC_HEIGHT;      // skinned-mesh bounds ignore the bones, so use the known export height
   holder.scale.setScalar(k); holder.position.set(0, FOOT_Y, 0);
+  // collision radius was 0.55 for the old, smaller hero: at this size his body sank ~0.3 into walls
+  Pl.radius=Math.max(Pl.radius||0, .8);
   SRC.traverse(o=>{ if(o.isMesh){ o.frustumCulled=false; o.castShadow=true; o.receiveShadow=true; o.userData.rr49=true; o.userData.rr47skip=true; } });
   if(!mixer){ mixer=new THREE.AnimationMixer(SRC);
     for(const n in CLIPS){ const a=mixer.clipAction(CLIPS[n]); actions[n]=a;
@@ -15534,6 +15780,46 @@ function turn(b, x,y,z, ang){ if(!b||!b.parent) return;
   Player.model.getWorldQuaternion(_mq); _ax.set(x,y,z).applyQuaternion(_mq);          // model axis -> world
   b.parent.getWorldQuaternion(_pq); _ax.applyQuaternion(_pq.invert()).normalize();      // world -> parent space
   b.quaternion.premultiply(_q.setFromAxisAngle(_ax, ang)); }
+
+/* Floppy ears + tail: the Mixamo clips don't move these extra bones, so we drive them
+   here with simple springs. Ears trail back with speed and lift when falling; the tail
+   wags faster when running, and each segment lags the one before it. */
+const SEC={ rest:null, wagT:0, hist:[] };
+function spring(s, k, target, dt){ s.v+=((target-s.x)*k - s.v*2*Math.sqrt(k))*dt; s.x+=s.v*dt; }
+const sp={ back:{x:0,v:0}, out:{x:0,v:0} };
+function secondary(dt){
+  const names=['EarL','EarR','Tail1','Tail2','Tail3'];
+  if(!SEC.rest){ SEC.rest={}; for(const n of names){ const b=bone(n); if(b) SEC.rest[n]=b.quaternion.clone(); } }
+  for(const n in SEC.rest) bone(n).quaternion.copy(SEC.rest[n]);       // clips don't touch them: start from rest each frame
+  const Pl=Player, v=Pl.vel||{x:0,y:0,z:0}, speed=Math.hypot(v.x,v.z), run=Math.min(1,speed/8), air=!Pl.grounded;
+  // ears: back with speed, out/up when falling, a little bounce with the stride
+  spring(sp.back, 60, run*.45 + (air? .15:0), dt);
+  spring(sp.out, 45, Math.max(0, Math.min(.9, -v.y*.07)) + (curName==='djump'? .5:0), dt);
+  const bob=Math.sin(SEC.wagT*12)*.08*run;
+  turn(bone('EarL'), 1,0,0, sp.back.x+bob); turn(bone('EarL'), 0,0,1, -sp.out.x);
+  turn(bone('EarR'), 1,0,0, sp.back.x-bob); turn(bone('EarR'), 0,0,1,  sp.out.x);
+  // tail: wag about the up axis; segments replay the base motion a little later
+  SEC.wagT+=dt*(5+9*run);
+  const wag=Math.sin(SEC.wagT)*(.25+.35*run); SEC.hist.push(wag); if(SEC.hist.length>12) SEC.hist.shift();
+  const at=k=>SEC.hist[Math.max(0,SEC.hist.length-1-k)];
+  turn(bone('Tail1'), 0,1,0, wag); turn(bone('Tail2'), 0,1,0, at(4)*.8); turn(bone('Tail3'), 0,1,0, at(8)*.9);
+  if(air) turn(bone('Tail1'), 1,0,0, Math.max(-.5, Math.min(.5, v.y*.04)));            // tail lifts/drops with the jump
+}
+
+/* Sounds for the new moves (footsteps/landing already exist in RR44): a whoosh on the
+   double-jump flip and when letting go of a vine, and a swish each time the vine swings
+   through the bottom of its arc. */
+let sndPrev='', swingSide=0;
+function whoosh(vol, freq){ try{ if(typeof Audio2!=='undefined' && Audio2.noise) Audio2.noise(.22, vol, freq); }catch(e){} }
+function moveSounds(){
+  if(curName!==sndPrev){
+    if(curName==='djump') whoosh(.3, 1400);
+    if(curName==='swingoff') whoosh(.25, 900);
+    sndPrev=curName; }
+  if(curName==='swing'){ const sp=(window.RR44||{}).x45&&RR44.x45.sp, v=sp&&sp.vine&&sp.vine.v;
+    if(v){ const side=Math.sign(v.th); if(side && swingSide && side!==swingSide && Math.abs(v.w)>.6) whoosh(Math.min(.3,.08+Math.abs(v.w)*.08), 700); swingSide=side||swingSide; } }
+  else swingSide=0;
+}
 function slipOverlay(w, t){
   const wob=Math.sin(t*9);
   turn(bone('Spine'),  1,0,0, -0.22*w); turn(bone('Spine1'), 1,0,0, -0.18*w);         // lean back
@@ -15559,11 +15845,59 @@ const _ua=Player.updateAnim; Player.updateAnim=function(dt){ const r=_ua.apply(t
       play(clip, clip==='djump'? .04 : clip==='jump'? .08 : .15);
       if(curName==='run' && cur){ const v=Player.vel; cur.setEffectiveTimeScale(Math.max(.7, Math.min(1.6, Math.hypot(v.x,v.z)/8))); }
       mixer.update(dt);
-      slipW+=((want==='slip'?1:0)-slipW)*Math.min(1,dt*10); slipT+=dt; if(slipW>.01) slipOverlay(slipW, slipT); } }catch(e){ console.warn('[RR50] anim',e); }
+      slipW+=((want==='slip'?1:0)-slipW)*Math.min(1,dt*10); slipT+=dt; if(slipW>.01) slipOverlay(slipW, slipT);
+      if(bone('EarL')||bone('Tail1')) secondary(dt);
+      moveSounds(); } }catch(e){ console.warn('[RR50] anim',e); }
   return r; };
 let force='';
 const api={ get state(){ return curName; }, get slipW(){ return slipW; }, bone:n=>bone(n), clips:()=>Object.keys(CLIPS), force:s=>{ force=s||''; } };   // force: testing aid, e.g. RR50.force('slip')
 window.RR50=api;
+})();
+</script>
+<script>
+/* Raised platforms are drawn on a tall trunk/pillar (an instanced decoration) that reaches the ground, but
+   their collision was only the thin slab at the top, so the player walked straight through the trunk.
+   After a level is dressed, extend each static platform's collision down to the bottom of its pillar. */
+(function installSolidBottoms(){
+  if(typeof Game==='undefined'||!Game.beginLevel) return;
+  const _bl=Game.beginLevel;
+  Game.beginLevel=function(){ const r=_bl.apply(this,arguments); const lv=World.root;
+    [0,400,1500].forEach(t=>setTimeout(()=>{ if(World.root===lv) try{ fixBottoms(); }catch(e){ console.warn('[solid bottoms]',e); } },t)); return r; };
+  const M4=new THREE.Matrix4(), P=new THREE.Vector3(), Bx=new THREE.Box3();
+  function fixBottoms(){
+    if(!World.root) return; World.root.updateMatrixWorld(true);
+    // tall pillar instances: centre x/z, bottom and top y
+    const pillars=[];
+    World.root.traverse(o=>{ if(!o.isInstancedMesh||!o.visible) return; if(!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+      for(let i=0;i<o.count;i++){ o.getMatrixAt(i,M4); M4.premultiply(o.matrixWorld); Bx.copy(o.geometry.boundingBox).applyMatrix4(M4);
+        if(Bx.max.y-Bx.min.y>2.5) pillars.push({x:(Bx.min.x+Bx.max.x)/2,z:(Bx.min.z+Bx.max.z)/2,lo:Bx.min.y,hi:Bx.max.y}); } });
+    const skip=new Set(); (World.crates||[]).forEach(c=>c.solid&&skip.add(c.solid));
+    (World.movers||[]).forEach(m=>{ ['s','solid'].forEach(k=>m&&m[k]&&skip.add(m[k])); });
+    let n=0;
+    for(const s of World.solids){
+      if(s.kind!=='plat'||skip.has(s)||s.rrBottom) continue;
+      const d=s.data||{}; if(d.base||d.axis||d.amp||d.mover||d.sink) continue;
+      const top=s.c.y+s.h.y, bot=s.c.y-s.h.y;
+      const p=pillars.find(p=>Math.abs(p.x-s.c.x)<.35&&Math.abs(p.z-s.c.z)<.35&&Math.abs(p.hi-top)<1.2&&p.lo<bot-.5);
+      if(!p) continue;
+      const nb=Math.max(p.lo,top-30); s.h.y=(top-nb)/2; s.c.y=top-s.h.y; s.rrBottom=true; n++;
+    }
+    window.RR_SOLID_BOTTOMS=(window.RR_SOLID_BOTTOMS||0)+n;
+  }
+})();
+</script>
+<script>
+/* Phones: if a level runs below ~35 fps for a few seconds on Medium/High, drop to Low once
+   (saved, and still changeable in Settings). Touch devices only, so desktops are never changed. */
+(function installAutoQuality(){
+  if(typeof S==='undefined' || typeof applyQuality!=='function') return;
+  let last=performance.now(), acc=0, frames=0, done=false;
+  (function tick(now){ if(done) return; requestAnimationFrame(tick);
+    const dt=now-last; last=now; if(typeof Game==='undefined' || Game.state!=='play' || document.hidden || dt>250){ acc=0; frames=0; return; }
+    acc+=dt; frames++;
+    if(acc>4000){ const fps=frames*1000/acc; acc=0; frames=0;
+      if(fps<35 && (S.gfx||'auto')==='auto' && S.quality!=='low'){ S.quality = S.quality==='high'?'med':'low'; try{ applyQuality(); }catch(e){} console.info('[auto-quality] low fps ('+fps.toFixed(0)+'), stepped down to '+S.quality); if(S.quality==='low') done=true; } }
+  })(last);
 })();
 </script>
 </body>
