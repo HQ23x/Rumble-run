@@ -14078,7 +14078,7 @@ function ribbon(a,b,top,w,xf,texName,floor){ const theme=CUR.theme, P45=TH45[the
   const caps=[]; for(const d of [a,b]){ const x=xf(d), z=Z(d); const cp=[x-w/2,top-.03,z, x+w/2,top-.03,z, x-w/2,top-H,z, x+w/2,top-H,z], cu=[0,0, w/3,0, 0,H/3, w/3,H/3], cc=[]; for(let q=0;q<4;q++) cc.push(brown.r,brown.g,brown.b); caps.push({d,cp,cu,cc,x,end:d===b}); }
   const mk=(P,U,Cc,I,M)=>{ const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.Float32BufferAttribute(P,3)); g.setAttribute('uv',new THREE.Float32BufferAttribute(U,2)); g.setAttribute('color',new THREE.Float32BufferAttribute(Cc,3)); g.setIndex(I); g.computeVertexNormals();
     const me=new THREE.Mesh(g,M); me.userData.rr44=true; me.userData.rr45=true; me.receiveShadow=true; me.frustumCulled=false; World.root.add(me); return me; };
-  const out=[mk(tp,tu,tc,ti,topM), mk(sp,su,sc,si,sideM)]; caps.forEach(c=>{ const m=mk(c.cp,c.cu,c.cc,[0,1,2, 1,3,2],sideM); out.push(m); RCAPS.push({m,d:c.d,end:c.end,x:c.x,w,top}); }); return out; }
+  const out=[mk(tp,tu,tc,ti,topM), mk(sp,su,sc,si,sideM)]; caps.forEach(c=>{ const m=mk(c.cp,c.cu,c.cc,[0,1,2, 1,3,2],sideM); out.push(m); RCAPS.push({m,t:out[0],d:c.d,end:c.end,x:c.x,w,top}); }); return out; }
 
 function snake(a,b,top,w,amp,per,ph,tex){ const xf=d=>{ const env=Math.sin(Math.PI*clamp((d-a)/(b-a),0,1)); return amp*env*Math.sin((d-a)/per*TAU+(ph||0)); };
   const sl=[]; for(let d=a; d<b-.01; d+=2){ const e=Math.min(b,d+2), m=(d+e)/2, dep=e-d+.04; const me=new THREE.Mesh(BOX(),INVIS()); me.scale.set(w,2,dep); me.position.set(xf(m),top-1,Z(m)); World.root.add(me); const sd=World.addSolid(me,me.position,{x:w/2,y:1,z:dep/2},'plat',{}); sd.rr45smooth=true; me.userData.rr44=true; me.userData.rr44Skinned=true; me.userData.rr44src={tex:texName(tex||TEX.grass)}; sl.push(sd); }
@@ -14094,7 +14094,7 @@ buildLevel_1_1_LumenTrail=function(L){ const len=280;
   walker(-3.6,62,0,1.2); elevCrate('mystery',3.6,60,0);
   x=snake(74,104,0,11,2.6,30,Math.PI); addCheckpoint(80,x(80),0); x.trail(84,102,5);
   elevCrate('bounce',x(90)+3,90,0); slab(98,x(98)+4.2,4.5,4,6,TEX.wood); apples(x(98)+4.2,96,x(98)+4.2,100,4.5,3);
-  vineGap(104,112,true); x=snake(112,140,.6,10,2.4,28,0); arc(0,104,112,0,.6,3); elevCrate('basic',x(126)-2.5,126,.6); elevCrate('basic',x(130)+2.5,130,.6); x.trail(114,138,6);
+  vineGap(104,112); x=snake(112,140,.6,10,2.4,28,0); arc(0,104,112,0,.6,3); elevCrate('basic',x(126)-2.5,126,.6); elevCrate('basic',x(130)+2.5,130,.6); x.trail(114,138,6);
   AUTH.cam.push({a:141,b:200,mode:'side'}); slab(146,0,1.8,5,5,TEX.wood); slab(153,0,3.0,5,5,TEX.wood); slab(160,0,4.2,5,5,TEX.wood);
   run(165,183,4.2,9,0,TEX.wood); flyer(0,174,4.2); apples(0,166,0,182,4.2,5);
   slab(188,0,2.9,5,5,TEX.wood); slab(195,0,1.5,5,5,TEX.wood);
@@ -14507,8 +14507,9 @@ function pitLips(){
   const DIRT=[0x6a4a30,0x5a3e28,0x7a5a3e,0x4e3622].map(LC), STONE=[0x8a8478,0x7a756a,0x9a9488].map(LC), MOSS=[0x3f7a24,0x4a8a2a,0x356a20].map(LC);
   const TIPS=[0x3f9a22,0x4aa428,0x37881e,0x55aa2c].map(LC);
   const clods=[], blades=[];
-  for(const c of caps){ const out=c.end?-1:1, z0=Z(c.d);   // out = direction (in z) from the path piece toward the pit
-    for(let t=-c.w/2-.35; t<=c.w/2+.35; t+=.32+r()*.18){ const x=c.x+t;
+  for(const c of caps){ const out=c.end?-1:1, zE=Z(c.d), wob=x=>.15+.35*(.5+.5*Math.sin(x*1.9+c.d))+.2*(.5+.5*Math.sin(x*4.3+c.d*2));   // the edge winds back into the path by a varying amount
+    if(c.t){ const p=c.t.geometry.attributes.position; for(let i=0;i<p.count;i++) if(Math.abs(p.getZ(i)-zE)<.01) p.setZ(i,zE-out*wob(p.getX(i))); p.needsUpdate=true; }   // out = direction (in z) from the path piece toward the pit
+    for(let t=-c.w/2-.35; t<=c.w/2+.35; t+=.32+r()*.18){ const x=c.x+t, z0=zE-out*wob(x);
       // dirt clods straddling the edge, mossy on top
       clods.push([x+(r()-.5)*.2, c.top-.2-r()*.18, z0+out*(-.12+r()*.34), .3+r()*.32, .2+r()*.18, .26+r()*.3, r()*6.28, DIRT[Math.floor(r()*DIRT.length)]]);
       if(r()<.45) clods.push([x+(r()-.5)*.3, c.top-.05, z0+out*(-.25+r()*.2), .22+r()*.18, .09+r()*.06, .2+r()*.16, r()*6.28, MOSS[Math.floor(r()*MOSS.length)]]);
@@ -14693,7 +14694,7 @@ function terrainLevel(){ const cfg=TERRAIN.levels[CUR.key]; if(!cfg) return fals
   // ditch: the paths roll over into it like earth, so drop the ribbon's straight brown side walls there and round its top edge to meet the terrain shoulder
   if(AUTH.ditch){ const A=AUTH.ditch; (World.solids||[]).forEach(s=>{ const v=s&&s.rr45vis; if(!v) return; const z0=s.c.z-s.h.z, z1=s.c.z+s.h.z; if(z1<Z(A.b+1)||z0>Z(A.a-1)||s.h.x*2>5) return;
     v[1].visible=false; const p=v[0].geometry.attributes.position; for(let i=0;i<p.count;i++){ const x=p.getX(i), d=-p.getZ(i); if(Math.abs(x)>2.9||d<A.a-1||d>A.b+1) continue; const sh=.55+.25*Math.sin(d*.6+x), u=THREE.MathUtils.smoothstep(Math.abs(x)-1.7+sh,0,sh); p.setY(i,p.getY(i)-.3*u*u); } p.needsUpdate=true; v[0].geometry.computeVertexNormals(); }); }
-  if(D2==='jungle'){ try{ let lips=[]; try{ lips=pitLips(); }catch(e){ console.warn('pitLips',e); } X.grassBlades=grassField(rows,hAt,spanAt,lips); }catch(e){ console.warn('grassField',e); } }
+  if(D2==='jungle'){ try{ let lips=[]; try{ lips=pitLips(); }catch(e){ console.warn('pitLips',e); } RCAPS.forEach(c=>{ if(c.m) c.m.visible=false; });   /* the terrain bowl curves down from the path edge, so the flat brown end-wall only looked cut out */ X.grassBlades=grassField(rows,hAt,spanAt,lips); }catch(e){ console.warn('grassField',e); } }
   const TR=geo('trunk',()=>new THREE.CylinderGeometry(.62,1,1,9)), BL=geo('blob',()=>new THREE.IcosahedronGeometry(1,1)), PN=geo('pine',()=>new THREE.ConeGeometry(1,1,9)), FN=geo('fern',()=>new THREE.ConeGeometry(1,1,6));
   inst(TR,gmat(0,{roughness:.92}),trunks); inst(BL,gmat(0,{roughness:.72}),crowns); inst(BL,gmat(0,{roughness:.9}),crownsD); inst(PN,gmat(0,{roughness:.8}),pines);
   inst(BL,gmat(0,{roughness:.75}),bushes); inst(FN,gmat(0,{roughness:.8}),ferns); inst(OCT(),gmat(0,{roughness:.95}),rocks);
