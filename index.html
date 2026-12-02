@@ -14572,7 +14572,8 @@ function terrainLevel(){ const cfg=TERRAIN.levels[CUR.key]; if(!cfg) return fals
     xsF.forEach((x,i)=>{ let h, c;
       const inSpan=ri.spans.find(s=>x>=s[0]-.05&&x<=s[1]+.05);
       const hole=(!gap&&!inSpan)?holeAt(j,x):null;
-      if(!gap&&inSpan){ h=inSpan[2]-.08; c=grassC; }
+      if(!gap&&inSpan){ h=inSpan[2]-.08; c=grassC;
+        if(AUTH.ditch&&d>AUTH.ditch.a-1&&d<AUTH.ditch.b+1&&Math.abs(x)<2.9){ const sh=.55+.25*Math.sin(d*.6+x), u=THREE.MathUtils.smoothstep(Math.abs(x)-1.7+sh,0,sh); h-=.32*u*u; }   /* rounded shoulder where the path rolls over into the ditch */ }
       else if(hole!=null){ // hole in one path: rounded bowl, deepest in the middle
         let ka=1,kb=1; while(ka<=6&&!spanAt(j-ka,x)) ka++; while(kb<=6&&!spanAt(j+kb,x)) kb++;
         const nb=spanAt(j-ka,x)||spanAt(j+kb,x), dx=nb?Math.min(x-nb[0],nb[1]-x):1;
@@ -14582,7 +14583,7 @@ function terrainLevel(){ const cfg=TERRAIN.levels[CUR.key]; if(!cfg) return fals
         if(gap&&x>ri.L-wL&&x<ri.R+wR){ const k=rimK(row.dd,Math.min(x-(ri.L-wL),(ri.R+wR)-x),x,d);
           h=ri.top-.08-6*k-Math.abs(noise(x,d))*.3*k; if(cfg.water!=null) h=Math.max(h,cfg.water-.3*k); c=k>.5?deep:(k>.08?dirt:grassC); }
         else if(pitK>.01&&!gap&&x>ri.L-1.5&&x<ri.R+1.5&&!inSpan&&!between){ h=ri.top-.08; c=grassC; }
-        else if(between){ if(AUTH.ditch&&d>AUTH.ditch.a-1&&d<AUTH.ditch.b+1){ const e=Math.min(x-ri.spans[0][1],(ri.spans[1]?ri.spans[1][0]:ri.R)-x); h=ri.top-.08-1.15*THREE.MathUtils.smoothstep(e,0,.14); c=e<.14?dirt:grassC; /* flat floor matching the ditch collision (top-1.2), steep sides */ } else { h=cfg.water!=null?cfg.water:ri.top-4.2; c=deep; } }
+        else if(between){ if(AUTH.ditch&&d>AUTH.ditch.a-1&&d<AUTH.ditch.b+1){ let e=Math.min(x-ri.spans[0][1],(ri.spans[1]?ri.spans[1][0]:ri.R)-x); const eL=Math.max(0,Math.min(d-AUTH.ditch.a+.6,AUTH.ditch.b+.6-d))*.6; if(eL<e) e=eL; const wd=1.05+.35*Math.sin(d*.31+x*1.3)+.2*Math.sin(d*.83+1)+.1*Math.sin(d*2.1), sk=Math.pow(THREE.MathUtils.smoothstep(e,0,wd),.8); h=ri.top-.4-.85*sk+Math.sin(d*.7+x*1.9)*.12*Math.sin(sk*3.14)+Math.sin(d*.37-x*.8)*.07*sk; c=(sk>.2&&sk<.8)?dirt.clone().lerp(dark,.35):grassC; /* floor matching the ditch collision (top-1.2); sides are rounded, wobbling banks instead of a straight cut */ } else { h=cfg.water!=null?cfg.water:ri.top-4.2; c=deep; } }
         else { const u=uL>0?uL:uR, rise=uL>0?riseL:riseR; const k=THREE.MathUtils.smoothstep(u,.6,9);
           h=ri.top-.08+rise*k+noise(x,d)*THREE.MathUtils.smoothstep(u,2,14)+Math.max(0,u-16)*.18*(rise>0?1:.4);
           if(cfg.quant&&u>1.6){ const q=cfg.quant, cx=Math.floor(x/6), cz=Math.floor(d/6), cell=Math.abs(cx*7+cz*13); h=ri.top+Math.round((ri.top-.08+rise*k+((cell%5)-2)*1.1-ri.top)/q)*q; }
@@ -14689,6 +14690,9 @@ function terrainLevel(){ const cfg=TERRAIN.levels[CUR.key]; if(!cfg) return fals
     for(const s2 of[-1,1]){ const edge=s2<0?ri.L:ri.R; for(let k=0;k<5;k++){ const u=19+rnd()*50, x=edge+s2*u; if(Math.abs(x)>85) continue;
       const h=hAt(x,d); if(h<ri.top-1.2) continue; kitP.push([ctree(u),x,h,Z(d)+(rnd()-.5)*1.2,1.0+rnd()*.5,rnd()*TAU]); } } }); }
   if(kitP.length){ X.kitCount=nkitBuild(kitP); }
+  // ditch: the paths roll over into it like earth, so drop the ribbon's straight brown side walls there and round its top edge to meet the terrain shoulder
+  if(AUTH.ditch){ const A=AUTH.ditch; (World.solids||[]).forEach(s=>{ const v=s&&s.rr45vis; if(!v) return; const z0=s.c.z-s.h.z, z1=s.c.z+s.h.z; if(z1<Z(A.b+1)||z0>Z(A.a-1)||s.h.x*2>5) return;
+    v[1].visible=false; const p=v[0].geometry.attributes.position; for(let i=0;i<p.count;i++){ const x=p.getX(i), d=-p.getZ(i); if(Math.abs(x)>2.9||d<A.a-1||d>A.b+1) continue; const sh=.55+.25*Math.sin(d*.6+x), u=THREE.MathUtils.smoothstep(Math.abs(x)-1.7+sh,0,sh); p.setY(i,p.getY(i)-.3*u*u); } p.needsUpdate=true; v[0].geometry.computeVertexNormals(); }); }
   if(D2==='jungle'){ try{ let lips=[]; try{ lips=pitLips(); }catch(e){ console.warn('pitLips',e); } X.grassBlades=grassField(rows,hAt,spanAt,lips); }catch(e){ console.warn('grassField',e); } }
   const TR=geo('trunk',()=>new THREE.CylinderGeometry(.62,1,1,9)), BL=geo('blob',()=>new THREE.IcosahedronGeometry(1,1)), PN=geo('pine',()=>new THREE.ConeGeometry(1,1,9)), FN=geo('fern',()=>new THREE.ConeGeometry(1,1,6));
   inst(TR,gmat(0,{roughness:.92}),trunks); inst(BL,gmat(0,{roughness:.72}),crowns); inst(BL,gmat(0,{roughness:.9}),crownsD); inst(PN,gmat(0,{roughness:.8}),pines);
