@@ -536,7 +536,7 @@ if(!window.THREE){
 <script>
 /* Asset cache-busting: every assets/ request gets ?v=ASSET_VER, so a new build never reuses an old cached model.
    Bump ASSET_VER whenever a file in assets/ changes. */
-window.ASSET_VER='2026-12-02c';
+window.ASSET_VER='2026-12-03k';
 // track model downloads so boot can wait for them (no old built-in shapes flashing on the home screen)
 window.ASSETS={done:false,loaded:0,total:0}; THREE.DefaultLoadingManager.onProgress=(u,l,t)=>{ ASSETS.loaded=l; ASSETS.total=t; }; THREE.DefaultLoadingManager.onLoad=()=>{ ASSETS.done=true; };
 THREE.DefaultLoadingManager.setURLModifier(u=>(/^(\.\/)?assets\//.test(u)&&u.indexOf('?')<0)?u+'?v='+window.ASSET_VER:u);
@@ -10333,8 +10333,8 @@ const Game={
   refreshTouch(){ const want = S.touch || matchMedia('(pointer:coarse)').matches;
     $('touch').classList.toggle('active', want && this.state==='play'); },
 
-  start(idx){ this.levelIdx=idx; this.lives=3; this.score=0; this.beginLevel(); },
-  beginLevel(){ const L=LEVELS[this.levelIdx];
+  start(idx){ this.levelIdx=idx; this.lives=3; this.score=0; this.beginLevel(true); },
+  beginLevel(flyover){ const L=LEVELS[this.levelIdx];
     if(menuDiorama) menuDiorama.group.visible=false;
     buildLevel(this.levelIdx);
     this.hp=MAXHP; this.lumens=0; this.relics=0; this.crates=0; this.time=0; this.hintShown=0;
@@ -10346,8 +10346,9 @@ const Game={
     Player.reset(sp);
     camera.position.set(0, sp.y+5, sp.z+8); camera.lookAt(0, sp.y+1, sp.z-6);
     this.state='play'; this.showScreen(null); $('hud').style.display='block';
+    if(flyover) startFlyover(sp);
     this.refreshTouch(); this.updateHUD(); checkOrientation();
-    this.showLevelIntro(L.name,L.sub);
+    this.showLevelIntro(L.name,L.sub); showGoalCard(this.levelIdx);
     showLevelTransition(this.levelIdx);
     Audio2.resume(); Audio2.startMusic(L.theme);
   },
@@ -10388,8 +10389,14 @@ const Game={
     let stars=1;
     if(lumenPct>=0.50 || cratePct>=0.45) stars=2;
     if((lumenPct>=0.78 && cratePct>=0.55) || (lumenPct>=0.65 && this.relics>0)) stars=3;
-    save.unlocked=Math.max(save.unlocked, Math.min(LEVELS.length, this.levelIdx+2));
+    // CHALLENGES: when a level has goals, each goal is one star, and stars add up across runs.
+    const GL=levelGoals(this.levelIdx); let goalHTML='', goalBits=0;
     const key='L'+this.levelIdx; const old=save.best[key]||{};
+    if(GL){ const res=GL.map(g=>g.check(this)); res.forEach((ok,i)=>{ if(ok) goalBits|=1<<i; });
+      const all=goalBits|(old.goals||0); stars=[0,1,2].filter(i=>all&(1<<i)).length;
+      goalHTML='<div class="goalList">'+GL.map((g,i)=>'<div class="goalRow'+(res[i]?' ok':(old.goals&(1<<i))?' had':'')+'"><i>'+(res[i]||(old.goals&(1<<i))?'★':'☆')+'</i><span>'+g.label+'</span><b>'+g.status(this)+'</b></div>').join('')+'</div>';
+      this.nextGoal=GL.find((g,i)=>!(all&(1<<i))); }
+    save.unlocked=Math.max(save.unlocked, Math.min(LEVELS.length, this.levelIdx+2));
     const newBestScore=!old.score||final>old.score, newBestTime=!old.time||this.time<old.time, newBestStars=!old.stars||stars>old.stars;
     save.best[key]={
       score:Math.max(final,old.score||0),
@@ -10400,7 +10407,8 @@ const Game={
       totalLumens:Math.max(this.totalLumens,old.totalLumens||0),
       crates:Math.max(this.crates,old.crates||0),
       totalCrates:Math.max(crateTotal,old.totalCrates||0),
-      noDamage:!!(old.noDamage||this.damageTaken===0)
+      noDamage:!!(old.noDamage||this.damageTaken===0),
+      goals:(old.goals||0)|goalBits
     };
     persist();
     const totalStars=Object.values(save.best||{}).reduce((a,b)=>a+(b.stars||0),0);
@@ -10408,7 +10416,7 @@ const Game={
     const isFinal=this.levelIdx===LEVELS.length-1;
     $('completePanel').innerHTML=
       `<div class="big">${isFinal?'VICTORY! ':''}${'★'.repeat(stars)}${'☆'.repeat(3-stars)}</div>`+
-      line('Level',LEVELS[this.levelIdx].name)+
+      line('Level',LEVELS[this.levelIdx].name)+ goalHTML+ (GL&&this.nextGoal?line('Next goal',this.nextGoal.label):'')+
       line('Lumens',`${this.lumens} / ${this.totalLumens}`)+ line('Crates Smashed',`${this.crates} / ${crateTotal}`)+
       line('Golden Apple',this.relics>0?'Found':'Missing')+ line('Max Combo','x'+this.maxCombo)+ line('Damage Taken',this.damageTaken)+ line('Time',fmtTime(this.time))+
       line('Time Bonus',timeBonus)+ ((newBestScore||newBestTime||newBestStars)?line('Record','New Best!'):'')+
@@ -10500,7 +10508,7 @@ function updatePlayer(dt){
       const px=(hx+s.h.x)-Math.abs(dx); if(px<=0) continue;
       const py=(hy+s.h.y)-Math.abs(dy); if(py<=0) continue;
       const pz=(hz+s.h.z)-Math.abs(dz); if(pz<=0) continue;
-      if(py<=px && py<=pz){
+      if((py<=px && py<=pz) || (s.blv && dy>0 && py<0.3 && P.pos.y>=s.c.y+s.h.y-0.3)){   // Blender-level ground: step up small rises (slopes)
         if(dy>0){
           // only LAND if our center is actually over the platform footprint (tiny ledge grace)
           const ledge=0.14;
@@ -10950,6 +10958,40 @@ function updateCamera(dt){ const P=Player;
   if(rimLight) rimLight.position.set(P.pos.x+7,P.pos.y+8,P.pos.z+10);
   if(warmFill) warmFill.position.set(P.pos.x-10,6,P.pos.z-14);
 }
+/* Level challenges: three goals per level, one star each. Stars are kept across runs, so different
+   runs can earn different stars (a careful run for apples, a fast one for the clock). */
+const GOALS={'1-1':{par:80}};
+function levelGoals(idx){ const L=LEVELS[idx], G=L&&GOALS[(L.name||"").slice(0,3)]; if(!G) return null;
+  const relicN=()=>World.collectibles.filter(c=>c.kind==='relic').length, apT=g=>g.totalLumens-relicN();
+  return [
+    {label:'Collect every apple', check:g=>g.lumens>=apT(g), status:g=>g.lumens+' / '+apT(g)},
+    {label:'Find the golden apple', check:g=>g.relics>0, status:g=>g.relics>0?'Found':'Hidden'},
+    {label:'Finish under '+fmtTime(G.par), check:g=>g.time<=G.par, status:g=>fmtTime(g.time)} ]; }
+function showGoalCard(idx){ let el=$('goalCard'); if(!el){ el=document.createElement('div'); el.id='goalCard'; document.body.appendChild(el);
+    const st=document.createElement('style'); st.textContent=
+    '#goalCard{position:fixed;right:max(4vw,18px);top:50%;transform:translate(30px,-50%);opacity:0;transition:.45s;z-index:40;pointer-events:none;background:rgba(34,12,40,.66);backdrop-filter:blur(8px);border-radius:16px;padding:14px 18px;color:#fff;font-weight:800;min-width:240px;box-shadow:0 10px 30px rgba(0,0,0,.35)}'+
+    '#goalCard.show{opacity:1;transform:translate(0,-50%)}#goalCard h4{margin:0 0 8px;font-size:13px;letter-spacing:.12em;color:#ffd84a}'+
+    '#goalCard div,.goalRow{display:flex;gap:10px;align-items:center;margin:5px 0;font-size:15px}#goalCard i,.goalRow i{font-style:normal;color:#ffd84a;width:18px}'+
+    '.goalList{margin:8px 0 10px}.goalRow{justify-content:flex-start}.goalRow span{flex:1;text-align:left}.goalRow b{opacity:.85}.goalRow.ok i{color:#ffe36a;text-shadow:0 0 10px #ffb400}.goalRow:not(.ok):not(.had){opacity:.65}';
+    document.head.appendChild(st); }
+  const GL=levelGoals(idx); if(!GL){ el.classList.remove('show'); return; } const b=(save.best['L'+idx]||{}).goals||0;
+  el.innerHTML='<h4>CHALLENGES</h4>'+GL.map((g,i)=>'<div><i>'+(b&(1<<i)?'★':'☆')+'</i>'+g.label+'</div>').join('');
+  el.classList.add('show'); clearTimeout(el._t); el._t=setTimeout(()=>el.classList.remove('show'),5200); }
+/* Intro flyover: before the first run of a level the camera sweeps from the far end of the course back
+   to Rumble, so you see the level before you play it. Any key or tap skips it. */
+const FLY={t:0,dur:3.2,a:0,b:0,sp:null};
+function startFlyover(sp){ FLY.sp=sp.clone(); FLY.t=0; FLY.b=sp.z;
+  FLY.a=Math.max(World.goal?World.goal.z:sp.z-140, sp.z-140);
+  Game.state='intro'; $('touch').classList.remove('active'); }
+function endFlyover(){ if(Game.state!=='intro') return; Game.state='play'; Game.refreshTouch();
+  const n=CAM.normal, p=FLY.sp; camera.position.set(p.x*n.xDamp,p.y+n.height,p.z+n.back); camLook.set(0,p.y+n.lookHeight,p.z-n.lookAhead); }
+function updateFlyover(dt){ FLY.t+=dt; const k=Math.min(FLY.t/FLY.dur,1), e=k*k*(3-2*k), p=FLY.sp, n=CAM.normal;
+  const z=lerp(FLY.a,FLY.b,e), hi=1-e;
+  camera.position.set(Math.sin(k*Math.PI)*6, lerp(p.y+n.height,p.y+16,hi), z+lerp(n.back,14,hi));
+  camLook.set(0, lerp(p.y+n.lookHeight,p.y,hi), z-lerp(n.lookAhead,10,hi)); camera.lookAt(camLook);
+  if(k>=1) endFlyover(); }
+addEventListener('keydown',()=>{ if(Game.state==='intro') endFlyover(); });
+addEventListener('pointerdown',()=>{ if(Game.state==='intro') endFlyover(); });
 /* ============================ MAIN LOOP ============================ */
 function loop(){ requestAnimationFrame(loop);
   let dt=clock?clock.getDelta():0.016; if(dt>0.05) dt=0.05;
@@ -10973,7 +11015,8 @@ function loop(){ requestAnimationFrame(loop);
       $('timer').textContent=fmtTime(Game.time);
       if(World.goal && Player.pos.z<=World.goal.z+1.2 && (!World.boss || World.boss.defeated)) Game.win();
     }
-  } else if(Game.state==='complete'){ Player.updateAnim(dt); updateDecos(dt); updateBackground(dt); updateCamera(dt); }
+  } else if(Game.state==='intro'){ Player.updateAnim(dt); updateDecos(dt); updateBackground(dt); updateFlyover(dt); }
+  else if(Game.state==='complete'){ Player.updateAnim(dt); updateDecos(dt); updateBackground(dt); updateCamera(dt); }
   else if(Game.state==='menu'){ updateMenuDiorama(dt); }
   if(renderer) renderer.render(scene,camera);
 }
@@ -12942,6 +12985,7 @@ kbd{ font-family:var(--g-disp); background:rgba(255,255,255,.12); border:none; b
   max-width:min(520px,60vw) !important; border:none !important; border-radius:999px !important; padding:6px 16px !important; font-family:var(--g-disp) !important; font-size:clamp(12px,1.3vw,15px) !important;
   letter-spacing:.05em; color:#fff !important; text-align:center; background:rgba(34,12,40,.62) !important; box-shadow:0 6px 18px rgba(0,0,0,.3) !important; backdrop-filter:blur(8px); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 #toast{ top:max(108px,calc(env(safe-area-inset-top) + 100px)) !important; background:linear-gradient(180deg,#ffe0b8,#ff7a5a) !important; color:#2a0a24 !important; }
+#badge{ border:none !important; border-radius:999px !important; padding:7px 20px !important; font-family:var(--g-disp) !important; font-size:clamp(13px,1.4vw,16px) !important; letter-spacing:.08em; color:#ffe36a !important; text-shadow:0 2px 0 rgba(0,0,0,.35) !important; background:rgba(34,12,40,.72) !important; box-shadow:0 6px 18px rgba(0,0,0,.3),inset 0 0 0 2px rgba(255,216,74,.45) !important; backdrop-filter:blur(8px); top:max(140px,calc(env(safe-area-inset-top) + 132px)) !important; white-space:nowrap; }
 #chaseWarn .ring{ box-shadow:inset 0 0 70px 6px rgba(255,40,60,.32) !important; }
 #chaseWarn .txt{ position:absolute; top:max(108px,calc(env(safe-area-inset-top) + 100px)) !important; left:50%; transform:translateX(-50%); margin:0 !important; font-family:var(--g-disp) !important; font-size:clamp(12px,1.3vw,15px) !important; letter-spacing:.3em !important;
   padding:5px 16px !important; border:none !important; border-radius:999px !important; background:linear-gradient(180deg,#ff6a7a,#c81a44) !important; box-shadow:0 0 18px rgba(255,40,60,.5) !important; }
@@ -13587,7 +13631,7 @@ RR.ROSTER=ROSTER;
   const NAMES=['boar','beetle','puffmoth','sentinel','clay','scarab','drone','boltbot','buzzdrone','sheep','kite','crab','jelly','slug','bat','penguin','owl','frog','wisp','soldier','gearcopter','knight','mine'];
   const SRC={}, FIT={}, MODELS_ORIG=Object.assign({},MODELS);
   const loader=THREE.GLTFLoader? new THREE.GLTFLoader() : null;
-  const READY=['boar','beetle','puffmoth','drone','sentinel','clay','scarab'];   // models generated so far; add names as their GLBs land
+  const READY=['boar','beetle','puffmoth','drone','sentinel','clay','scarab','frog','bat','crab','jelly','slug'];   // models generated so far; add names as their GLBs land
   if(loader) READY.forEach(n=>loader.load('assets/models/enemies/'+n+'.glb', g=>{ const m=g.scene;
     m.traverse(o=>{ if(o.isMesh){ o.castShadow=true; o.userData.rr47out=true; /* RR47's inverted-hull outline misaligns on these meshes */ const mt=o.material; if(mt){ mt.metalness=0; mt.roughness=Math.max(.55,mt.roughness||0); } } });
     SRC[n]=m; }, undefined, ()=>{}));
@@ -13902,9 +13946,13 @@ function addVine(g0,safety){ const mid=g0.a+g0.len*.42, topMax=Math.max(g0.topA,
   P(rope,SPH(),M(0x7a5a2a,{roughness:.8}),[0,-L,0],.2); P(rope,SPH(),leafM,[0,-L-.1,0],[.35,.15,.35]);
   P(grpV,BOX(),M(0x5a3a22,{roughness:.9}),[0,.2,0],[3.4,.4,.5]);
   if(safety){ const fl=makePlatform({d:mid,x:0,y:Math.min(g0.topA,g0.topB)-2.6,w:9,h:1,dep:g0.len+2,tex:TEX.grass,color:0x4a9a3a}); }
-  SP.vines.push({g:grpV,rope,ax,ay,az:Z(mid),L,th:0,w:0,phase:Math.random()*TAU,cool:0}); reserve(g0.a-3,g0.b+3,'vine'); return true; }
+  const fadeMats=[]; rope.traverse(o=>{ if(o.material){ o.material=o.material.clone(); o.material.transparent=true; fadeMats.push(o.material); } });
+  SP.vines.push({g:grpV,rope,ax,ay,az:Z(mid),L,th:0,w:0,phase:Math.random()*TAU,cool:0,fade:1,fadeMats}); reserve(g0.a-3,g0.b+3,'vine'); return true; }
 function vineTip(v){ return {x:v.ax, y:v.ay-Math.cos(v.th)*v.L, z:v.az-Math.sin(v.th)*v.L}; }
-function updateVines(dt){ for(const v of SP.vines){ if(SP.vine&&SP.vine.v===v) continue; v.phase+=dt*Math.sqrt(30/v.L); v.th=Math.sin(v.phase)*.32; v.w=Math.cos(v.phase)*.32*Math.sqrt(30/v.L); v.rope.rotation.x=v.th; v.cool=Math.max(0,v.cool-dt); } }
+function updateVines(dt){ for(const v of SP.vines){
+  // Once Rumble has swung past a vine it hangs between him and the camera: fade it almost out (back in if he returns).
+  { const held=SP.vine&&SP.vine.v===v, past=!held&&Player.pos.z<v.az-0.5, f=past?.12:1; if(v.fade!==f){ v.fade+=clamp(f-v.fade,-dt*3,dt*3); v.fadeMats.forEach(m=>{ m.opacity=v.fade; m.depthWrite=v.fade>.99; }); } }
+  if(SP.vine&&SP.vine.v===v) continue; v.phase+=dt*Math.sqrt(30/v.L); v.th=Math.sin(v.phase)*.32; v.w=Math.cos(v.phase)*.32*Math.sqrt(30/v.L); v.rope.rotation.x=v.th; v.cool=Math.max(0,v.cool-dt); } }
 function vineStep(dt){ const P0=Player;
   if(!SP.vine){ if(P0.grounded||P0.dead) return false;
     for(const v of SP.vines){ if(v.cool>0) continue; const t=vineTip(v); if(Math.abs(P0.pos.x-t.x)<2.2&&Math.abs(P0.pos.z-t.z)<1.8&&Math.abs((P0.pos.y+1.6)-t.y)<1.7){
@@ -14107,30 +14155,56 @@ buildLevel_1_1_LumenTrail=function(L){ const len=760;
   slab(188,0,2.9,5,5,TEX.wood); slab(195,0,1.5,5,5,TEX.wood);
   x=snake(200,231,0,11,3.4,31,0); addCheckpoint(204,x(204),0); stump(x(212)-2.4,212,0); stump(x(219)+2.6,219,0); stump(x(226)-1.2,226,0); walker(x(224)+2,224,0,2); x.trail(208,230,7);
   x=snake(234.5,252,0,10,2,17.5,Math.PI); elevCrate('mystery',x(244),244,0); walker(x(248),248,0,2);
-  x=snake(256,272,0,12,2.6,24,0); x.trail(258,268,4);
-  // ---- extended 1-1: each stretch adds one new idea, then a breather ----
-  const c={d:272,top:0,x:0,tex:TEX.grass,len,alt:1,L};
-  kHops(c,4,{type:'moving',axis:'x',amp:1.8,spd:.9,gap:2.4,w:4.4,dep:4,tex:TEX.wood});          // drifting logs over the river
-  kRun(c,24,{cp:true,e:2,k:3});                                                                 // checkpoint, boars
-  kHops(c,5,{type:'falling',dx:1.6,gap:2.2,w:4,dep:4,tex:TEX.stone});                           // crumbling stones
-  kRun(c,18,{stumps:3,k:2});
-  kSplit(c,52,{h:4.5});                                                                         // bounce up: high apples / low boars
-  kRun(c,16,{cp:true,e:1});
-  { const a=c.d; arc(0,a,a+8,c.top,c.top,3); vineGap(a,a+8); branch(a+8,a+15,0,c.top,3.4); apples(0,a+9,0,a+14,c.top,2); arc(0,a+15,a+23,c.top,c.top,3); vineGap(a+15,a+23); c.d=a+23; }  // double vine
-  kRun(c,10,{apples:false});
-  kNarrow(c,30,{w:2.8,wave:1.2,e:true,tex:TEX.wood});                                          // narrow log with a boar
-  kRun(c,12,{k:2});
-  kStairs(c,4,1.3,{tex:TEX.wood});                                                              // climb the stumps
-  kRun(c,22,{f:2,k:3,tex:TEX.wood,w:9});                                                        // high boardwalk, drones
+  x=snake(256,272,0,12,2.6,24,0); x.trail(258,264,3); elevCrate('mystery',x(268),268,0);           // extra life before the river
+  const c={d:272,top:0,x:0,tex:TEX.grass,len,alt:1,L}; let a;
+  // RIVER LOGS — new idea: moving platforms. One apple rides each jump arc.
+  kHops(c,4,{type:'moving',axis:'x',amp:1.8,spd:.9,gap:2.4,w:4.4,dep:4,tex:TEX.wood});
+  // BANK — checkpoint right after the logs; a boar guards a crate stash (fight it for the reward)
+  a=c.d; kRun(c,24,{apples:false}); PL.cp(c,a+3); PL.line(c,a+6,a+13,3); PL.guard(c,a+16,-1.6,1.4); PL.stash(c,a+19,-2.8,3);
+  // CRUMBLING STONES — new idea: don't stop. Arc apples pull you forward.
+  kHops(c,5,{type:'falling',dx:1.6,gap:2.2,w:4,dep:4,tex:TEX.stone});
+  // STUMPS — breather: apples sit on the stump tops, one crate hidden behind the last stump
+  a=c.d; kRun(c,18,{apples:false,stumps:3}); [[5.67,-2.4],[9,2.4],[12.33,-2.4]].forEach(([o,sd])=>placeLumen({x:PL.xAt(c,a+o)+sd,d:a+o,y:c.top+2.9})); elevCrate('basic',PL.xAt(c,a+14.8)-2.4,a+14.8,c.top);
+  // HIGH / LOW — choice: bounce up for apples, or fight boars below for a crate
+  kSplit(c,52,{h:4.5});
+  // CHECKPOINT after the split; extra life before the double vine
+  a=c.d; kRun(c,16,{apples:false}); PL.cp(c,a+3); PL.line(c,a+6,a+11,3); PL.life(c,a+14);
+  { const v=c.d; arc(0,v,v+8,c.top,c.top,3); vineGap(v,v+8); branch(v+8,v+15,0,c.top,3.4); apples(0,v+9,0,v+14,c.top,2); arc(0,v+15,v+23,c.top,c.top,3); vineGap(v+15,v+23); c.d=v+23; }
+  // NARROW LOG — one boar in the middle: jump it with no room to dodge
+  a=c.d; kRun(c,10,{apples:false}); PL.line(c,a+2,a+8,2);
+  kNarrow(c,30,{w:2.8,wave:1.2,e:true,tex:TEX.wood});
+  // REWARD for crossing the log, then a checkpoint before the climb
+  a=c.d; kRun(c,12,{apples:false}); PL.stash(c,a+6,2.8,3); PL.cp(c,a+10);
+  kStairs(c,4,1.3,{tex:TEX.wood});
+  // HIGH BOARDWALK — two drones patrol the line; a stash waits at the end for whoever gets past
+  a=c.d; kRun(c,22,{apples:false,tex:TEX.wood,w:9}); PL.air(c,a+7); PL.air(c,a+15); PL.line(c,a+2,a+12,3); PL.stash(c,a+19,-2.8,2);
   kGap(c,4,-2.6);
-  kRun(c,16,{cp:true});
-  kLifts(c,3,TEX.wood);                                                                         // ride the lifts
-  kRun(c,14,{e:1,w:9,tex:TEX.wood});
+  a=c.d; kRun(c,16,{apples:false}); PL.line(c,a+3,a+13,4);
+  // LIFTS — an apple above each lift shows where to stand
+  { const a0=c.d, t0=c.top; kLifts(c,3,TEX.wood); for(let i=0;i<3;i++) placeLumen({x:0,d:a0+4.2+6.2*i,y:t0+1.6*i+2.4}); }
+  // LANDING — a boar guards the top; beat it for the crates
+  a=c.d; kRun(c,14,{apples:false,w:9,tex:TEX.wood}); PL.guard(c,a+6,0,2); PL.stash(c,a+11,2.4,2);
   kGap(c,5,-c.top);
-  kRun(c,16,{cp:true,k:2});
-  kHops(c,5,{type:'moving',axis:'x',amp:2.2,spd:1.15,gap:2.6,w:4.2,dep:4,f:2,tex:TEX.wood});    // faster logs + drones
-  kRun(c,30,{e:3,pillars:2});
-  kFin(c,40,{k:3});
+  // CHECKPOINT + extra life before the exam
+  a=c.d; kRun(c,16,{apples:false}); PL.cp(c,a+3); PL.line(c,a+6,a+11,3); PL.life(c,a+14);
+  // FAST LOGS + DRONES — the exam: moving platforms and timing together
+  kHops(c,5,{type:'moving',axis:'x',amp:2.2,spd:1.15,gap:2.6,w:4.2,dep:4,f:2,tex:TEX.wood});
+  // GAUNTLET — three boars between pillars; crates tucked behind the pillars reward a closer look
+  a=c.d; kRun(c,30,{apples:false,pillars:2}); PL.guard(c,a+5,1.5); PL.guard(c,a+15,-1.5); PL.guard(c,a+26,1.5); PL.line(c,a+2,a+14,4);
+  elevCrate('basic',PL.xAt(c,a+11.6)-2.8,a+11.6,c.top); elevCrate('mystery',PL.xAt(c,a+22.6),a+22.6,c.top);
+  // FINISH — no enemies, apples lead to the gate, a crate row on each side to celebrate
+  a=c.d; kFin(c,40,{apples:false}); PL.line(c,a+2,a+32,8); PL.stash(c,a+16,-3.2,3); PL.stash(c,a+16,3.2,3);
+  // ---- EXTRA ROUTES (challenge pilot) ----
+  // CANOPY HIGH ROUTE: from the bounce crate's wooden ledge, run the branches above the trail and skip the first vine. More apples up here.
+  branch(102,113,6,4.5,2.6); branch(115.5,127,6.4,5.2,2.6); slab(131,5.2,5.2,4,4,TEX.wood); slab(136.5,3.2,3.6,4,4,TEX.wood);
+  apples(6,103,6,112,4.5,4); apples(6.4,117,6.4,126,5.2,4); arc(5.2,127,131,5.2,5.2,2); placeLumen({x:3.2,d:136.5,y:3.6+1.25});
+  elevCrate('mystery',6.4,121,5.2); bonusZone(98,141,8.4);
+  // SECRET GROVE: an apple trail curls off the left stump toward a hidden branch walk. The golden apple waits at the end.
+  { const sx=-9.2; arc(-6,212.5,217,1.6,3.6,2);
+    branch(216.5,224,-7.6,3.6,2.4); branch(226.5,235,-9.2,4.4,2.4); slab(239,-9.2,4.4,5,5,TEX.wood);
+    apples(-7.6,218,-7.6,223,3.6,2); apples(-9.2,228,-9.2,234,4.4,3);
+    campaignRelic(sx,240.2,4.4); elevCrate('basic',sx-1.6,238,4.4); elevCrate('basic',sx+1.6,238,4.4);
+    bonusZone(208,244,11.8); }
   window.L11END=c.d; };
 
 /* 1-2 TEST — canopy branches, chained vines, high/low split, arena */
@@ -14197,7 +14271,7 @@ function kRun(c,l,o){ o=o||{}; const w=o.w||10, tex=o.tex||c.tex, a=c.d, b=c.d+l
   for(let i=0;i<(o.k||0);i++){ const dd=a+l*(i+1)/((o.k||0)+1); elevCrate(i%3===2?'mystery':'basic',X0(dd)+((i%2)?2.2:-2.2),dd,c.top); }
   for(let i=0;i<(o.pillars||0);i++){ const dd=a+4+(l-8)*(i+.5)/o.pillars; pillar(X0(dd)+(((i*37)%5)-2)*1.4,dd,c.top,o.ptex||tex); }
   for(let i=0;i<(o.stumps||0);i++){ const dd=a+4+(l-8)*(i+.5)/o.stumps; stump(X0(dd)+(i%2?2.4:-2.4),dd,c.top,o.ptex||tex); }
-  c.d=b; return c; }
+  c.X=xAt; c.Xa=a; c.Xb=b; c.d=b; return c; }
 function kGap(c,g,dy){ const a=c.d; c.d+=g; const t0=c.top; c.top+=(dy||0); arc(c.x,a,c.d,t0,c.top,Math.max(1,Math.round(g/1.6))); return c; }
 function kHops(c,n,o){ o=o||{}; const gap=o.gap||2.6, w=o.w||4, dep=o.dep||4, tex=o.tex||c.tex;
   for(let i=0;i<n;i++){ c.d+=gap; const t0=c.top; c.top+=(o.dy||0); const x=o.dx?((i%2?1:-1)*o.dx):(o.x||0); const d=c.d+dep/2;
@@ -14226,6 +14300,30 @@ function kPads(c,l,o){ o=o||{}; const lanes=o.lanes||[-3.4,0,3.4], sp=o.sp||5.6;
   bonusZone(c.d,c.d+l,6.5); c.d+=l; return c; }
 function kLifts(c,n,tex){ const a=c.d; for(let i=0;i<n;i++){ c.d+=2.2; smallPlat(c.d+2,0,c.top,4.2,4,tex||c.tex,0xffffff,'moving',{axis:'y',amp:1.1,spd:.9,ph:i*1.6}); c.d+=4; c.top+=1.6; } c.d+=2.2; c.top-=1.6; AUTH.cam.push({a:a-2,b:c.d+2,mode:'side'}); return c; }
 function kFin(c,l,o){ o=o||{}; kRun(c,l,Object.assign({w:12},o)); finish(c.d+2,c.d-6,c.top); World.length=c.d+2; return c; }
+/* ---------- PLACEMENT KIT — every object has a job ----------
+   line  : apples on the racing line (show the way)          life : mystery crate right BEFORE a hard section
+   cp    : checkpoint right AFTER a hard section             stash: crate cluster off the line (reward for a detour / a fight)
+   guard : boar that tests the skill just taught             air  : drone over the line (timing test)
+   Use with kRun(c,l,{apples:false}) so nothing is auto-spaced. */
+const PL={
+  xAt(c,d){ return (c.X&&d>=c.Xa-1e-3&&d<=c.Xb+1e-3)?c.X(d):c.x; },
+  line(c,a,b,n,top){ for(let i=0;i<n;i++){ const d=lerp(a,b,n>1?i/(n-1):0); placeLumen({x:PL.xAt(c,d),d,y:(top==null?c.top:top)+1.25}); } },
+  life(c,d){ return elevCrate('mystery',PL.xAt(c,d),d,c.top); },
+  cp(c,d){ addCheckpoint(d,PL.xAt(c,d),c.top); },
+  stash(c,d,side,n){ for(let i=0;i<n;i++){ const dd=d+(i-(n-1)/2)*1.7; elevCrate(n>2&&i===1?'mystery':'basic',PL.xAt(c,dd)+side,dd,c.top); } },
+  guard(c,d,side,range){ return walker(PL.xAt(c,d)+(side||0),d,c.top,range==null?1.2:range); },
+  air(c,d){ return flyer(PL.xAt(c,d),d,c.top); },
+};
+X.PL=PL; window.PL=PL;
+/* level audit: RR.audit() after Game.start(i) — counts, checkpoint gaps, floating objects */
+RR.audit=window.LEVEL_AUDIT=function(){ const W=World, D=v=>-v.z;
+  const top=(x,y,z)=>W.solids.some(q=>q.c&&q.h&&Math.abs(q.c.x-x)<=q.h.x+.4&&Math.abs(q.c.z-z)<=q.h.z+.4&&q.c.y+q.h.y<=y+.4&&q.c.y+q.h.y>y-2.5);
+  const cps=W.crates.filter(q=>q.type==='checkpoint').map(q=>Math.round(D(q.mesh.position))).sort((a,b)=>a-b);
+  const gaps=[]; let p=0; cps.concat([Math.round(W.length)]).forEach(d=>{ gaps.push(d-p); p=d; });
+  const floatC=W.crates.filter(q=>!top(q.mesh.position.x,q.mesh.position.y-(q.type==='bounce'?.33:.8),q.mesh.position.z)).map(q=>q.type+'@'+Math.round(D(q.mesh.position)));
+  const walk=W.enemies.filter(e=>e.type!=='drone'), floatE=walk.filter(e=>{ const m=e.mesh||e.group; return m&&!top(m.position.x,m.position.y-.8,m.position.z); }).map(e=>e.type+'@'+Math.round(D((e.mesh||e.group).position)));
+  return {length:Math.round(W.length), crates:W.crates.filter(q=>q.type!=='checkpoint').length, enemies:W.enemies.length, apples:W.collectibles.length,
+    checkpoints:cps, gaps, maxGap:Math.max(...gaps), floatingCrates:floatC, floatingEnemies:floatE}; };
 function chaseAt(d0,d1,col,idx){ try{ setupChase(d0,d1,d0-18,8.4,col); const ch=World.chase, b=ch.ball; const g=RR.geo.blob(2,(idx||5)*13+3,.32,1); const cc=new Float32Array(g.attributes.position.count*3).fill(1); g.setAttribute('color',new THREE.BufferAttribute(cc,3));
     b.geometry=g; b.scale.setScalar(3.1); const t=RR.makeTex('cliff',{},'cliff'); b.material=new THREE.MeshStandardMaterial({map:t.map,normalMap:t.normalMap,color:new THREE.Color(col).convertSRGBToLinear().lerp(new THREE.Color(1,1,1),.5),roughness:.9}); b.material.userData.rr44=true;
     ch.mesh.children.forEach(o=>{ if(o!==b && o.geometry && o.geometry.type==='TorusGeometry') o.visible=false; }); }catch(e){ console.warn('[RR45] chase',e); } }
@@ -14319,10 +14417,11 @@ X.cams=CAMS; window.__rrAuthCam=()=>AUTH.cam;
 function camZone(){ if(typeof Game==='undefined'||Game.state!=='play'||Player.dead) return null; const d=D(Player.pos.z), ch=World.chase;
   if(ch&&ch.active&&!ch.done&&!ch.caught) return 'front';
   if(SP.ride&&SP.ride.on) return 'shoulder';
-  for(const z of AUTH.cam) if(d>z.a&&d<z.b) return z.mode; return null; }
-const CAM_TIP={side:'Side view — press → to move forward', front:'Run toward the camera — hold ↓!', shoulder:''};
-function camOverride(dt){ const m=camZone(), P0=Player.pos;
-  if(m&&m!==CAMS.mode&&CAMS.blend>.05&&CAMS.mode){ CAMS.blend=Math.max(0,CAMS.blend-dt*3); } else if(m){ if(!CAMS.mode||CAMS.blend<=0){ CAMS.pos.copy(camera.position); const f=new THREE.Vector3(); camera.getWorldDirection(f); CAMS.look.copy(camera.position).addScaledVector(f,10); } CAMS.mode=m; CAMS.blend=Math.min(1,CAMS.blend+dt*1.4); }
+  let best=null, bw=0; for(const z of AUTH.cam){ const w=clamp(Math.min((d-(z.a-5))/7,(z.b+5-d)/7),0,1); if(w>bw){ bw=w; best=z.mode; } }
+  CAMS.zw=bw; return best; }
+const CAM_TIP={side:'Side view — → or ↑ moves forward', front:'Run toward the camera — hold ↓!', shoulder:''};
+function camOverride(dt){ CAMS.zw=1; const m=camZone(), P0=Player.pos;
+  if(m&&m!==CAMS.mode&&CAMS.blend>.05&&CAMS.mode){ CAMS.blend=Math.max(0,CAMS.blend-dt*3); } else if(m){ if(!CAMS.mode||CAMS.blend<=0){ CAMS.pos.copy(camera.position); const f=new THREE.Vector3(); camera.getWorldDirection(f); CAMS.look.copy(camera.position).addScaledVector(f,10); } CAMS.mode=m; const tw=CAMS.zw==null?1:CAMS.zw; CAMS.blend+=clamp(tw-CAMS.blend,-dt*1.6,dt*1.6); }
   else CAMS.blend=Math.max(0,CAMS.blend-dt*1.4);
   if(CAMS.blend<=0){ CAMS.mode=null; return; }
   if(m&&CAM_TIP[m]&&!CAMS.told[m+CUR.key]){ CAMS.told[m+CUR.key]=1; try{ Game.hint(CAM_TIP[m]); }catch(_){} }
@@ -14335,7 +14434,7 @@ function camOverride(dt){ const m=camZone(), P0=Player.pos;
   camera.position.lerp(CAMS.pos,e); camera.lookAt(baseLook.lerp(CAMS.look,e)); }
 const _ucam=updateCamera; updateCamera=function RR45_updateCamera(dt){ _ucam.apply(this,arguments); try{ camOverride(dt||.016); }catch(e){ console.warn('[RR45] cam',e); } try{ if(typeof bendTick==='function') bendTick(dt||.016); }catch(e){} try{ if(ARENA.on) arenaCamera(dt||.016); }catch(e){ console.warn('[RR45] arenacam',e); } try{ backdropTick(); }catch(e){} };
 const _iv=Input.vector; Input.vector=function(){ const v0=_iv.call(Input); if(ARENA.on&&arenaInside()) return arenaInput(v0); const v=v0; const m=CAMS.mode; if(!m||CAMS.blend<.5) return v;
-  if(m==='side') return {x:clamp(v.z*.8-Player.pos.x*.4,-1,1), z:-v.x};
+  if(m==='side') return {x:clamp(-Player.pos.x*.4,-1,1), z:clamp(v.z-v.x,-1,1)};
   if(m==='front') return {x:-v.x, z:-v.z}; return v; };
 
 /* =====================================================================
@@ -14411,7 +14510,7 @@ function groundLevel(){ const theme=CUR.theme, pal=GPAL[theme]||GPAL.jungle, th=
    Offset is zero (and flat) at Rumble, so the camera follows him through
    the turns while the path ahead swings left/right.
    ===================================================================== */
-const BEND={ levels:new Proxy({'1-1':{a1:6.5,w1:170,a2:2.4,w2:95}},{get:(t,k)=>t[k]||((AUTHORED[k]&&!(CUR.L&&CUR.L.arena))?{a1:5.2,w1:180,a2:2,w2:100}:undefined)}), u:{value:new THREE.Vector4(0,0,0,0)}, c:new THREE.Vector4(6.5,170,2.4,95), cu:{value:null}, on:false, k:0 };
+const BEND={ levels:new Proxy({'1-1':{a1:1.2,w1:170,a2:.45,w2:95}},{get:(t,k)=>t[k]||((AUTHORED[k]&&!(CUR.L&&CUR.L.arena))?{a1:1,w1:180,a2:.4,w2:100}:undefined)}), u:{value:new THREE.Vector4(0,0,0,0)}, c:new THREE.Vector4(6.5,170,2.4,95), cu:{value:null}, on:false, k:0 };
 BEND.cu.value=BEND.c; X.bend=BEND;
 const BEND_GLSL=`uniform vec4 uRRB; uniform vec4 uRRC;
 float rrC(float z){ return uRRC.x*sin(z*6.2831853/uRRC.y) + uRRC.z*sin(z*6.2831853/uRRC.w+1.7); }
@@ -14434,7 +14533,7 @@ function bendSetup(){ const cfg=BEND.levels[CUR.key]; BEND.on=!!cfg; if(typeof C
   if(!cfg){ BEND.u.value.w=0; return; } BEND.c.set(cfg.a1,cfg.w1,cfg.a2,cfg.w2); BEND.k=0;
   bendTree(World.root); bendTree(Player.group); try{ bendTree(RR.ENV&&RR.ENV.group); }catch(_){} }
 function bendTick(dt){ if(!BEND.on){ BEND.u.value.w=0; return; } const zp=Player.pos.z; const side=(CAMS.mode==='side'||CAMS.mode==='front')?CAMS.blend:0;
-  BEND.k=lerp(BEND.k,Game.state==='play'||Game.state==='pause'?1-side*.85:0,Math.min(1,dt*2)); BEND.u.value.set(zp,bendC(zp),bendDC(zp),BEND.k);
+  BEND.k=lerp(BEND.k,Game.state==='play'||Game.state==='pause'||Game.state==='intro'?1-side*.85:0,Math.min(1,dt*2)); BEND.u.value.set(zp,bendC(zp),bendDC(zp),BEND.k);
   BEND.t=(BEND.t||0)+dt; if(BEND.t>1){ BEND.t=0; bendTree(World.root); bendTree(Player.group); } }
 
 /* =====================================================================
@@ -14524,6 +14623,96 @@ function grassField(rows,hAt,spanAt,extra){
   flush();
   if(extra&&extra.length){ chunk=extra; flush(); }   // pit-lip grass
   return total; }
+/* =====================================================================
+   BLENDER LEVELS — a whole level built in Blender (tools/blender/build_level.py) and loaded as one GLB.
+   COL_* boxes become collision, M_* empties become gameplay objects, everything else is scenery.
+   Code-built dressing (side walls, terrain bowl, world bend) is skipped for these levels.
+   Pilot: ?blevel=test replaces level 1-1 with assets/levels/level_test.glb.
+   ===================================================================== */
+const BLV={on:false,cache:{},want:(location.search.match(/[?&]blevel=([A-Za-z0-9_-]+)/)||[])[1]||'off'};  // 1-1 uses the Blender level; ?blevel=off for the old one
+X.blv=BLV;
+if(BLV.want&&BLV.want!=='off'&&THREE.GLTFLoader) new THREE.GLTFLoader().load('assets/levels/level_'+BLV.want+'.glb',g=>{ BLV.cache[BLV.want]=g.scene; console.log('[blevel] loaded',BLV.want); },undefined,e=>console.warn('[blevel]',e));
+function buildBlenderLevel(L,src){ BLV.on=true; const root=src.clone(true); root.userData.rr44=true; World.root.add(root); root.updateMatrixWorld(true);
+  const box=new THREE.Box3(), c=new THREE.Vector3(), h=new THREE.Vector3(); let fin=null, len=80;
+  const marks=[], decos=[]; root.traverse(o=>{ const n=o.name||'';
+    if(n.startsWith('COL_')&&o.isMesh){ box.setFromObject(o); box.getCenter(c); box.getSize(h).multiplyScalar(.5); o.material=new THREE.MeshBasicMaterial({visible:false}); o.castShadow=o.receiveShadow=false;
+      const sd=World.addSolid(o,c,{x:h.x,y:h.y,z:h.z},'plat',{}); sd.rr45=true; sd.blv=!/_w[lr][0-9]/.test(n); o.userData.rr44=true; return; }
+    if(n.startsWith('M_')){ marks.push(o); return; }
+    if(o.isMesh){ o.receiveShadow=true; o.castShadow=!/^(trail|ledge|water|stream)/i.test(n); o.userData.rr44=true; o.userData.rr45=true;
+      if(o.material){ o.material.metalness=0; o.material.vertexColors=!!o.geometry.attributes.color; o.material.userData.rr44=true; } } });
+  marks.forEach(o=>{ const p=new THREE.Vector3(); o.getWorldPosition(p); const k=o.name.replace(/^M_/,'').replace(/[._]?[0-9]+$/,''), e=o.userData||{}, x=p.x, d=-p.z, y=p.y;
+    if(k==='crate') elevCrate(e.type||'basic',x,d,y);
+    else if(k==='apple') placeLumen({x,d,y});
+    else if(k==='golden') placeLumen({x,d,y,kind:'relic'});
+    else if(k==='enemy') makeEnemy({type:e.type||'boar',x,d,y:y+(e.type==='drone'?2.7:.8),range:e.range==null?2.5:e.range,rr45slot:e.type==='drone'?'fly':'walk'});
+    else if(k==='check') addCheckpoint(d,x,y);
+    else if(k==='vine') vineGap(e.a,e.b);
+    else if(k==='mover') smallPlat(d,x,y,e.w||4,e.dep||3.6,TEX.wood,0xffffff,'moving',{axis:'x',amp:e.amp||1.6,spd:e.spd||1,ph:e.ph||0});
+    else if(k==='deco') decos.push([e.model,x,y,-d,e.s||1,e.r||0]);
+    else if(k==='finish'){ fin={d,y}; len=d+6; } });
+  blvDress(root);
+  World.sideLimit=80;
+  const plant=()=>{ if(!NKIT.ready||!NKIT.trees) return setTimeout(plant,200); try{ X.blvDeco=nkitBuild(decos); }catch(e){ console.warn('[blevel] deco',e); } }; if(decos.length) plant();
+  Game.hintQueue=[[4,L.name+' — '+L.sub]];
+  finish(len,fin?fin.d:len-6,fin?fin.y:0); }
+{ const _gl=groundLevel; groundLevel=function(){ if(BLV.on&&CUR.key==="1-1") return; return _gl.apply(this,arguments); };
+  const _tl=terrainLevel; terrainLevel=function(){ if(BLV.on&&CUR.key==="1-1") return false; return _tl.apply(this,arguments); };
+  const _bs=bendSetup; bendSetup=function(){ if(BLV.on&&CUR.key==="1-1"){ BEND.on=false; BEND.u.value.w=0; return; } return _bs.apply(this,arguments); };
+  const _b11=buildLevel_1_1_LumenTrail; buildLevel_1_1_LumenTrail=function(L){ BLV.on=false; const src=BLV.want&&BLV.cache[BLV.want]; if(src) return buildBlenderLevel(L,src); return _b11.apply(this,arguments); }; }
+/* Blender level dressing: the game's own textures on the Blender meshes (planar UVs), and blade grass on the valley floor. */
+function blvDress(root){ const terr=[], mats={};
+  const nm=()=>{ try{ return RR.surfMat('grass').normalMap; }catch(e){ return null; } }, cm=()=>{ try{ return RR.surfMat('cliff').normalMap; }catch(e){ return null; } };
+  const mk=(key,o)=>mats[key]||(mats[key]=Object.assign(new THREE.MeshStandardMaterial({vertexColors:true,roughness:.95}),o));
+  root.traverse(o=>{ if(!o.isMesh||(o.name||'').startsWith('COL_')) return; const mn=(o.material&&o.material.name)||'';
+    const g=o.geometry, p=g.attributes.position, n=g.attributes.normal, uv=new Float32Array(p.count*2), v=new THREE.Vector3(), w=new THREE.Vector3();
+    o.updateMatrixWorld(); const nmx=new THREE.Matrix3().getNormalMatrix(o.matrixWorld);
+    for(let i=0;i<p.count;i++){ v.fromBufferAttribute(p,i).applyMatrix4(o.matrixWorld); w.set(0,1,0); if(n){ w.fromBufferAttribute(n,i).applyMatrix3(nmx).normalize(); }
+      const ax=Math.abs(w.x), ay=Math.abs(w.y), az=Math.abs(w.z);
+      if(ay>=ax&&ay>=az){ uv[i*2]=v.x/4; uv[i*2+1]=v.z/4; } else if(ax>az){ uv[i*2]=v.z/3.5; uv[i*2+1]=v.y/3.5; } else { uv[i*2]=v.x/3.5; uv[i*2+1]=v.y/3.5; } }
+    g.setAttribute('uv',new THREE.BufferAttribute(uv,2));
+    if(/Water/i.test(mn)){ o.material=blvWaterMat(); o.receiveShadow=false; return; }
+    let m;
+    if(/Hill|Ground/i.test(mn)){ m=mk(mn,{map:grassGroundTex(),normalMap:/Ground/i.test(mn)?cm():nm()}); if(/Hill/i.test(mn)) terr.push(o); }
+    else if(/Rock/i.test(mn)) m=mk(mn,{map:grassGroundTex(),normalMap:cm()});
+    if(m){ m.userData.rr44=true; o.material=m; o.receiveShadow=true; }
+    if(/Hill/i.test(mn)) blvSplitCliffs(o); });
+  try{ blvGrass(terr); }catch(e){ console.warn('[blevel] grass',e); } }
+/* steep faces of the valley get their own rocky cliff mesh, so slopes read as rock rather than flat brown slabs */
+function blvSplitCliffs(o){ let g=o.geometry; if(g.index) g=g.toNonIndexed(); const p=g.attributes.position, n=p.count/3, keep=[], rock=[];
+  const a=new THREE.Vector3(), b=new THREE.Vector3(), c=new THREE.Vector3(), nn=new THREE.Vector3();
+  for(let t=0;t<n;t++){ a.fromBufferAttribute(p,t*3); b.fromBufferAttribute(p,t*3+1); c.fromBufferAttribute(p,t*3+2); nn.crossVectors(b.clone().sub(a),c.clone().sub(a)).transformDirection(o.matrixWorld);
+    (Math.abs(nn.y)<.6?rock:keep).push(t); }
+  if(!rock.length) return;
+  const pick=(list)=>{ const ng=new THREE.BufferGeometry(); for(const k in g.attributes){ const at=g.attributes[k], sz=at.itemSize, arr=new at.array.constructor(list.length*3*sz);
+      list.forEach((t,i)=>{ for(let v=0;v<3;v++) for(let q=0;q<sz;q++) arr[(i*3+v)*sz+q]=at.array[(t*3+v)*sz+q]; }); ng.setAttribute(k,new THREE.BufferAttribute(arr,sz,at.normalized)); } return ng; };
+  o.geometry=pick(keep); o.geometry.computeBoundingSphere();
+  if(!blvSplitCliffs.m){ const base=RR.surfMat('cliffMoss'); const m=base.clone(); m.vertexColors=false; m.color.setHex(0x9c8672); m.normalScale.set(2,2); m.userData.rr44=true; blvSplitCliffs.m=m; }
+  const r=new THREE.Mesh(pick(rock),blvSplitCliffs.m); r.position.copy(o.position); r.quaternion.copy(o.quaternion); r.scale.copy(o.scale); r.receiveShadow=true; r.name='blvCliff'; r.userData.rr44=true; o.parent.add(r); }
+/* river surface: translucent teal with drifting ripple highlights (time shared with the grass sway) */
+function blvWaterMat(){ if(blvWaterMat.m) return blvWaterMat.m;
+  const N=256, cv=document.createElement('canvas'); cv.width=cv.height=N; const g=cv.getContext('2d'); g.fillStyle='#9ab0b4'; g.fillRect(0,0,N,N);
+  let seed=99; const r=()=>{ seed=(seed*16807)%2147483647; return seed/2147483647; };
+  g.strokeStyle='rgba(255,255,255,.85)'; g.lineCap='round';
+  for(let i=0;i<70;i++){ const x=r()*N, y=r()*N, l=10+r()*28; g.lineWidth=1+r()*2.2; for(const ox of[-N,0,N]) for(const oy of[-N,0,N]){ g.beginPath(); g.moveTo(x+ox-l/2,y+oy); g.quadraticCurveTo(x+ox,y+oy-3-r()*3,x+ox+l/2,y+oy); g.stroke(); } }
+  const t=new THREE.CanvasTexture(cv); t.wrapS=t.wrapT=THREE.RepeatWrapping; t.repeat.set(.25,.25);
+  const m=new THREE.MeshBasicMaterial({color:0x3a9ab0,map:t}); m.userData.rr44=true;
+  (function flow(){ requestAnimationFrame(flow); const k=GRASS.t.value; t.offset.set(Math.sin(k*.3)*.05,k*.04); })();
+  return blvWaterMat.m=m; }
+function blvGrass(meshes){ const tier=(window.GFX&&GFX.tier)||'med', den={low:1.2,med:2.4,high:4.5,ultra:7}[tier]||2.4;
+  const sol=World.solids.filter(s=>s.blv||s.rr45), LC=h=>new THREE.Color(h).convertSRGBToLinear();
+  const TIPS=[0x3f9a22,0x4aa428,0x37881e,0x55aa2c,0x428f24,0x5fae32].map(LC), FLW=[0x9a6ae8,0x7a5ad8,0xf0d040].map(LC);
+  let seed=771; const r=()=>{ seed=(seed*16807)%2147483647; return seed/2147483647; };
+  const onTrail=(x,y,z)=>sol.some(s=>Math.abs(x-s.c.x)<s.h.x+.25&&Math.abs(z-s.c.z)<s.h.z+.25&&s.c.y+s.h.y>y-.6);
+  const bins={}, a=new THREE.Vector3(), b=new THREE.Vector3(), c=new THREE.Vector3(), e1=new THREE.Vector3(), e2=new THREE.Vector3(), nn=new THREE.Vector3();
+  for(const o of meshes){ const g=o.geometry, p=g.attributes.position, idx=g.index, tri=idx?idx.count/3:p.count/3;
+    for(let t=0;t<tri;t++){ const ia=idx?idx.getX(t*3):t*3, ib=idx?idx.getX(t*3+1):t*3+1, ic=idx?idx.getX(t*3+2):t*3+2;
+      a.fromBufferAttribute(p,ia).applyMatrix4(o.matrixWorld); b.fromBufferAttribute(p,ib).applyMatrix4(o.matrixWorld); c.fromBufferAttribute(p,ic).applyMatrix4(o.matrixWorld);
+      e1.subVectors(b,a); e2.subVectors(c,a); nn.crossVectors(e1,e2); const area=nn.length()/2; if(!area) continue; nn.normalize(); if(Math.abs(nn.y)<.75) continue;
+      const mx=Math.abs((a.x+b.x+c.x)/3); if(mx>30) continue; let cnt=area*den*(mx<14?1:.35); cnt=Math.floor(cnt)+(r()<cnt%1?1:0);
+      for(let k=0;k<cnt;k++){ let u=r(), v=r(); if(u+v>1){ u=1-u; v=1-v; } const x=a.x+e1.x*u+e2.x*v, y=a.y+e1.y*u+e2.y*v, z=a.z+e1.z*u+e2.z*v;
+        if(y<-.5||onTrail(x,y,z)) continue; const fl=r()<.012, key=Math.floor(-z/16);
+        (bins[key]=bins[key]||[]).push([x,y-.04,z,r()*Math.PI*2,(r()-.5)*.35,(r()-.5)*.35,.9+r()*.6,fl?.3+r()*.15:.22+r()*.3,fl?FLW[Math.floor(r()*FLW.length)]:TIPS[Math.floor(r()*TIPS.length)]]); } } }
+  const all=[]; let tot=0; for(const k in bins){ tot+=grassField([],()=>0,()=>false,bins[k]); all.push(...GRASS.chunks); } GRASS.chunks=all; X.grassBlades=tot; console.log('[blevel] grass',tot); }
 (function grassTick(){ const F=new THREE.Frustum(), M=new THREE.Matrix4(), WS=new THREE.Sphere();
   (function loop(now){ requestAnimationFrame(loop); GRASS.t.value=now/1000;
     if(!GRASS.chunks.length||typeof camera==='undefined'||!camera) return; GRASS.cam.value.copy(camera.position);
@@ -16051,6 +16240,44 @@ window.RR50=api;
     window.RR_SOLID_BOTTOMS=(window.RR_SOLID_BOTTOMS||0)+n;
   }
 })();
+
+/* =====================================================================
+   AMBIENT LIFE (ported from the Godot pilot): fireflies, tumbling leaves
+   and pollen that follow Rumble, plus soft light shafts in the jungle.
+   ===================================================================== */
+const AMB={sys:[],shafts:[],theme:null};
+function ambTex(){ if(AMB.tex) return AMB.tex; const c=document.createElement('canvas'); c.width=c.height=32; const g=c.getContext('2d');
+  const r=g.createRadialGradient(16,16,0,16,16,16); r.addColorStop(0,'rgba(255,255,255,1)'); r.addColorStop(.4,'rgba(255,255,255,.5)'); r.addColorStop(1,'rgba(255,255,255,0)');
+  g.fillStyle=r; g.fillRect(0,0,32,32); AMB.tex=new THREE.CanvasTexture(c); return AMB.tex; }
+function ambSystem(n,box,col,size,add,vel){ const pos=new Float32Array(n*3), v=[]; for(let i=0;i<n;i++){ pos[i*3]=rand(-box[0],box[0]); pos[i*3+1]=rand(0,box[1]); pos[i*3+2]=rand(-box[2],box[2]); v.push(Math.random()*TAU); }
+  const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.BufferAttribute(pos,3));
+  const m=new THREE.PointsMaterial({color:col,size,map:ambTex(),transparent:true,depthWrite:false,blending:add?THREE.AdditiveBlending:THREE.NormalBlending,opacity:add?.9:.85});
+  const p=new THREE.Points(g,m); p.frustumCulled=false; scene.add(p); const S={p,pos,v,box,vel,n}; AMB.sys.push(S); return S; }
+function ambClear(){ AMB.sys.forEach(S=>{ scene.remove(S.p); S.p.geometry.dispose(); S.p.material.dispose(); }); AMB.sys=[]; AMB.shafts=[]; }
+function ambBuild(theme){ ambClear(); AMB.theme=theme; const green=theme==='jungle'||theme==='marsh'; if(!green&&theme!=='temple') return;
+  AMB.ff=ambSystem(theme==='marsh'?70:40,[16,6,22],0xe6ff73,.32,true,{y:.05,wob:.6,fall:0});
+  if(theme==='jungle') AMB.lv=ambSystem(30,[18,12,24],0x8cc63f,.34,false,{y:-.9,wob:1.2,fall:1});
+  AMB.pn=ambSystem(50,[14,7,20],0xfff2cc,.12,true,{y:.04,wob:.3,fall:0});
+  if(false){ const m=new THREE.MeshBasicMaterial({color:0xfff0b0,transparent:true,opacity:.09,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide});
+    const len=World.length||300; for(let d=20; d<len; d+=26+Math.random()*20){ const sh=new THREE.Mesh(new THREE.PlaneGeometry(3+Math.random()*3,26),m);
+      sh.position.set(rand(-9,9),9,Z(d)); sh.rotation.set(0,rand(-.6,.6),.35); World.root.add(sh); AMB.shafts.push(sh); } } }
+function ambTick(dt){ const L=LEVELS[Game.levelIdx]; if(!L) return;
+  const P0=Player.pos, t=performance.now()*.001;
+  for(const S of AMB.sys){ const a=S.pos, bx=S.box; for(let i=0;i<S.n;i++){ const k=i*3; let x=a[k], y=a[k+1], z=a[k+2];
+      y+=S.vel.y*dt; x+=Math.sin(t*S.vel.wob+S.v[i])*dt*.4; z+=Math.cos(t*S.vel.wob*.8+S.v[i])*dt*.3;
+      // keep each particle inside a box that follows Rumble (wrap around)
+      const cx=P0.x, cz=P0.z-8, cy=P0.y+(S.vel.fall?0:1);
+      if(x<cx-bx[0]) x+=bx[0]*2; else if(x>cx+bx[0]) x-=bx[0]*2;
+      if(z<cz-bx[2]) z+=bx[2]*2; else if(z>cz+bx[2]) z-=bx[2]*2;
+      if(y<cy-2) y+=bx[1]+2; else if(y>cy+bx[1]) y-=bx[1]+2;
+      a[k]=x; a[k+1]=y; a[k+2]=z; }
+    S.p.geometry.attributes.position.needsUpdate=true; }
+  if(AMB.ff) AMB.ff.p.material.opacity=.6+.35*Math.sin(t*3.1);
+  AMB.shafts.forEach((sh,i)=>{ sh.material.opacity=.07+.03*Math.sin(t*.7+i); }); }
+{ const _bl=buildLevel; buildLevel=function(idx){ const r=_bl.apply(this,arguments); try{ ambBuild(LEVELS[idx].theme); }catch(e){ console.warn('[amb]',e); } return r; };
+  const _ub=updateBackground; updateBackground=function(dt){ _ub.apply(this,arguments); try{ if(Game.state==='play'||Game.state==='intro') ambTick(dt); }catch(e){} }; }
+const _quit=Game.quit; Game.quit=function(){ ambClear(); return _quit.apply(this,arguments); };
+
 </script>
 <script>
 /* Phones: if a level runs below ~35 fps for a few seconds on Medium/High, drop to Low once
