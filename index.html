@@ -536,7 +536,7 @@ if(!window.THREE){
 <script>
 /* Asset cache-busting: every assets/ request gets ?v=ASSET_VER, so a new build never reuses an old cached model.
    Bump ASSET_VER whenever a file in assets/ changes. */
-window.ASSET_VER='2026-12-04e';
+window.ASSET_VER='2026-12-04f';
 // track model downloads so boot can wait for them (no old built-in shapes flashing on the home screen)
 window.ASSETS={done:false,loaded:0,total:0}; THREE.DefaultLoadingManager.onProgress=(u,l,t)=>{ ASSETS.loaded=l; ASSETS.total=t; }; THREE.DefaultLoadingManager.onLoad=()=>{ ASSETS.done=true; };
 THREE.DefaultLoadingManager.setURLModifier(u=>(/^(\.\/)?assets\//.test(u)&&u.indexOf('?')<0)?u+'?v='+window.ASSET_VER:u);
@@ -13668,9 +13668,10 @@ RR.ROSTER=ROSTER;
   const RIG={};
   function skClone(src){ const c=src.clone(), sm=new Map(), cm=new Map(); const pt=(a,b)=>{ sm.set(b,a); cm.set(a,b); for(let i=0;i<a.children.length;i++) pt(a.children[i],b.children[i]); }; pt(src,c);
     c.traverse(o=>{ if(!o.isSkinnedMesh) return; const s0=sm.get(o); o.skeleton=s0.skeleton.clone(); o.bindMatrix.copy(s0.bindMatrix); o.skeleton.bones=s0.skeleton.bones.map(b=>cm.get(b)); o.bind(o.skeleton,o.bindMatrix); }); return c; }
-  if(loader) loader.load('assets/models/enemies/boar_rig.glb', g=>{ const m=g.scene; m.traverse(o=>{ if(o.isMesh){ if(!o.material||/Icosphere/i.test(o.name)) o.visible=false; o.castShadow=true; o.frustumCulled=false; o.userData.rr47out=true; const mt=o.material; if(mt){ mt.metalness=0; mt.roughness=Math.max(.55,mt.roughness||0); } } });
+  // beetle/crab/frog rigs come from tools/blender/rig_enemies.py (same clip names as the boar)
+  if(loader) ['boar','beetle','crab','frog'].forEach(rn=>loader.load('assets/models/enemies/'+rn+'_rig.glb', g=>{ const m=g.scene; m.traverse(o=>{ if(o.isMesh){ if(!o.material||/Icosphere/i.test(o.name)) o.visible=false; o.castShadow=true; o.frustumCulled=false; o.userData.rr47out=true; const mt=o.material; if(mt){ mt.metalness=0; mt.roughness=Math.max(.55,mt.roughness||0); } } });
     m.updateMatrixWorld(true); const b=new THREE.Box3(); m.traverse(o=>{ if(o.isMesh&&o.visible) b.expandByObject(o); }); const h=b.max.y-b.min.y;
-    RIG.boar={scene:m, clips:g.animations, h, y:b.min.y, cx:(b.min.x+b.max.x)/2, cz:(b.min.z+b.max.z)/2}; }, undefined, ()=>{});
+    RIG[rn]={scene:m, clips:g.animations, h, y:b.min.y, cx:(b.min.x+b.max.x)/2, cz:(b.min.z+b.max.z)/2}; }, undefined, ()=>{}));
   function rigBody(n,u){ const R=RIG[n]; const wrap=new THREE.Group(), inner=skClone(R.scene); inner.scale.setScalar(1/R.h); inner.position.set(-R.cx/R.h,-R.y/R.h,-R.cz/R.h); wrap.add(inner);
     const mx=new THREE.AnimationMixer(inner), act={}; R.clips.forEach(c=>act[c.name]=mx.clipAction(c)); u.mixer=mx; u.act=act; u.cur=null; u.noWaddle=true;
     u.play=(name,fade)=>{ const a=act[name]; if(!a||u.cur===a) return; a.reset().setEffectiveWeight(1).fadeIn(fade||.18).play(); if(u.cur) u.cur.fadeOut(fade||.18); u.cur=a; };
