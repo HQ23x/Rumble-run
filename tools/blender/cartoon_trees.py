@@ -219,6 +219,99 @@ trees.append(join('CartoonTree_Autumn', [t, c, leaf_shell(c)] + branches(t)))
 b = blobs('CartoonBush', [(V((0, 0, .55)), .75), (V((.6, .2, .45)), .55), (V((-.55, -.1, .45)), .55), (V((.1, .55, .5)), .5)], .12, 260, GREEN, 6)
 trees.append(b)
 
+# ---------------- world trees (temple / frost / marsh) ----------------
+def colour_mesh(ob, colfn, matname):
+    me = ob.data
+    if not me.color_attributes.get('Col'): me.color_attributes.new('Col', 'FLOAT_COLOR', 'POINT')
+    ca = me.color_attributes['Col']
+    for i, v in enumerate(me.vertices): ca.data[i].color = (*lin(colfn(ob.matrix_world @ v.co, v.normal)), 1)
+    for p in me.polygons: p.use_smooth = True
+    me.materials.clear(); me.materials.append(mat(matname)); return ob
+
+def frond(name, base, ang, length, droop, width, cols, seed):
+    """one palm frond: arched, V-folded strip with serrated edges"""
+    random.seed(seed); dark, mid, light = (hexc(c) for c in cols)
+    d = Vector((math.cos(ang), math.sin(ang), 0)); side = Vector((-d.y, d.x, 0))
+    bm = bmesh.new(); N = 14; rows = []
+    for i in range(N + 1):
+        t = i / N
+        p = base + d * length * t + Vector((0, 0, length * (.35 * t - droop * t * t)))
+        w = width * (math.sin(math.pi * min(1, t * 1.15)) * .9 + .1) * (1.25 if i % 2 else .8)   # serrated edge
+        fold = Vector((0, 0, -w * .35))
+        rows.append([bm.verts.new(p - side * w + fold), bm.verts.new(p + Vector((0, 0, .04))), bm.verts.new(p + side * w + fold)])
+    for i in range(N):
+        a, b = rows[i], rows[i + 1]
+        bm.faces.new((a[0], b[0], b[1], a[1])); bm.faces.new((a[1], b[1], b[2], a[2]))
+    me = bpy.data.meshes.new(name); bm.to_mesh(me); bm.free()
+    ob = bpy.data.objects.new(name, me); scene.collection.objects.link(ob)
+    L = length
+    return colour_mesh(ob, lambda p, n: dark.lerp(mid, min(1, (p - base).length / L * 1.4)).lerp(light, max(0, n.z) * .5) * random.uniform(.92, 1.06), 'Canopy')
+
+# 7. Palm: slim curved ringed trunk, ten arched fronds, coconuts
+PALM = (0x2e7a2a, 0x4fae38, 0xa6e06a)
+pts = [V((0, 0, 0)), V((.35, 0, 1.8)), V((.95, .05, 3.6)), V((1.7, 0, 5.2)), V((2.2, 0, 6.3))]
+t = trunk('t7', pts, .36, .22, 300, 0xc8a070, roots=3)
+for v in t.data.vertices:   # ring bands up the trunk
+    w = t.matrix_world @ v.co; s = .5 + .5 * math.cos(w.z * 9)
+    v.co += v.normal * .035 * s
+top = V((2.2, 0, 6.35)); parts = [t]
+for k in range(10):
+    a = k / 10 * math.tau + .3
+    parts.append(frond('f%d' % k, top, a, 2.9 + (k % 3) * .35, .95 + (k % 2) * .3, .42, PALM, 70 + k))
+bm = bmesh.new()
+for k in range(4):
+    a = k / 4 * math.tau
+    bmesh.ops.create_icosphere(bm, subdivisions=2, radius=.2, matrix=Matrix.Translation(top + V((math.cos(a) * .28, math.sin(a) * .28, -.32))))
+me = bpy.data.meshes.new('coco'); bm.to_mesh(me); bm.free(); co = bpy.data.objects.new('coco', me); scene.collection.objects.link(co)
+parts.append(colour_mesh(co, lambda p, n: hexc(0x6a4422) * (.8 + .3 * max(0, n.z)), 'Bark'))
+trees.append(join('CartoonTree_Palm', parts))
+
+# 8. Snow pine: five drooping scalloped tiers, snow on the upward faces
+t = trunk('t8', [V((0, 0, 0)), V((0, 0, 1.2)), V((0, 0, 2.2))], .34, .24, 140, BARK, roots=3)
+parts = [t]; PG = (hexc(0x163a2a), hexc(0x24583c), hexc(0x3a7a52)); SNOW = hexc(0xf2f8ff)
+for k in range(5):
+    tk = k / 4; z = 1.5 + k * 1.05; r = 2.3 - tk * 1.65; h = 1.5 - tk * .35
+    bm = bmesh.new(); bmesh.ops.create_cone(bm, cap_ends=True, cap_tris=False, segments=20, radius1=r, radius2=0, depth=h, matrix=Matrix.Translation(V((0, 0, z + h / 2))))
+    bmesh.ops.subdivide_edges(bm, edges=[e for e in bm.edges if abs(e.verts[0].co.z - e.verts[1].co.z) > .01], cuts=4)
+    for v in bm.verts:
+        rr = math.hypot(v.co.x, v.co.y)
+        if rr > r * .9 and v.co.z < z + .05:   # scalloped, drooping, jagged rim
+            a = math.atan2(v.co.y, v.co.x); i = round(a / math.tau * 20); f = 1.12 if i % 2 else .9
+            v.co.x *= f; v.co.y *= f; v.co.z -= .3 + .18 * math.sin(a * 10) + (.12 if i % 2 else 0)
+    me = bpy.data.meshes.new('tier%d' % k); bm.to_mesh(me); bm.free()
+    ob = bpy.data.objects.new('tier%d' % k, me); scene.collection.objects.link(ob)
+    zt = z + h
+    def pcol(p, n, z=z, zt=zt):
+        u = (p.z - z) / max(.01, zt - z); g = PG[0].lerp(PG[1], min(1, u * 1.6)).lerp(PG[2], max(0, n.z) * .4)
+        a = math.atan2(p.y, p.x); patch = math.sin(a * 5 + z * 3) * .5 + math.sin(a * 11 - z) * .3 + .2
+        snow = max(0, min(1, (u - .08) * 6)) * max(0, min(1, (.45 - u) * 6)) * (1 if patch > -.1 else .1) + max(0, min(1, (u - .9) * 10))
+        snow = min(1, snow)
+        return g.lerp(SNOW, snow)
+    parts.append(colour_mesh(ob, pcol, 'Canopy'))
+trees.append(join('CartoonTree_SnowPine', parts))
+
+# 9. Swamp tree: twisted leaning trunk, big roots, crooked branches, olive clumps, hanging moss
+SW = (0x24381e, 0x3c5a2a, 0x7e9a4a); MOSS = hexc(0x4e5a3a)
+t = trunk('t9', [V((0, 0, 0)), V((.5, .2, 1.4)), V((.1, -.2, 2.8)), V((.7, .1, 4.2))], .62, .3, 320, 0x8a6a4a, roots=6)
+parts = [t]; tips = []
+for k, (a, z, L) in enumerate(((.3, 3.3, 2.0), (2.3, 3.7, 1.8), (4.1, 3.0, 2.2), (5.4, 4.0, 1.6))):
+    d = V((math.cos(a), math.sin(a), 0)); p0 = V((.45, 0, z))
+    tip = p0 + d * L + V((0, 0, .9))
+    parts.append(trunk('sb%d' % k, [p0, p0 + d * L * .5 + V((0, 0, .1)), tip], .2, .08, 120, 0x8a6a4a, roots=0)); tips.append(tip)
+sph = []
+for tp in tips: sph += [(tp + V((0, 0, .5)), 1.0), (tp + V((.5, .3, .2)), .7), (tp + V((-.4, -.3, .3)), .7)]
+sph.append((V((.8, .1, 5.0)), 1.1))
+c = blobs('c9', sph, .2, 900, SW, 9); parts += [c, leaf_shell(c, n=140, cols=SW)]
+bm = bmesh.new(); random.seed(99)
+for tp in tips + [V((.8, .1, 4.6))]:
+    for m in range(5):
+        p = tp + V((random.uniform(-.8, .8), random.uniform(-.8, .8), -.1)); L = random.uniform(1.0, 2.0); w = .07
+        vs = [bm.verts.new(p + V((-w, 0, 0))), bm.verts.new(p + V((w, 0, 0))), bm.verts.new(p + V((w * .2, .25, -L))), bm.verts.new(p + V((-w * .2, .25, -L)))]
+        bm.faces.new(vs)
+me = bpy.data.meshes.new('moss'); bm.to_mesh(me); bm.free(); mo = bpy.data.objects.new('moss', me); scene.collection.objects.link(mo)
+parts.append(colour_mesh(mo, lambda p, n: MOSS * random.uniform(.8, 1.1), 'Canopy'))
+trees.append(join('CartoonTree_Swamp', parts))
+
 for ob in trees:
     print('TREE', ob.name, 'tris', sum(len(p.vertices) - 2 for p in ob.data.polygons), 'h %.2f' % ob.dimensions.z)
 
@@ -298,8 +391,12 @@ bpy.ops.export_scene.gltf(filepath=glb, export_format='GLB', use_selection=True,
 print('EXPORTED', glb, os.path.getsize(glb), [(o.name, sum(len(p.vertices) - 2 for p in o.data.polygons)) for o in export])
 
 if PREVIEW:
-    xs = [-12, -5.5, 1.5, 9, 14.5, 18.5]
+    xs = [-12, -5.5, 1.5, 9, 14.5, 18.5, 24, 31, 38]
+    for ob in export: ob.hide_render = ob not in trees
     for ob, x in zip(trees, xs): ob.location.x = x
+    if 'newonly' in argv:
+        for ob in trees[:6]: ob.hide_render = True
+        for ob in trees[6:]: ob.location.x -= 31
     if RUMBLE and os.path.exists(RUMBLE):
         before = set(bpy.data.objects); bpy.ops.import_scene.gltf(filepath=RUMBLE)
         for o in set(bpy.data.objects) - before:
