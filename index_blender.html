@@ -536,7 +536,7 @@ if(!window.THREE){
 <script>
 /* Asset cache-busting: every assets/ request gets ?v=ASSET_VER, so a new build never reuses an old cached model.
    Bump ASSET_VER whenever a file in assets/ changes. */
-window.ASSET_VER='2026-12-04t';
+window.ASSET_VER='2026-12-05c';
 // track model downloads so boot can wait for them (no old built-in shapes flashing on the home screen)
 window.ASSETS={done:false,loaded:0,total:0}; THREE.DefaultLoadingManager.onProgress=(u,l,t)=>{ ASSETS.loaded=l; ASSETS.total=t; }; THREE.DefaultLoadingManager.onLoad=()=>{ ASSETS.done=true; };
 THREE.DefaultLoadingManager.setURLModifier(u=>(/^(\.\/)?assets\//.test(u)&&u.indexOf('?')<0)?u+'?v='+window.ASSET_VER:u);
@@ -10526,6 +10526,9 @@ function updatePlayer(dt){
       } else if(px<=pz){ P.pos.x+= dx>0?px:-px; if((dx>0&&P.vel.x<0)||(dx<0&&P.vel.x>0)) P.vel.x=0; }
       else { P.pos.z+= dz>0?pz:-pz; if((dz>0&&P.vel.z<0)||(dz<0&&P.vel.z>0)) P.vel.z=0; }
   }}
+  // hills: running downhill over the 1 m ground slices would leave the ground every slice; snap down onto the next one instead
+  if(wasGrd===true && P.grounded===false && P.vel.y<=0.01){ let bt=-1e9, bs=null; for(const s of World.solids){ if(!s.blv) continue; const top=s.c.y+s.h.y; if(top<=P.pos.y+.02&&top>P.pos.y-.45&&top>bt&&Math.abs(P.pos.x-s.c.x)<=s.h.x&&Math.abs(P.pos.z-s.c.z)<=s.h.z){ bt=top; bs=s; } }
+    if(bs){ P.pos.y=bt; P.vel.y=0; P.grounded=true; P.standingOn=bs; P.groundY=bt; } }
   if(wasGrd===true && P.grounded===false && P.vel.y<=0) P.coyoteTimer=0.12;
   if(P.grounded) P.coyoteTimer=0;
   else if(P.coyoteTimer>0) P.coyoteTimer=Math.max(0,P.coyoteTimer-dt);
@@ -10682,15 +10685,19 @@ function updateFalling(dt){ for(let i=World.solids.length-1;i>=0;i--){ const s=W
     if(s.kind!=='falling'||!s.data.fall) continue; s.data.vy-=TUNE.gravity*dt; const dy=s.data.vy*dt;
     s.mesh.position.y+=dy; s.c.y+=dy; if(Player.standingOn===s) Player.pos.y+=dy;
     if(s.mesh.position.y<-10){ s.mesh.visible=false; World.solids.splice(i,1); } } }
-function updateHazards(dt){ const P=Player; const py=P.pos.y+0.85;
+function updateHazards(dt){ const P=Player; const py=P.pos.y+0.85; if(window.fireInstTick) fireInstTick(dt);
   for(const h of World.hazards){
     if(h.type==='crusher'){ h.t0+=dt*h.spd; const ph=(Math.sin(h.t0)+1)/2;
       const y=lerp(h.top,h.low,Math.pow(ph,0.6)); h.head.position.y=y;
       const dx=Math.abs(P.pos.x-h.x), dz=Math.abs(P.pos.z-h.z);
       // hurt exactly where the visible head is: box w x 1.4 x dep*.6 centred on y, spikes down to y-1.2; player body ~1.9 tall
       if(dx<h.w/2+P.radius*.6 && dz<h.dep*.3+P.radius*.6 && py<y+.7 && py+1.9>y-1.2 && P.invuln<=0) Player.hurt({x:(P.pos.x-h.x)||1,z:0});
-    } else if(h.type==='fire'){ h.t0+=dt; const cyc=h.onT+h.offT; const on=(h.t0%cyc)<h.onT; h.flame.visible=on;
-      if(on){ h.flame.scale.y=0.7+0.3*Math.sin(h.t0*20);
+    } else if(h.type==='fire'){ h.t0+=dt; const cyc=h.onT+h.offT, ph=h.t0%cyc; const on=ph<h.onT;
+      if(h.rrFire){ const k=on?Math.min(1,ph/.12)*Math.min(1,Math.max(.05,(h.onT-ph)/.18)):0, warn=!on&&ph>cyc-.45;
+        h.flame.visible=k>0; h.flame.scale.y=Math.max(.01,k); h.mixer.update(dt); h.pmixer.update(dt);
+        h.pilot.scale.setScalar(on?.12:warn?.34+.08*Math.sin(h.t0*45):.2); h.light.intensity=on?2.2*k:warn?.8:.25; }
+      else { h.flame.visible=on; if(on) h.flame.scale.y=0.7+0.3*Math.sin(h.t0*20); }
+      if(on){
         const dx=Math.abs(P.pos.x-h.x), dz=Math.abs(P.pos.z-h.z);
         if(dx<h.w/2 && dz<h.dep/2 && P.pos.y<h.h && P.invuln<=0) Player.hurt({x:(P.pos.x-h.x)||1,z:0}); }
     } else if(h.type==='spikes'){ const dx=Math.abs(P.pos.x-h.x), dz=Math.abs(P.pos.z-h.z);
@@ -12671,7 +12678,7 @@ function dressLevel(idx){
   (World.solids||[]).forEach(s=>{ if(s&&s.mesh&&s.mesh.userData.rr44src&&!s.mesh.userData.rr44Skinned){ buildPlatformSkin(s,theme); s.mesh.userData.rr44Skinned=true; } });
   flushTufts(World.root);
   try{ rrTrims(theme); }catch(e){ console.warn('[trim]',e); }
-  (World.crates||[]).forEach(skinCrate);
+  (World.crates||[]).forEach(skinCrate); (World.hazards||[]).forEach(h=>window.skinFire&&skinFire(h));
   (World.collectibles||[]).forEach(c=>{ if(c&&c.mesh&&(c.kind==='lumen'||c.kind==='relic')) skinApple(c.mesh,c.kind); });
   const sh=qual()!=='low';
   upgradeTree(World.root,sh);
@@ -14299,6 +14306,7 @@ function resetState(){ MECH.clouds=[]; MECH.beats=null; MECH.darts=[]; MECH.dart
   if(SP.dark){ restoreExposure(); } SP.dark=null; B6.arena=null; B6.trial=null; RES.length=0; AUTH.vines=[]; AUTH.cam=[]; RCAPS.length=0; AUTH.ditch=null; pill(''); ARENA.on=false; ARENA.boss=null; ARENA.escape=false; ARENA.flames=null; try{ bossBar('',0,false); }catch(_){} }
 function setup(idx){ const L=CUR.L; if(!L) return; if(L.arena){ try{ (RR.ENV&&RR.ENV.group?RR.ENV.group.children:[]).forEach(o=>{ if(o.renderOrder>=0&&!o.isLight&&o!==RR.ENV.sky) o.visible=false; }); }catch(_){} X.last={key:keyOf(L),arena:L.arena}; X.log.push(X.last); try{ bendSetup(); }catch(_){} return X.last; }
   const key=keyOf(L), pl=PLAN[key]||{}; const out={key,theme:CUR.theme};
+  try{ if(CUR.theme==='jungle'&&!L.boss&&typeof rrHillWarp==='function') out.hills=rrHillWarp(key); }catch(e){ console.warn('[hills]',e); }
   const c=cps(), len=World.length||300; const after=c[0]||25;
   if(World.chase) reserve(World.chase.startD-12,World.chase.endD+6,'chase');
   try{ if(pl.avalanche) out.avalanche=addAvalanche(); }catch(e){ console.warn('[RR45] avalanche',e); }
@@ -14560,7 +14568,8 @@ function themedProp(r,d,h,rad,kind){ try{
   } else return;
   box.traverse(o=>{ if(o.isMesh) o.visible=false; });
   g.userData.rr44=true; g.userData.rrProp=th; g.position.copy(box.position); g.rotation.y=(d*1.7)%6.283; box.parent.add(g);
-  if(g.userData.spin) World.decos.push({mesh:g,fx:(dt)=>{ g.userData.spin.rotation.y+=(dt||.016)*.6; }});
+  // spin from the gear itself: World.decos is emptied after the build (stripVisualSceneAfterBuild), which used to delete these props and leave invisible posts
+  if(g.userData.spin){ const sp=g.userData.spin; let t0=performance.now(); sp.children[0].onBeforeRender=()=>{ const t=performance.now(); sp.rotation.y+=Math.min(.05,(t-t0)/1000)*.6; t0=t; }; }
 }catch(e){ console.warn('[prop]',e); } }
 // gear columns along the edges of wide straight sections in the factory and Clockwork City (their levels are hand-built, no breather pillars)
 window.RR_gearCols=function(){ const list=(World.solids||[]).filter(q=>q&&q.kind==='plat'&&q.h&&q.h.x>=3.6&&q.h.z>=7&&q.mesh&&q.mesh.visible).slice(); let last=-1e9, n=0, side=1;
@@ -14746,8 +14755,12 @@ function camOverride(dt){ CAMS.zw=1; const m=camZone(), P0=Player.pos;
   const e=CAMS.blend*CAMS.blend*(3-2*CAMS.blend); const f=new THREE.Vector3(); camera.getWorldDirection(f); const baseLook=camera.position.clone().addScaledVector(f,10);
   camera.position.lerp(CAMS.pos,e); camera.lookAt(baseLook.lerp(CAMS.look,e)); }
 const _ucam=updateCamera; updateCamera=function RR45_updateCamera(dt){ _ucam.apply(this,arguments); try{ camOverride(dt||.016); }catch(e){ console.warn('[RR45] cam',e); } try{ if(typeof bendTick==='function') bendTick(dt||.016); }catch(e){} try{ if(ARENA.on) arenaCamera(dt||.016); }catch(e){ console.warn('[RR45] arenacam',e); } try{ backdropTick(); }catch(e){} };
-const _iv=Input.vector; Input.vector=function(){ const v0=_iv.call(Input); if(ARENA.on&&arenaInside()) return arenaInput(v0); const v=v0; const m=CAMS.mode; if(!m||CAMS.blend<.5) return v;
-  if(m==='side') return {x:clamp(-Player.pos.x*.4,-1,1), z:clamp(v.z-v.x,-1,1)};
+// camera-relative remap for the side/front views. The mapping is latched while the stick/keys are held and only switches once they are
+// released, so a held direction never flips meaning when the camera swings. Side view: left/right on the stick wins (back/forward),
+// up/down only counts when the stick is mostly vertical, so a diagonal like up-left still walks back instead of cancelling out.
+const _iv=Input.vector; CAMS.inMode=null; Input.vector=function(){ const v0=_iv.call(Input); if(ARENA.on&&arenaInside()) return arenaInput(v0); const v=v0;
+  const cur=(CAMS.mode&&CAMS.blend>=.5)?CAMS.mode:null; if(Math.hypot(v.x,v.z)<.15) CAMS.inMode=cur; const m=CAMS.inMode;
+  if(m==='side'){ const px=Player.pos.x, cx=Math.abs(px)>.3?clamp(-px*.4,-1,1):0; const z=Math.abs(v.x)>=.35?-v.x:v.z; return {x:(Math.abs(v.x)+Math.abs(v.z)>.15)?cx:0, z:clamp(z,-1,1)}; }
   if(m==='front') return {x:-v.x, z:-v.z}; return v; };
 
 /* =====================================================================
@@ -15038,10 +15051,11 @@ try{ if(THREE.GLTFLoader) new THREE.GLTFLoader().load('assets/models/nature/cart
   NKIT[{world_kit:'world',polish_kit:'polish',world_dress:'dress'}[kf]]=true; }, undefined, e=>console.warn('[kit '+kf+']',e)); }catch(e){} });
 X.nkit=NKIT; window.RR_NKIT=NKIT; window.RR_nkitBuild=nkitBuild;
 function nkitBuild(place){   // place: [[name,x,y,z,scale,rotY], ...] -> one InstancedMesh per model part
+  let bfire=false; try{ bfire=!!(window.rrBrazierFire&&rrBrazierFire(place)); }catch(e){ console.warn('[fire]',e); }
   const by={}; place.forEach(p=>{ (by[p[0]]=by[p[0]]||[]).push(p); });
   const M4=new THREE.Matrix4(), Q=new THREE.Quaternion(), S=new THREE.Vector3(), Pp=new THREE.Vector3(), UP=new THREE.Vector3(0,1,0); let n=0;
   for(const name in by){ const parts=NKIT.parts[name.replace(/_lo$/,'')]; if(!parts) continue; const arr=by[name];   // '_lo' = far copy: same model, no shadow
-    for(const pt of parts){ const im=new THREE.InstancedMesh(pt.geo,pt.mat,arr.length); im.userData.rr44=true; im.userData.rr45=true; im.userData.nkit=name;
+    for(const pt of parts){ if(bfire&&/^(D|CT)_Brazier$/.test(name)&&pt.mat&&pt.mat.isMeshBasicMaterial) continue; const im=new THREE.InstancedMesh(pt.geo,pt.mat,arr.length); im.userData.rr44=true; im.userData.rr45=true; im.userData.nkit=name;
       im.castShadow=(/Tree|Pine|Rock_|Ruin|Spire|Tank|Chimney|Building|Crystal|IceShards/.test(name)||(/^(D|F|V|C|S|M|K|SK|CT)_/.test(name)&&!/Tuft|Rubble|Drift|Lily|Cattails|Toadstools|_Pyramid|_Cooling|_Volcano|_Mountain|_Crane|ClockTower|SK_Cloud|SK_Island[AB]|SK_Debris/.test(name)))&&!/_(lo|bb)$/.test(name); const leafy=pt.mat&&(pt.mat.alphaTest>0||pt.mat.transparent||/leaf|leaves|grass|canopy|flower|fern|plant|clover/i.test((pt.mat.name||'')+name)); im.receiveShadow=!/_bb$/.test(name)&&!leafy; im.frustumCulled=false;   /* foliage self-shadowing = dark blotches */
       const tree=/^(CommonTree|Pine)/.test(name);   // kit trees only: squatter, rounder to match the chunky look
       arr.forEach((p,i)=>{ Q.setFromAxisAngle(UP,p[5]||0); S.set(p[4]*(tree?1.3:1),p[4]*(tree?.78:1),p[4]*(tree?1.3:1)); Pp.set(p[1],p[2],p[3]); M4.compose(Pp,Q,S); im.setMatrixAt(i,M4); });
@@ -15431,7 +15445,8 @@ function terrainLevel(){ const cfg=TERRAIN.levels[CUR.key]; if(!cfg) return fals
   inst(BOX(),gmat(0,{roughness:.8,metalness:D2==='industrial'?.4:0}),ex.a); inst(CYL(),gmat(0,{roughness:.6,metalness:.4}),ex.b); inst(CYL(),gmat(0,{roughness:.7}),ex.c); inst(CONE5(),gmat(0,{roughness:.9}),ex.d);
   inst(D2==='city'||D2==='industrial'||D2==='volcanic'?BOX():D2==='cave'?CONE5():D2==='snow'?CONE5():SPHL(),(D2==='snow'?gmat(0,{roughness:.3}):(()=>{ const m=new THREE.MeshBasicMaterial({color:0xffffff}); m.userData.rr44=true; return m; })()),ex.em);
   // ---- edge walls where banks rise (no stepping off into the hillside) ----
-  let walls=0; all.forEach(p=>{ if(p.w<3.5||p.top<-1) return; for(const s of[-1,1]){ const xe=s<0?p.x-p.w/2:p.x+p.w/2, dm=(p.d0+p.d1)/2; const h=hAt(xe+s*5,dm);
+  // only wide running paths with the bank rising right beside the edge: on small hop platforms these invisible walls blocked jumps between them
+  let walls=0; all.forEach(p=>{ if(p.w<6||p.top<-1||p.d1-p.d0<5) return; for(const s of[-1,1]){ const xe=s<0?p.x-p.w/2:p.x+p.w/2, dm=(p.d0+p.d1)/2; const h=hAt(xe+s*5,dm);
       if(h>p.top+.9){ const me=new THREE.Mesh(BOX(),INVIS()); me.userData.rr44=true; me.scale.set(.4,4,p.d1-p.d0); me.position.set(xe+s*.2,p.top+2,Z(dm)); World.root.add(me); const w=World.addSolid(me,me.position,{x:.2,y:2,z:(p.d1-p.d0)/2},'wall',{}); w.rr45=true; me.userData.rr44=true; me.userData.rr44Skinned=true; walls++; } } });
   // hide the old mid-ground props (they sit at the old ground level)
   try{ (RR.ENV&&RR.ENV.group?RR.ENV.group.children:[]).forEach(o=>{ if(o.renderOrder>=0&&!o.isLight&&o!==RR.ENV.sky) o.visible=false; }); }catch(_){}
@@ -15500,8 +15515,8 @@ const BOSSRIG={}; (function(){ const L=THREE.GLTFLoader?new THREE.GLTFLoader():n
 function bSkClone(src){ const c=src.clone(), sm=new Map(), cm=new Map(); const pt=(a,b)=>{ sm.set(b,a); cm.set(a,b); for(let i=0;i<a.children.length;i++) pt(a.children[i],b.children[i]); }; pt(src,c);
   c.traverse(o=>{ if(!o.isSkinnedMesh) return; const s0=sm.get(o); o.skeleton=s0.skeleton.clone(); o.bindMatrix.copy(s0.bindMatrix); o.skeleton.bones=s0.skeleton.bones.map(b=>cm.get(b)); o.bind(o.skeleton,o.bindMatrix); }); return c; }
 function bossRigBody(g,name){ const R=BOSSRIG[name]; if(!R) return null; const wrap=new THREE.Group(), inner=bSkClone(R.scene); inner.scale.setScalar(1/R.h); inner.position.set(-R.cx/R.h,-R.y/R.h,-R.cz/R.h); wrap.add(inner);
-  const mx=new THREE.AnimationMixer(inner), act={}, bones={}; R.clips.forEach(c=>act[c.name]=mx.clipAction(c)); inner.traverse(o=>{ if(o.isBone) bones[o.name]=o; });
-  const A=g.userData.bAnim={mx,act,bones,cur:null,name}; bossPlay(g,'Idle',0); return wrap; }
+  const mx=new THREE.AnimationMixer(inner), act={}, bones={}; R.clips.forEach(c=>act[c.name]=mx.clipAction(c)); inner.traverse(o=>{ if(o.isBone) bones[o.name]=o; }); const rest={}; Object.keys(bones).forEach(k=>rest[k]=bones[k].quaternion.clone());
+  const A=g.userData.bAnim={mx,act,bones,rest,cur:null,name}; bossPlay(g,'Idle',0); return wrap; }
 const BOSS_ONCE={Defeat:1,Hurt:1,Windup:0,Roots:1,Roar:0};
 function bossPlay(g,clip,fade){ const A=g.userData.bAnim; if(!A) return; const a=A.act[clip]||A.act.Idle; if(!a||A.cur===a) return;
   a.reset(); if(BOSS_ONCE[clip]){ a.setLoop(THREE.LoopOnce,1); a.clampWhenFinished=true; } a.setEffectiveWeight(1).fadeIn(fade==null?.2:fade).play(); if(A.cur) A.cur.fadeOut(fade==null?.2:fade); A.cur=a; }
@@ -15511,6 +15526,8 @@ const BOSS_CLIP={
 const _qx=new THREE.Quaternion(), _ex=new THREE.Euler();
 function bossAnimTick(b,dt){ if(!b||!b.mesh) return; window.RR_BOSS=b; const g=b.mesh, A=g.userData.bAnim; if(!A) return;
   bossPlay(g, b.dead?'Defeat':((BOSS_CLIP[A.name]||{})[b.state]||'Idle'));
+  // the arm offset below is multiplied onto the bone, so start each frame from the rest pose; clips without arm keys (or a finished one-shot) would otherwise let it pile up and spin the arms
+  if(A.rest) ['armL','armR'].forEach(k=>{ if(A.bones[k]&&A.rest[k]) A.bones[k].quaternion.copy(A.rest[k]); });
   A.mx.update(dt);
   if(A.name==='clay_colossus'&&g.userData.arms){ g.userData.arms.forEach(fa=>{ const bn=A.bones[fa.userData.s<0?'armL':'armR']; if(!bn) return;
       if(!fa.userData.hid){ fa.userData.hid=1; fa.traverse(o=>{ if(o.isMesh) o.visible=false; }); }
@@ -15625,7 +15642,7 @@ ARENAS.thornback={ name:'THORNBACK', theme:'jungle',
   if(b.hp===2){ Game.toast('Phase 3 — the forest burns!'); this.adds(2); this.ignite(); } },
  adds(n){ for(let i=0;i<n;i++){ const a=Math.random()*TAU, x=Math.cos(a)*11, d=-ARENA.c.z+Math.sin(a)*11; const e=makeEnemy({type:'boar',x,d,y:.8,range:3,rr45slot:'walk'}); ARENA.boss.adds.push(e); try{ Particles.spawn(x,.5,Z(d),0x7a5a3e,16,{spd:5,size:.16,life:.5}); }catch(_){} } },
  ignite(){ const fl=[]; for(let i=0;i<60;i++){ const a=i/60*TAU, r=ARENA.R+2+Math.random()*7; fl.push([Math.cos(a)*r,1.5+Math.random()*3,ARENA.c.z+Math.sin(a)*r,.9+Math.random(),2.4+Math.random()*2.6,.9+Math.random(),Math.random()<.5?0xff7a1a:0xffc02a]); }
-  const mm=new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.85,depthWrite:false}); mm.userData.rr44=true; ARENA.flames=inst(geo('flame',()=>new THREE.ConeGeometry(1,1,7)),mm,fl); ARENA.flameData=fl;
+  const mm=new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.85,depthWrite:false}); mm.userData.rr44=true; if(!(window.rrFireRing&&rrFireRing(fl))) ARENA.flames=inst(geo('flame',()=>new THREE.ConeGeometry(1,1,7)),mm,fl); ARENA.flameData=fl;
   if(ARENA.forest&&ARENA.forest.BLm){ ARENA.forest.BLm.color.setHex(0x8a5a2a); ARENA.forest.BLm.emissive=new THREE.Color(0x401000); } },
  fireUpdate(dt){ const f=ARENA.flames; if(!f) return; const o=new THREE.Object3D(), t=performance.now()*.006; ARENA.flameData.forEach((it,i)=>{ o.position.set(it[0],it[1]+Math.sin(t+i)*.2,it[2]); o.scale.set(it[3]*(1+Math.sin(t*1.7+i)*.12),it[4]*(1+Math.sin(t*2.3+i*1.3)*.2),it[5]); o.updateMatrix(); f.setMatrixAt(i,o.matrix); }); f.instanceMatrix.needsUpdate=true;
   if(Math.random()<dt*10){ const it=ARENA.flameData[Math.floor(Math.random()*ARENA.flameData.length)]; try{ Particles.spawn(it[0],it[1]+2,it[2],0x555555,1,{spd:1,size:.3,life:1.8,grav:-2}); }catch(_){} } },
@@ -15649,7 +15666,7 @@ ARENAS.thornback={ name:'THORNBACK', theme:'jungle',
   // the forest collapses: a wall of fire chases you out the north gate
   try{ setupChase(44,84,36,8.8,0xff5a1a); const ch=World.chase; ch.mesh.children.forEach(o=>o.visible=false);
     const mm=new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.9,depthWrite:false}); mm.userData.rr44=true; const fl=[]; for(let i=0;i<40;i++) fl.push([(Math.random()-.5)*14,-2+Math.random()*4,(Math.random()-.5)*2,1+Math.random()*1.2,3+Math.random()*4,1+Math.random()*1.2,Math.random()<.5?0xff6a1a:0xffc02a]);
-    const wall=new THREE.InstancedMesh(geo('flame',()=>new THREE.ConeGeometry(1,1,7)),mm,fl.length); const o=new THREE.Object3D(), c=new THREE.Color(); fl.forEach((it,i)=>{ o.position.set(it[0],it[1],it[2]); o.scale.set(it[3],it[4],it[5]); o.updateMatrix(); wall.setMatrixAt(i,o.matrix); c.setHex(it[6]); wall.setColorAt(i,c); }); ch.mesh.add(wall); }catch(e){ console.warn('[RR45] escape',e); } },
+    const wall=new THREE.InstancedMesh(geo('flame',()=>new THREE.ConeGeometry(1,1,7)),mm,fl.length); const o=new THREE.Object3D(), c=new THREE.Color(); fl.forEach((it,i)=>{ o.position.set(it[0],it[1],it[2]); o.scale.set(it[3],it[4],it[5]); o.updateMatrix(); wall.setMatrixAt(i,o.matrix); c.setHex(it[6]); wall.setColorAt(i,c); }); if(!(window.rrFireRing&&rrFireRing(fl,ch.mesh))) ch.mesh.add(wall); }catch(e){ console.warn('[RR45] escape',e); } },
  deadUpdate(dt){ const b=ARENA.boss, u=b.mesh.userData; b.st-=dt; if(b.st>0){ b.mesh.rotation.z=lerp(b.mesh.rotation.z,Math.PI,dt*3); b.pos.y=lerp(b.pos.y,.6,dt*3); if(Math.random()<dt*30) try{ Particles.spawn(b.pos.x+rand(-2,2),1+rand(0,2),b.pos.z+rand(-2,2),0xffb02a,2,{spd:4,life:.6}); }catch(_){} }
   else if(!b.gone){ b.gone=true; try{ Particles.spawn(b.pos.x,1.5,b.pos.z,0x5aa83a,50,{spd:10,size:.25,life:1}); }catch(_){} b.mesh.visible=false; Game.hint('The forest is burning — RUN for the north gate!'); }
   ARENA.k=lerp(ARENA.k,.55,dt); ARENA.tint.material.opacity=ARENA.k; this.fireUpdate(dt);
@@ -15705,6 +15722,82 @@ function ringDress(kind,cx,cz,R,hAt,gapFn){ let sd=23; const rnd=()=>{ sd=(sd*93
   inst(BOX(),gmat(0,{roughness:.85,metalness:kind==='industrial'?.4:0}),A); inst(CYL(),gmat(0,{roughness:.6,metalness:.4}),B); inst(CYL(),gmat(0,{roughness:.7}),C);
   inst(kind==='desert'?OCT():CONE5(),gmat(0,{roughness:.9}),Dd); inst(geo('trunk',()=>new THREE.CylinderGeometry(.62,1,1,9)),gmat(0,{roughness:.9}),T); inst(geo('fern',()=>new THREE.ConeGeometry(1,1,6)),gmat(0,{roughness:.8}),F);
   const em=new THREE.MeshBasicMaterial({color:0xffffff}); em.userData.rr44=true; inst(kind==='cave'||kind==='snow'?CONE5():BOX(),kind==='snow'?gmat(0,{roughness:.3}):em,E); }
+/* ---------- RR64: rolling hills for the jungle levels. After a level is built (and before the terrain, vines and dressing are derived from it)
+   the whole route is lifted by a smooth height curve E(d): long ground strips are re-cut into 1 m collision slices that step up and down
+   (Blender-ground step-up handles the rises, the snap-down below keeps you grounded going downhill), world-space meshes are warped per
+   vertex, everything else is lifted by E at its own position. Vine gaps, side-view climbs and the boulder chase stay flat (the curve pauses there). ---------- */
+const HILLS={ '1-1':{l1:150,a1:2.4,l2:58,a2:1.1}, '1-2':{l1:170,a1:2.2,l2:47,a2:.9}, '1-3':{l1:130,a1:2,l2:66,a2:1.2} };
+function rrHillProfile(key){ const H=HILLS[key]; if(!H) return null;
+  let fl=[]; (AUTH.vines||[]).forEach(v=>fl.push([v.a-4,v.b+4])); (AUTH.cam||[]).forEach(z=>{ if(z.mode==='side') fl.push([z.a-3,z.b+3]); }); if(World.chase) fl.push([World.chase.startD-14,World.chase.endD+8]);
+  // gaps in the ground (jumps, moving logs, crumbling stones): the curve pauses across them so every authored jump keeps its height
+  { const iv=(World.solids||[]).filter(s=>s&&s.h&&s.c&&(s.kind==='plat'||s.kind==='moving'||s.kind==='falling')&&s.c.y+s.h.y>-1.5&&s.h.x>=1).map(s=>[-s.c.z-s.h.z,-s.c.z+s.h.z]).sort((p,q)=>p[0]-q[0]); let end=-1e9; iv.forEach(r=>{ if(end>-1e8&&r[0]-end>.6) fl.push([end-2.5,r[0]+2.5]); end=Math.max(end,r[1]); }); }
+  fl.sort((p,q)=>p[0]-q[0]); const m=[]; fl.forEach(r=>{ const l=m[m.length-1]; if(l&&r[0]<=l[1]) l[1]=Math.max(l[1],r[1]); else m.push(r.slice()); });
+  const u=d=>{ let o=d; for(const [a,b] of m){ if(d>a) o-=Math.min(d,b)-a; } return o; };
+  const raw=t=>H.a1*(1-Math.cos(TAU*t/H.l1))+H.a2*(1-Math.cos(TAU*t/H.l2));   // 0 at the start, steepest rise ~.22 per metre (under the .3 step-up)
+  const E=d=>raw(Math.max(0,u(d))); E.flat=m; return E; }
+const Dz=z=>-z;
+function rrHillWarp(key){ const E=rrHillProfile(key); if(!E||!World.root) return 0;
+  const root=World.root, ED=z=>E(Dz(z)); root.updateMatrixWorld(true);
+  // 1. visuals: direct children of the level root (groups sitting at the origin are opened up, their children are in world space)
+  const M4=new THREE.Matrix4(), Pp=new THREE.Vector3(), Q=new THREE.Quaternion(), S=new THREE.Vector3(), done=new Set();
+  const warpObj=o=>{ if(o.isCamera||o===scene) return;
+    if(o.isInstancedMesh){ for(let i=0;i<o.count;i++){ o.getMatrixAt(i,M4); M4.decompose(Pp,Q,S); Pp.y+=ED(Pp.z); M4.compose(Pp,Q,S); o.setMatrixAt(i,M4); } o.instanceMatrix.needsUpdate=true; return; }
+    const atO=o.position.lengthSq()<1e-6;
+    if(atO&&!o.isMesh&&o.children.length){ o.children.slice().forEach(warpObj); return; }
+    if(atO&&o.isMesh&&o.geometry&&o.geometry.attributes.position){ const g=o.geometry; if(!g.boundingSphere) g.computeBoundingSphere(); if(g.boundingSphere.radius>150||done.has(g)) return; done.add(g);
+      const p=g.attributes.position; for(let i=0;i<p.count;i++) p.setY(i,p.getY(i)+ED(p.getZ(i))); p.needsUpdate=true; g.computeBoundingBox(); g.computeBoundingSphere(); g.computeVertexNormals(); return; }
+    o.position.y+=ED(o.position.z); };
+  root.children.slice().forEach(warpObj);
+  // 2. collision: ground strips become 1 m slices on the curve; everything else is lifted where it stands
+  const olds=World.solids.slice(), drop=new Set(), add=[];
+  olds.forEach(s=>{ if(!s||!s.h||!s.c) return; const d=Dz(s.c.z);
+    if(s.rr45smooth&&s.kind==='plat'&&s.h.z>.6){ const dA=Math.min(Dz(s.c.z-s.h.z),Dz(s.c.z+s.h.z)), dB=Math.max(Dz(s.c.z-s.h.z),Dz(s.c.z+s.h.z)), n=Math.max(1,Math.round(dB-dA)), dep=(dB-dA)/n;
+      for(let i=0;i<n;i++){ const dm=dA+(i+.5)*dep, me=new THREE.Mesh(BOX(),INVIS()); me.userData.rr44=true; me.userData.rr44Skinned=true; me.userData.rr44src=s.mesh&&s.mesh.userData.rr44src; me.scale.set(2*s.h.x,2*s.h.y,dep+.04); me.position.set(s.c.x,s.c.y+E(dm),Z(dm)); root.add(me);
+        const ns=World.addSolid(me,me.position,{x:s.h.x,y:s.h.y,z:(dep+.04)/2},'plat',Object.assign({},s.data||{})); ns.rr45smooth=true; ns.blv=true; if(s.rr45vis) ns.rr45vis=s.rr45vis; add.push(ns); }
+      drop.add(s); if(s.mesh&&s.mesh.parent) s.mesh.parent.remove(s.mesh); return; }
+    const e=E(d); if(s.mesh&&s.c!==s.mesh.position) s.c.y+=e; if(s.data&&s.data.base&&s.data.base!==s.mesh.position) s.data.base.y+=e; });
+  World.solids=World.solids.filter(s=>!drop.has(s)); if(World.movers) World.movers=World.movers.filter(s=>!drop.has(s));
+  // 3. things that remember a height
+  (World.collectibles||[]).forEach(c=>{ if(c.baseY!=null&&c.mesh) c.baseY+=ED(c.mesh.position.z); });
+  (World.enemies||[]).forEach(e=>{ if(e.baseY!=null&&e.mesh) e.baseY+=ED(e.mesh.position.z); });
+  (World.crates||[]).forEach(c=>{ if(c.base&&typeof c.base.y==='number'&&c.mesh&&c.base!==c.mesh.position) c.base.y+=ED(c.mesh.position.z); });
+  (World.killZones||[]).forEach(k=>{ let lo=1e9; for(let d=k.a;d<=k.b;d+=1) lo=Math.min(lo,E(d)); k.killY+=(lo<1e9?lo:0); });
+  window.RR_hills={key,slices:add.length,flat:E.flat}; return add.length; }
+window.rrHillWarp=rrHillWarp;
+/* ---------- RR63: boss arenas dressed with the same Blender world kit as the levels (world_dress.glb), replacing the old box rings.
+   Layout around the bowl: a ring of beat props framing the rim, themed groups facing the fight, clutter, a far layer, landmarks on the horizon.
+   Every prop is checked against solids and the other props; the entry and exit lanes stay clear. ---------- */
+function rrArenaDress(kind,cx,cz,R,hAt,gapFn){ const NK=window.RR_NKIT; if(!NK||!NK.dress) return false;
+  const cit=typeof CUR!=='undefined'&&CUR&&CUR.theme==='citadel';
+  const T=cit?{beat:['CT_Brazier',0,.95,1.05,1],edge:(DRESS.volcanic||{}).edge||[],sets:[{w:1,m:[['CT_Banner',2,0,1,1,1.1],['CT_Brazier',1.6,2.6,1,.9,1],['CT_Brazier',1.6,-2.6,1,.9,1]]}].concat((DRESS.volcanic||{}).sets||[]),far:((DRESS.volcanic||{}).far||[]).concat([['CT_Tower',2,.8,1.1,1]]),land:[['CT_Tower',1,1.3,1.6]]}:DRESS[kind];
+  if(!T) return false;
+  let sd=41; const rnd=()=>{ sd=(sd*9301+49297)%233280; return sd/233280; };
+  const P=[], placed=[], solids=dSolidBoxes(), dens=dressTier();
+  const lane=a=>{ a=((a%TAU)+TAU)%TAU; return Math.min(Math.abs(a-Math.PI/2),Math.abs(a-3*Math.PI/2)); };
+  const faceIn=a=>Math.atan2(-Math.cos(a),-Math.sin(a));
+  const S=(a,b)=>a+(b-a)*rnd();
+  const plan=(nm,x,z,sc,ry)=>{ if(!dFoot(nm)) return null; const b0=dBox(nm,x,0,z,sc,ry,0); if(!b0) return null; const hs=[hAt(x,z)];
+    for(const [px,pz] of [[b0.x0,b0.z0],[b0.x1,b0.z0],[b0.x0,b0.z1],[b0.x1,b0.z1]]) hs.push(hAt(px,pz)); const lo=Math.min(...hs), hi=Math.max(...hs);
+    if(hi-lo>Math.max(1.6,(b0.y1-b0.y0)*.6)) return null; const y=lo+(hi-lo)*.3, b=dBox(nm,x,y,z,sc,ry); if(!b) return null;
+    for(const s of solids) if(dHit(b,s,.25)) return null; for(const p of placed) if(dHit(b,p,.1)) return null; return {p:[nm,x,y,z,sc,ry],b}; };
+  const group=mem=>{ const got=[]; for(const m of mem){ const r=plan(m[0],m[1],m[2],m[3],m[4]); if(!r) return false; for(const g of got) if(dHit(r.b,g.b,.05)) return false; got.push(r); }
+    got.forEach(r=>{ placed.push(r.b); P.push(r.p); }); return true; };
+  const at=(a,u,t)=>[cx+Math.cos(a)*(R+u)-Math.sin(a)*(t||0), cz+Math.sin(a)*(R+u)+Math.cos(a)*(t||0)];
+  // 1. beat: an even ring of lamps / braziers / lanterns on the rim, in mirrored pairs either side of the lanes
+  if(T.beat){ const nb=16; for(let i=0;i<nb;i++){ const a=(i+.5)/nb*TAU; if(lane(a)<.42) continue; let ok=false; for(const u of [1.4,2.4,3.6]){ if(ok) break; const [x,z]=at(a,u); const sc=S(T.beat[2],T.beat[3]); ok=group([[T.beat[0],x,z,sc,T.beat[4]?faceIn(a):rnd()*TAU]]); } } }
+  // 2. sets: designed vignettes facing the arena, spread evenly, pushed outward until they fit
+  const sets=T.sets||[]; if(sets.length){ const ns=Math.round(14*dens); for(let i=0;i<ns;i++){ const a0=(i+rnd()*.5)/ns*TAU; if(lane(a0)<.5) continue;
+      const set=dressPick(sets,rnd); for(let push=0;push<=10;push+=2){ const u=4+push; const mem=set.m.map(m=>{ const [x,z]=at(a0,u+m[1]-2,m[2]); return [m[0],x,z,S(m[4],m[5]),m[3]?faceIn(a0):rnd()*TAU]; });
+        if(group(mem)) break; } } }
+  // 3. edge clutter close to the rim
+  if(T.edge&&T.edge.length) for(let i=0;i<Math.round(80*dens);i++){ const a=rnd()*TAU; if(lane(a)<.3) continue; const e=dressPick(T.edge,rnd); const [x,z]=at(a,S(.5,9)); group([[e[0],x,z,S(e[2],e[3]),rnd()*TAU]]); }
+  // 4. far layer and 5. landmarks on the horizon
+  if(T.far&&T.far.length) for(let i=0;i<Math.round(46*dens);i++){ const a=rnd()*TAU, u=S(20,48); if(u<30&&lane(a)<.25) continue; const e=dressPick(T.far,rnd); const [x,z]=at(a,u); group([[e[0],x,z,S(e[2],e[3]),e[4]?faceIn(a):rnd()*TAU]]); }
+  if(T.land&&T.land.length) for(let i=0;i<4;i++){ const a=(i+.25+rnd()*.5)/4*TAU; if(lane(a)<.35) continue; const e=dressPick(T.land,rnd); const [x,z]=at(a,S(56,70)); group([[e[0],x,z,S(e[1],e[2]),faceIn(a)]]); }
+  if(!P.length) return false;
+  X.arenaDress=nkitBuild(P); window.RR_arenaDress={kind:cit?'citadel':kind,props:P.length}; return true; }
+const _rrRingDress=ringDress;
+ringDress=function(kind,cx,cz,R,hAt,gapFn){ try{ if(rrArenaDress(kind,cx,cz,R,hAt,gapFn)) return; }catch(e){ console.warn('[arena dress]',e); } return _rrRingDress.apply(this,arguments); };
 function arenaBase(o){ const R=o.R||15, cz=Z(27), pal=AR_PAL[o.theme]; ARENA.c.set(0,0,cz); ARENA.R=R;
   const floor=(x,y,z,w,h,d,tex)=>{ const me=new THREE.Mesh(BOX(),INVIS()); me.userData.rr44=true; me.scale.set(w,h,d); me.position.set(x,y,z); World.root.add(me); const s=World.addSolid(me,me.position,{x:w/2,y:h/2,z:d/2},'plat',{}); s.rr45smooth=true; me.userData.rr44Skinned=true; me.userData.rr44src={tex:tex||pal.floor}; return s; };
   floor(0,-1,Z(4),8,2,22,'stone'); if(!o.noFloor) floor(0,-1,cz,2*R+2,2,2*R+2); floor(0,-1,Z(65.5),8,2,49,'stone');   // exit floor reaches the arena floor (no hole behind the gate)
@@ -15733,10 +15826,10 @@ function fxUpdate(dt){ const P0=Player; for(let i=BK.fx.length-1;i>=0;i--){ cons
   else if(f.kind==='proj'){ o.t+=dt; o.update(o,dt); if(o.dead){ if(o.mesh) World.root.remove(o.mesh); BK.fx.splice(i,1); } } } }
 function bkProj(o){ BK.fx.push({kind:'proj',o:Object.assign({t:0,dead:false},o)}); return o; }
 function bkFlames(n,col1,col2,R0,R1,cz){ const fl=[]; for(let i=0;i<n;i++){ const a=i/n*TAU, r=R0+Math.random()*(R1-R0); fl.push([Math.cos(a)*r,1.5+Math.random()*3,cz+Math.sin(a)*r,.9+Math.random(),2.4+Math.random()*2.6,.9+Math.random(),Math.random()<.5?col1:col2]); }
-  const mm=new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.85,depthWrite:false}); mm.userData.rr44=true; ARENA.flames=inst(geo('flame',()=>new THREE.ConeGeometry(1,1,7)),mm,fl); ARENA.flameData=fl; }
+  const mm=new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.85,depthWrite:false}); mm.userData.rr44=true; if(!(window.rrFireRing&&rrFireRing(fl))) ARENA.flames=inst(geo('flame',()=>new THREE.ConeGeometry(1,1,7)),mm,fl); ARENA.flameData=fl; }
 function bkEscape(c1,c2,hint){ try{ setupChase(44,84,36,8.8,c1); const ch=World.chase; ch.mesh.children.forEach(o=>o.visible=false);
     const mm=new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.92,depthWrite:false}); mm.userData.rr44=true; const fl=[]; for(let i=0;i<44;i++) fl.push([(Math.random()-.5)*14,-2+Math.random()*4,(Math.random()-.5)*2,1+Math.random()*1.2,3+Math.random()*4,1+Math.random()*1.2,Math.random()<.5?c1:c2]);
-    const wall=new THREE.InstancedMesh(geo('flame',()=>new THREE.ConeGeometry(1,1,7)),mm,fl.length); const ob=new THREE.Object3D(), c=new THREE.Color(); fl.forEach((it,i)=>{ ob.position.set(it[0],it[1],it[2]); ob.scale.set(it[3],it[4],it[5]); ob.updateMatrix(); wall.setMatrixAt(i,ob.matrix); c.setHex(it[6]); wall.setColorAt(i,c); }); ch.mesh.add(wall); }catch(e){ console.warn('[RR45] escape',e); }
+    const wall=new THREE.InstancedMesh(geo('flame',()=>new THREE.ConeGeometry(1,1,7)),mm,fl.length); const ob=new THREE.Object3D(), c=new THREE.Color(); fl.forEach((it,i)=>{ ob.position.set(it[0],it[1],it[2]); ob.scale.set(it[3],it[4],it[5]); ob.updateMatrix(); wall.setMatrixAt(i,ob.matrix); c.setHex(it[6]); wall.setColorAt(i,c); }); if(!(window.rrFireRing&&rrFireRing(fl,ch.mesh))) ch.mesh.add(wall); }catch(e){ console.warn('[RR45] escape',e); }
   solidOff(ARENA.gateSolid); ARENA.gateOpen=true; if(hint) Game.hint(hint); }
 // common boss plumbing
 const BCOM={
@@ -16126,6 +16219,54 @@ function backdropTick(){ if(!BD.group) return; BD.group.position.set(camera.posi
 if(Game.win&&!Game.win.__rr45){ const _w=Game.win; Game.win=function(){ const r=_w.apply(this,arguments); try{ const h=document.getElementById('rrClearTitle'); const L=LEVELS[Game.levelIdx]||{}; if(h) h.innerHTML=L.arena?'BOSS <br>DEFEATED!':'TRAIL <br>CLEARED!'; const nb=document.getElementById('nextBtn'); if(nb){ const n=X.nextOf(Game.levelIdx); nb.style.display=n<LEVELS.length?'':'none'; nb.textContent=(LEVELS[n]&&LEVELS[n].arena)?'Face the Boss ▶':'Next Level ▶'; } }catch(_){} return r; }; Game.win.__rr45=true; }
 if(Game.gameOver&&!Game.gameOver.__rr45){ const _go=Game.gameOver; Game.gameOver=function(){ const r=_go.apply(this,arguments); try{ const t=document.querySelector('#gameover .tagline'); const L=LEVELS[Game.levelIdx]||{}; const boss=ARENA.boss&&ARENA.on?(L.name||'').replace(/^\S+\s/,''):null;
   if(t) t.textContent=boss?(boss+' wins this round. Try again!'):('The trail goes cold in '+(L.name||'this level')+'… try again!'); }catch(_){} return r; }; Game.gameOver.__rr45=true; }
+/* ---------- FIRE HAZARD (tools/blender/build_fire.py): themed vent + animated flame; the old box/cylinder is the fallback ---------- */
+const FIRE={ready:false};
+(function(){ const L=THREE.GLTFLoader?new THREE.GLTFLoader():null; if(!L) return;
+  L.load('assets/models/props/fire.glb',g=>{ FIRE.clips=g.animations||[];
+    g.scene.traverse(o=>{ if(/^fire_(vent_temple|vent_factory|flame)$/.test(o.name)) FIRE[o.name]=o; });
+    if(!FIRE.fire_flame||!FIRE.fire_vent_temple||!FIRE.fire_vent_factory) return;
+    const fm=new THREE.MeshBasicMaterial({vertexColors:true,transparent:true,opacity:.94,toneMapped:false});
+    FIRE.fire_flame.traverse(m=>{ if(m.isMesh){ m.material=fm; m.castShadow=false; m.receiveShadow=false; m.renderOrder=3; m.frustumCulled=false; } });
+    ['fire_vent_temple','fire_vent_factory'].forEach(n=>FIRE[n].traverse(m=>{ if(m.isMesh){ m.castShadow=true; m.receiveShadow=true; m.material.vertexColors=true; m.material.userData.rr44=true; } }));
+    FIRE.ready=true; (World.hazards||[]).forEach(skinFire); }, undefined, e=>console.warn('[fire]',e));
+})();
+function fireFlame(sc){ const f=FIRE.fire_flame.clone(true); f.position.set(0,0,0); f.rotation.set(0,0,0); f.scale.setScalar(1);
+  const w=new THREE.Group(); w.add(f); if(sc) w.scale.setScalar(sc);
+  const mx=new THREE.AnimationMixer(f); FIRE.clips.forEach(c=>{ const a=mx.clipAction(c); a.play(); a.time=Math.random()*c.duration; });
+  return {g:w,mx}; }
+function skinFire(h){ if(!h||h.type!=='fire'||h.rrFire||!FIRE.ready||!h.mesh) return;
+  const th=(typeof CUR!=='undefined'&&CUR&&CUR.theme)||'', stone=th==='temple'||th==='sky'||th==='jungle';
+  h.mesh.children.forEach(c=>c.visible=false);
+  const v=FIRE[stone?'fire_vent_temple':'fire_vent_factory'].clone(true); v.position.set(0,0,0); v.scale.set((h.w||2.5)/2.5,1,(h.dep||2.5)/2.5); h.mesh.add(v);
+  const fl=fireFlame(); fl.g.scale.set((h.w||2.5)/2.5,1,(h.dep||2.5)/2.5); fl.g.visible=false; h.mesh.add(fl.g);
+  const pl=fireFlame(.2); pl.g.position.y=.3; h.mesh.add(pl.g);   // pilot light: always burning, flares just before an eruption
+  const lt=new THREE.PointLight(0xff8a30,0,7,2); lt.position.y=1.6; h.mesh.add(lt);
+  h.flame=fl.g; h.mixer=fl.mx; h.pilot=pl.g; h.pmixer=pl.mx; h.light=lt; h.rrFire=true; }
+window.skinFire=skinFire;
+/* instanced Blender flames for many fires at once (braziers, burning arena rims, escape walls): one animated template per phase group,
+   every fire in the group copies its part transforms, so 40 braziers cost ~40 draw calls, not 800 */
+const FIREI={sets:[]};
+function fireInstances(list,parent){ if(!FIRE.ready||!list||!list.length) return null; const root=parent||World.root, K=Math.min(3,list.length), set={groups:[],root,world:World.root};
+  for(let k=0;k<K;k++){ const mine=list.filter((_,i)=>i%K===k); if(!mine.length) continue;
+    const tpl=FIRE.fire_flame.clone(true); tpl.position.set(0,0,0); tpl.rotation.set(0,0,0); tpl.scale.setScalar(1);
+    const mx=new THREE.AnimationMixer(tpl); FIRE.clips.forEach(c=>{ const a=mx.clipAction(c); a.play(); a.time=(k/K+.13)*c.duration; });
+    const parts=[]; tpl.traverse(m=>{ if(m.isMesh) parts.push(m); });
+    const ims=parts.map(p=>{ const im=new THREE.InstancedMesh(p.geometry,p.material,mine.length); im.frustumCulled=false; im.renderOrder=3; im.userData.rr44=true; root.add(im); return im; });
+    set.groups.push({tpl,mx,parts,ims,mine}); }
+  FIREI.sets.push(set); fireInstUpdate(set,.01); return set; }
+const _fiB=new THREE.Matrix4(), _fiM=new THREE.Matrix4();
+function fireInstUpdate(set,dt){ set.groups.forEach(g=>{ g.mx.update(dt); g.tpl.updateMatrixWorld(true);
+  g.parts.forEach((p,j)=>{ const im=g.ims[j]; g.mine.forEach((it,i)=>{ _fiB.makeScale(it[3],it[3],it[3]).setPosition(it[0],it[1],it[2]); _fiM.multiplyMatrices(_fiB,p.matrixWorld); im.setMatrixAt(i,_fiM); }); im.instanceMatrix.needsUpdate=true; }); }); }
+function fireInstTick(dt){ for(let i=FIREI.sets.length-1;i>=0;i--){ const s=FIREI.sets[i]; if(s.world!==World.root||!s.groups[0]||!s.groups[0].ims[0].parent){ FIREI.sets.splice(i,1); continue; } fireInstUpdate(s,dt); } }
+window.fireInstTick=fireInstTick;
+// old cone-fire lists ([x,yCentre,z,sx,height,sz,colour]) -> Blender flames, when the fire is a real (warm) fire
+function rrFireRing(fl,parent){ if(!FIRE.ready||!fl||!fl.length) return false; const warm=c=>((c>>16)&255)>(c&255)+60;
+  if(!fl.every(it=>warm(it[6]))) return false; const s=fireInstances(fl.map(it=>[it[0],it[1]-it[4]/2,it[2],it[4]/3.1]),parent); if(s&&!parent) ARENA.fireSet=s; return !!s; }
+window.rrFireRing=rrFireRing;
+// braziers of the world kit: their static flame part gives way to the animated flame, sized to the bowl
+const BRAZIER_FIRE={D_Brazier:{y:1.45,s:.42},CT_Brazier:{y:1.42,s:.55}};
+window.rrBrazierFire=function(place){ if(!FIRE.ready) return false; const L=[]; place.forEach(p=>{ const b=BRAZIER_FIRE[p[0]]; if(b) L.push([p[1],p[2]+b.y*p[4],p[3],b.s*p[4]]); }); if(L.length) fireInstances(L); return L.length>0; };
+
 /* ---------- WORLD PROPS GLB (tools/blender/build_world_props.py): gates + breakables; the simple built-in shapes are the fallback ---------- */
 const PROPS={ nodes:{}, ready:false, dark:{} };
 (function(){ const L=THREE.GLTFLoader?new THREE.GLTFLoader():null; if(!L) return;
