@@ -10627,6 +10627,9 @@ function updateCrates(dt){ const time=performance.now()*0.001;
       if(ud.padCore){ ud.padCore.position.y=.13-.09*k; ud.padCore.scale.y=.12*(1-.45*k); }
       if(ud.padTrim){ ud.padTrim.position.y=.20-.10*k; }
       if(ud.bounceGlow&&ud.bounceGlow.material){ ud.bounceGlow.material.opacity=.12+Math.sin(time*5+crate.t0)*.06; }
+      if(ud.padSquash){ const q=ud.padSquash; q.scale.set(1+.22*k,1-.5*k,1+.22*k); }
+      if(ud.chevs){ ud.chevs.forEach((m,i)=>{ const f=((time*.7+i/3+crate.t0*.13)%1); m.position.set(0,.55+f*1.5,0); m.material.opacity=Math.sin(f*Math.PI)*.75*(1-k*.5); m.scale.setScalar(.8+f*.35);
+        if(typeof camera!=='undefined'&&camera) m.rotation.set(0,Math.atan2(camera.position.x-crate.mesh.position.x,camera.position.z-crate.mesh.position.z),0); }); }
     } else {
       crate.mesh.position.y=base;
     }
@@ -15889,6 +15892,27 @@ const _mkCrate=makeCrate;
 makeCrate=function(o){ const c=_mkCrate.apply(this,arguments); try{ const st=BRK.style(), t=c.type;
     if(st && /^(basic|mystery|bounce|metal)$/.test(t)){ c.mesh.children.forEach(ch=>ch.visible=false); const v=BRK.build(st,t); c.mesh.add(v); c.mesh.userData.brk=st; } }catch(e){ console.warn('[BRK]',e); } return c; };
 window.makeCrate=makeCrate; window.BRK=BRK; BRK.cur=()=>CUR;
+/* ---------- JUMP PADS (tools/blender/jump_pads.py -> assets/models/props/jump_pads.glb): one look per world, all with a glowing
+   teal rim + up-arrows, plus teal chevrons rising above, so they read as 'launch here'. Visual only: collision/bounce unchanged.
+   Until the file loads, the old pad is used. ---------- */
+const JPAD={ nodes:{}, ready:false, chev:null, chevMat:null };
+JPAD.style=th=>({jungle:'mushroom',temple:'drum',citadel:'drum',factory:'coil',clock:'coil',frost:'ice',sky:'cloud',crystal:'gem',marsh:'lily',core:'magma'}[th]||'mushroom');
+(function(){ const L=THREE.GLTFLoader?new THREE.GLTFLoader():null; if(!L) return;
+  L.load('assets/models/props/jump_pads.glb',g=>{ g.scene.children.forEach(o=>{ o.traverse(m=>{ if(!m.isMesh) return; m.castShadow=true; m.receiveShadow=true; m.userData.rr44=true;
+      const q=m.material; q.metalness=0; q.roughness=.55; q.vertexColors=true; q.userData.rr44=true;
+      if(/PadGlow/i.test(q.name)){ q.emissive=new THREE.Color(0x2fd6c0); q.emissiveIntensity=.85; q.toneMapped=false; } });
+    if(/^Pad_/.test(o.name)) JPAD.nodes[o.name.replace(/^Pad_/,'')]=o; }); JPAD.ready=true; },undefined,e=>console.warn('[jump pads]',e)); })();
+JPAD.chevron=function(){ if(!JPAD.chev){ const s=new THREE.Shape(), w=.42, t=.14; s.moveTo(-w,0); s.lineTo(0,w*.6); s.lineTo(w,0); s.lineTo(w,-t); s.lineTo(0,w*.6-t*1.1); s.lineTo(-w,-t); s.lineTo(-w,0);
+    JPAD.chev=new THREE.ShapeGeometry(s); JPAD.chevMat=new THREE.MeshBasicMaterial({color:0x6ff5e4,transparent:true,opacity:.8,depthWrite:false,side:THREE.DoubleSide,blending:THREE.AdditiveBlending}); JPAD.chevMat.userData.rr44=true; }
+  const m=new THREE.Mesh(JPAD.chev,JPAD.chevMat.clone()); m.userData.rr44=true; m.renderOrder=5; return m; };
+JPAD.apply=function(c){ const src=JPAD.nodes[JPAD.style(CUR&&CUR.theme)]; if(!src) return;
+  const g=c.mesh, ud=g.userData; g.children.forEach(ch=>ch.visible=false);
+  const p=src.clone(true); p.position.set(0,-.35,0); p.rotation.y=Math.PI; g.add(p);   // ground sits 0.35 below the pad group; arrows point forward
+  ud.padSquash=p.children.find(o=>/_top$/.test(o.name))||null; if(ud.padSquash) ud.padSquashY=ud.padSquash.position.y;
+  ud.padTop=ud.padCore=ud.padTrim=ud.bounceGlow=null; ud.chevs=[0,1,2].map(()=>{ const m=JPAD.chevron(); g.add(m); return m; }); ud.jpad=true; };
+{ const _mk=makeCrate; makeCrate=function(o){ const c=_mk.apply(this,arguments); try{ if(c&&c.type==='bounce'&&JPAD.ready) JPAD.apply(c); }catch(e){ console.warn('[jump pads]',e); } return c; }; window.makeCrate=makeCrate; }
+window.JPAD=JPAD;
+
 const _crCol=crateColor; crateColor=function(t){ const st=BRK.style(); if(!st||!/^(basic|metal)$/.test(t)) return _crCol(t); return {urn:0xb8653a,barrel:0xc0442c,cloud:0xffffff,geode:0x8a6ad0,ice:0xbfe8ff,gourd:0xd0782a,gear:0xc89a48}[st]; };
 /* ---------- FINISH GATES: each world ends at its own gate; you run through the glowing portal ---------- */
 const GATE={};
