@@ -81,9 +81,9 @@ def chevron(bm, z, y, w=.34, t=.1, h=.035):
     for i in range(len(pts)): j = (i + 1) % len(pts); bm.faces.new((bot[i], bot[j], top[j], top[i]))
 
 def emblem(z, r=.42):
-    """white top disc + two teal chevrons: the universal 'jump here' mark"""
+    """white top disc + one teal chevron: the universal 'jump here' mark"""
     disc = mesh(lambda bm: cyl(bm, r, .03, z), lambda p, n: 0xf6fffd)
-    arr = mesh(lambda bm: (chevron(bm, z + .03, -.02, w=r * .62), chevron(bm, z + .03, -.02 + r * .42, w=r * .62)), lambda p, n: 0x0fa898, 'PadGlow', smooth=False)
+    arr = mesh(lambda bm: chevron(bm, z + .03, -r * .12, w=r * .5), lambda p, n: 0x0fa898, 'PadGlow', smooth=False)
     return [disc, arr]
 
 def rim(z, R, r=.05):
