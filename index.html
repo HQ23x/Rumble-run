@@ -5121,7 +5121,7 @@ const S=save.settings;
 // Phones start on Low graphics the first time (players can still pick Medium/High in Settings).
 // Graphics tier: S.gfx is the player's choice (auto/low/med/high/ultra); S.quality is the effective low/med/high used everywhere.
 const GFX={ phone:(()=>{ try{ return matchMedia('(pointer:coarse)').matches||/Android|iPhone|iPad|iPod/i.test(navigator.userAgent); }catch(e){ return false; } })() };
-GFX.resolve=function(){ const g=S.gfx||'auto'; S.quality = g==='auto' ? (GFX.phone?'low':'high') : g==='ultra' ? 'high' : g; GFX.ultra = g==='ultra'; GFX.tier = GFX.ultra?'ultra':S.quality; return GFX.tier; };
+GFX.resolve=function(){ const g=S.gfx||'auto'; S.quality = g==='auto' ? (GFX.phone?'med':'high') : g==='ultra' ? 'high' : g; GFX.ultra = g==='ultra'; GFX.tier = GFX.ultra?'ultra':S.quality; return GFX.tier; };
 if(!S.gfx) S.gfx='auto';
 GFX.resolve(); window.GFX=GFX;
 
@@ -12605,7 +12605,8 @@ if(typeof Particles!=='undefined'){
 applyQuality=function RR44_applyQuality(){
   const q=qual();
   const U=!!(window.GFX&&GFX.ultra);
-  pixelCap = U?2 : q==='high'?1.5 : q==='med'?1.0 : .75;
+  pixelCap = U?2 : q==='high'?1.5 : q==='med'?1.0 : 1.0;
+  if(window.DYNRES&&DYNRES.on&&q!=='low') pixelCap=DYNRES.pr;
   renderer.setPixelRatio(Math.min(devicePixelRatio||1,pixelCap));
   const sh=q!=='low';
   const changed = renderer.shadowMap.enabled!==sh;
@@ -16531,16 +16532,29 @@ const _quit=Game.quit; Game.quit=function(){ ambClear(); return _quit.apply(this
 
 </script>
 <script>
-/* Phones: if a level runs below ~35 fps for a few seconds on Medium/High, drop to Low once
-   (saved, and still changeable in Settings). Touch devices only, so desktops are never changed. */
+/* Phones on Auto: start on Medium and pick the sharpest resolution that stays smooth.
+   Every 2 s of play: under ~50 fps -> render a little softer; steady 58+ fps -> a little sharper (1.0x up to 2x).
+   If it is still under ~35 fps at the softest setting, drop to Low (as before). Desktops and manual settings are never changed. */
+const DYNRES={ on:false, pr:1.35, min:1.0, max:1.0 };
 (function installAutoQuality(){
   if(typeof S==='undefined' || typeof applyQuality!=='function') return;
-  let last=performance.now(), acc=0, frames=0, done=false;
-  (function tick(now){ if(done) return; requestAnimationFrame(tick);
-    const dt=now-last; last=now; if(typeof Game==='undefined' || Game.state!=='play' || document.hidden || dt>250){ acc=0; frames=0; return; }
-    acc+=dt; frames++;
-    if(acc>4000){ const fps=frames*1000/acc; acc=0; frames=0;
-      if(fps<35 && (S.gfx||'auto')==='auto' && S.quality!=='low'){ S.quality = S.quality==='high'?'med':'low'; try{ applyQuality(); }catch(e){} console.info('[auto-quality] low fps ('+fps.toFixed(0)+'), stepped down to '+S.quality); if(S.quality==='low') done=true; } }
+  const auto=()=>(S.gfx||'auto')==='auto' && window.GFX && GFX.phone;
+  DYNRES.max=Math.min(window.devicePixelRatio||1,2); DYNRES.pr=Math.min(DYNRES.pr,DYNRES.max); DYNRES.on=auto()&&S.quality!=='low';
+  window.DYNRES=DYNRES;
+  const setPR=pr=>{ DYNRES.pr=Math.max(DYNRES.min,Math.min(DYNRES.max,pr)); pixelCap=DYNRES.pr; try{ renderer.setPixelRatio(DYNRES.pr); if(typeof resizePost==='function') resizePost(); }catch(e){} };
+  let ready=false;
+  let last=performance.now(), acc=0, frames=0, good=0;
+  (function tick(now){ requestAnimationFrame(tick);
+    const dt=now-last; last=now; DYNRES.on=auto()&&S.quality!=='low';
+    if(!ready){ if(typeof renderer==='undefined'||!renderer) return; ready=true; if(DYNRES.on){ try{ applyQuality(); }catch(e){} setPR(DYNRES.pr); } }
+    if(!DYNRES.on || typeof Game==='undefined' || Game.state!=='play' || document.hidden || dt>250){ acc=0; frames=0; return; }
+    acc+=dt; frames++; if(acc<2000) return;
+    const fps=frames*1000/acc; acc=0; frames=0;
+    if(fps<50){ good=0;
+      if(DYNRES.pr>DYNRES.min+.01) setPR(DYNRES.pr-(fps<40?.25:.12));
+      else if(fps<35){ S.quality='low'; DYNRES.on=false; try{ applyQuality(); }catch(e){} console.info('[auto-quality] low fps ('+fps.toFixed(0)+'), stepped down to low'); } }
+    else if(fps>=57){ if(++good>=2 && DYNRES.pr<DYNRES.max-.01){ setPR(DYNRES.pr+.1); good=0; } }
+    else good=0;
   })(last);
 })();
 </script>
