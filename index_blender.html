@@ -536,7 +536,7 @@ if(!window.THREE){
 <script>
 /* Asset cache-busting: every assets/ request gets ?v=ASSET_VER, so a new build never reuses an old cached model.
    Bump ASSET_VER whenever a file in assets/ changes. */
-window.ASSET_VER='2026-12-04i';
+window.ASSET_VER='2026-12-04l';
 // track model downloads so boot can wait for them (no old built-in shapes flashing on the home screen)
 window.ASSETS={done:false,loaded:0,total:0}; THREE.DefaultLoadingManager.onProgress=(u,l,t)=>{ ASSETS.loaded=l; ASSETS.total=t; }; THREE.DefaultLoadingManager.onLoad=()=>{ ASSETS.done=true; };
 THREE.DefaultLoadingManager.setURLModifier(u=>(/^(\.\/)?assets\//.test(u)&&u.indexOf('?')<0)?u+'?v='+window.ASSET_VER:u);
@@ -10804,6 +10804,7 @@ function animateEnemy(e,dt){ const p=e.parts; if(!p) return; const moving=e.movi
 }
 function updateEnemies(dt){ const P=Player;
   for(const e of World.enemies){ if(e.dead) continue; const m=e.mesh.position; e.t0+=dt;
+    if(GFX.tier==='low'||GFX.tier==='med'){ const ahead=P.pos.z-m.z, lim=GFX.tier==='low'?75:110; e.mesh.visible=ahead<lim&&ahead>-30; }   // PERF: far enemies (~20 meshes each) are not drawn on Phone / Laptop
     const pdx=P.pos.x-m.x, pdz=P.pos.z-m.z; const dist=Math.hypot(pdx,pdz);
     // forward = -z, so "player still ahead of / near this enemy" means m.z is not far behind the player
     const playerNotPassed = (m.z < P.pos.z + 6);
@@ -11726,12 +11727,13 @@ function glowMat(c){ if(glowMatCache[c]) return glowMatCache[c]; const m=new THR
 // EDGE TRIM: Blender pieces (roots, icicles, moss, rivets...) along the edges of static platforms, purely visual
 function rrTrims(theme){ const NK=window.RR_NKIT, B=window.RR_nkitBuild;
   const name={jungle:'Trim_Grass',temple:'Trim_Stone',citadel:'Trim_Stone',factory:'Trim_Metal',clock:'Trim_Metal',sky:'Trim_Cloud',core:'Trim_Lava',crystal:'Trim_Crystal',frost:'Trim_Ice',marsh:'Trim_Moss'}[theme];
-  if(!NK||!B||!name||!NK.parts[name]) return 0; const P=[];
+  if(!NK||!B||!name||!NK.parts[name]) return 0; const P=[], q=qual(); if(q==='low'&&name==='Trim_Cloud') return 0;
+  const cap=q==='low'?260:q==='med'?900:2400, maxD=q==='low'?10:q==='med'?18:40, seg=q==='low'?2.6:1.9;
   (World.solids||[]).forEach(s=>{ if(!s||!s.mesh||!s.mesh.userData.rr44Skinned||s.kind==='moving'||s.kind==='falling'||s.kind==='crate') return;
-    const c=s.c||s.mesh.position, hx=s.h.x, hz=s.h.z, top=c.y+s.h.y; if(hx<.6||hz<.6||s.h.y<.2) return;
-    const edge=(x0,z0,dx,dz,L,ry)=>{ const n=Math.max(1,Math.round(L/1.9)); for(let i=0;i<n;i++){ const t=(i+.5)/n-.5; P.push([name,x0+dx*t*L,top-.03,z0+dz*t*L,Math.min(1.3,(L/n)/2),ry]); } };
+    const c=s.c||s.mesh.position, hx=s.h.x, hz=s.h.z, top=c.y+s.h.y; if(hx<.6||hz<.6||s.h.y<.2||Math.max(hx,hz)*2>maxD) return;
+    const edge=(x0,z0,dx,dz,L,ry)=>{ const n=Math.max(1,Math.round(L/seg)); for(let i=0;i<n;i++){ const t=(i+.5)/n-.5; P.push([name,x0+dx*t*L,top-.03,z0+dz*t*L,Math.min(1.3,(L/n)/2),ry]); } };
     edge(c.x+hx,c.z,0,1,hz*2,Math.PI/2); edge(c.x-hx,c.z,0,1,hz*2,-Math.PI/2); edge(c.x,c.z+hz,1,0,hx*2,0); edge(c.x,c.z-hz,1,0,hx*2,Math.PI); });
-  if(P.length>3000) P.length=3000; return B(P); }
+  if(P.length>cap) P.length=cap; return B(P); }
 // DISTANT BACKDROPS: Blender skyline silhouettes per world, faded toward the horizon colour, behind the ridges
 const BACK_GEO={};
 function rrBackdrops(theme,grp,th,len){ const NK=window.RR_NKIT, bk=NK&&NK.parts['Back_'+theme]; if(!bk) return;
@@ -12306,7 +12308,7 @@ const POST={composer:null,bloom:null,final:null,active:false,inRender:false};
 RR.POST=POST;
 function setupPost(){
   const q=qual();
-  if(q==='low' || !THREE.EffectComposer){ POST.active=false; renderer.outputEncoding=THREE.sRGBEncoding; return; }
+  if(!THREE.EffectComposer){ POST.active=false; renderer.outputEncoding=THREE.sRGBEncoding; return; }
   const pr=renderer.getPixelRatio(), w=innerWidth, h=innerHeight;
   if(!POST.composer){
     const isGL2=renderer.capabilities.isWebGL2;
@@ -12604,17 +12606,17 @@ if(typeof Particles!=='undefined'){
 applyQuality=function RR44_applyQuality(){
   const q=qual();
   const U=!!(window.GFX&&GFX.ultra);
-  pixelCap = U?2 : q==='high'?1.5 : q==='med'?1.0 : .75;
+  pixelCap = U?2 : q==='high'?1.75 : q==='med'?1.0 : 1.0;
   renderer.setPixelRatio(Math.min(devicePixelRatio||1,pixelCap));
   const sh=q!=='low';
   const changed = renderer.shadowMap.enabled!==sh;
   renderer.shadowMap.enabled=sh; renderer.shadowMap.type=THREE.PCFSoftShadowMap;
   renderer.outputEncoding=THREE.sRGBEncoding; renderer.toneMapping=THREE.ACESFilmicToneMapping;
   if(typeof sun!=='undefined' && sun){
-    sun.castShadow=sh; const s=U?4096:q==='high'?2048:1024;
+    sun.castShadow=sh; const s=U?4096:q==='high'?4096:1024;
     if(sun.shadow.mapSize.x!==s){ sun.shadow.mapSize.set(s,s); if(sun.shadow.map){ sun.shadow.map.dispose(); sun.shadow.map=null; } }
-    const e=U?32:q==='high'?24:18, c=sun.shadow.camera; c.left=-e; c.right=e; c.top=e; c.bottom=-e; c.near=1; c.far=90; c.updateProjectionMatrix();
-    sun.shadow.bias=-.0004; sun.shadow.normalBias=.03; sun.shadow.radius=q==='high'?3:2;
+    const e=U?44:q==='high'?32:18, c=sun.shadow.camera; c.left=-e; c.right=e; c.top=e; c.bottom=-e; c.near=1; c.far=90; c.updateProjectionMatrix();
+    sun.shadow.bias=-.0004; sun.shadow.normalBias=.03; sun.shadow.radius=U?5:q==='high'?4:2;
   }
   if(changed && scene) scene.traverse(o=>{ if(o.material){ (Array.isArray(o.material)?o.material:[o.material]).forEach(m=>m.needsUpdate=true); } });
   if(scene && camera) setupPost();
@@ -13267,11 +13269,23 @@ function buildLilyPad(s,i){ const m=s.mesh; padMats();
     for(let k=0;k<7;k++){ const p=new THREE.Mesh(G_SPH(),PADM.petal); const a=k/7*TAU; p.scale.set(.1,.07,.22); p.position.set(Math.cos(a)*.18,.1,Math.sin(a)*.18); p.rotation.y=-a+Math.PI/2; p.rotation.x=-.5; f.add(p); }
     for(let k=0;k<5;k++){ const p=new THREE.Mesh(G_SPH(),PADM.petal); const a=k/5*TAU+.3; p.scale.set(.07,.06,.15); p.position.set(Math.cos(a)*.09,.2,Math.sin(a)*.09); p.rotation.y=-a+Math.PI/2; p.rotation.x=-.9; f.add(p); }
     const h=new THREE.Mesh(G_SPH(),PADM.heart); h.scale.setScalar(.08); h.position.y=.22; f.add(h); g.add(f); }
+  padMerge(g,body);
   m.add(g);
   // the pad inherits the platform mesh's scale, so it can render wider than its collision box: grow the box to the pad
   // (square half-size .8 x radius keeps the corners close to the round edge)
   try{ m.updateMatrixWorld(true); const b=new THREE.Box3().setFromObject(body), r=Math.min(b.max.x-b.min.x,b.max.z-b.min.z)/2;
     if(r*.8>s.h.x+.1){ s.h.x=s.h.z=r*.8; if(s.data&&s.data.base) s.data.h0=s.h.x; } }catch(_){} }
+// PERF: fold a pad's ~20 opaque parts (leaf, rim, veins, flower) into one vertex-coloured mesh = 1 draw call instead of ~20
+const PAD_MERGED_MAT={};
+function padMerge(g,body){ try{ g.updateMatrix(); const parts=[]; g.traverse(o=>{ if(o.isMesh&&o.material&&!o.material.transparent) parts.push(o); }); if(parts.length<3) return;
+  const pos=[], nor=[], col=[], c=new THREE.Color(), inv=new THREE.Matrix4().copy(g.matrixWorld).invert(); g.updateMatrixWorld(true);
+  parts.forEach(o=>{ const geo=(o.geometry.index?o.geometry.toNonIndexed():o.geometry.clone()); geo.applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv,o.matrixWorld));
+    const P=geo.attributes.position, N=geo.attributes.normal; c.copy(o.material.color); const e=o.material.emissive; if(e) c.r+=e.r,c.g+=e.g,c.b+=e.b;
+    for(let i=0;i<P.count;i++){ pos.push(P.getX(i),P.getY(i),P.getZ(i)); if(N) nor.push(N.getX(i),N.getY(i),N.getZ(i)); col.push(c.r,c.g,c.b); } o.parent.remove(o); });
+  const mg=new THREE.BufferGeometry(); mg.setAttribute('position',new THREE.Float32BufferAttribute(pos,3)); mg.setAttribute('normal',new THREE.Float32BufferAttribute(nor,3)); mg.setAttribute('color',new THREE.Float32BufferAttribute(col,3));
+  const mm=PAD_MERGED_MAT.m||(PAD_MERGED_MAT.m=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.55}));
+  const one=new THREE.Mesh(mg,mm); one.castShadow=true; one.receiveShadow=true; one.userData.rrLily=true; g.children.filter(o=>o.isGroup&&!o.children.length).forEach(o=>g.remove(o)); g.add(one);
+}catch(e){ console.warn('[pad merge]',e); } }
 let _gb=null,_gs=null; const G_BOX=()=>_gb||(_gb=new THREE.BoxGeometry(1,1,1)); const G_SPH=()=>_gs||(_gs=new THREE.SphereGeometry(1,10,8));
 
 /* ---------------- lily pads ---------------- */
@@ -13399,6 +13413,23 @@ RR.moveSetup=setup;
   #how .panel{width:min(900px,94vw)!important; padding:12px 18px!important;}
   #how .panel p{margin:4px 0 8px!important;}
   #how .keys{columns:2; column-gap:28px; line-height:1.5;}
+}
+/* landscape phones, second pass: notch-safe edges, denser level select, side-by-side action buttons */
+@media (orientation:landscape) and (max-height:600px){
+  .screen{padding-left:max(12px,env(safe-area-inset-left))!important; padding-right:max(12px,env(safe-area-inset-right))!important; padding-bottom:max(6px,env(safe-area-inset-bottom))!important;}
+  .screen .panel{max-height:calc(100dvh - 12px - env(safe-area-inset-bottom))!important;}
+  #settings .setting{padding:6px 14px!important; margin:3px 0!important;}
+  #settings .panel h2{margin:0 0 4px!important; font-size:22px!important;}
+  #levels .panel{width:min(1100px,100%)!important; padding:10px 14px!important; display:flex!important; flex-direction:column;}
+  #levels .panel h2{font-size:20px!important; margin:0 0 4px!important;}
+  #levelGrid{flex:1; min-height:0; max-height:none!important; overflow-y:auto!important; grid-template-columns:repeat(auto-fill,minmax(200px,1fr))!important; gap:8px!important;}
+  #levelGrid .levelCard{padding:6px 10px!important; min-height:0!important;}
+  #levelGrid > div:not(.levelCard){margin:6px 0 0!important; font-size:14px!important;}
+  #levels .row{margin-top:6px!important;}
+  #pause .menu,#gameover .menu{display:grid!important; grid-template-columns:1fr 1fr; gap:8px!important; width:min(560px,100%);}
+  #pause .menu .btn,#gameover .menu .btn{margin:0!important; padding:10px 14px!important; font-size:15px!important;}
+  #pause .logo h1,#gameover .logo h1{font-size:clamp(28px,11vh,48px)!important; margin:0 0 6px!important;}
+  #gameover .tagline{margin:0 0 8px!important;}
 }
 `; document.head.appendChild(st); })();
 /* =====================================================================
@@ -15022,8 +15053,8 @@ function terrainLevel(){ const cfg=TERRAIN.levels[CUR.key]; if(!cfg) return fals
   const D2=cfg.dress, ex={a:[],b:[],c:[],d:[],e:[],em:[]}, kitP=[];
   // cartoon tree by distance from the path: full leafy (near), no leaf shell (mid), crossed cutout (far)
   const CT=['Round','Round','Round','Layered','Layered','Umbrella','Umbrella','Pine','Pine','Autumn'];
-  const ctree=u=>'CartoonTree_'+CT[Math.floor(rnd()*CT.length)]+(u>(GFX.ultra?34:S.quality==='high'?24:densScale()<.3?14:18)?'_bb':u>(GFX.ultra?16:S.quality==='high'?11:8)?'_lo':'');
-  const ktree=(n,u)=>'CartoonTree_'+n+(u>(GFX.ultra?34:S.quality==='high'?24:densScale()<.3?14:18)?'_bb':u>(GFX.ultra?16:S.quality==='high'?11:8)?'_lo':'');   // Blender-built world trees
+  const ctree=u=>'CartoonTree_'+CT[Math.floor(rnd()*CT.length)]+(u>(GFX.ultra?48:S.quality==='high'?34:S.quality==='low'?11:densScale()<.3?14:18)?'_bb':u>(GFX.ultra?22:S.quality==='high'?16:S.quality==='low'?5:8)?'_lo':'');
+  const ktree=(n,u)=>'CartoonTree_'+n+(u>(GFX.ultra?48:S.quality==='high'?34:S.quality==='low'?11:densScale()<.3?14:18)?'_bb':u>(GFX.ultra?22:S.quality==='high'?16:S.quality==='low'?5:8)?'_lo':'');   // Blender-built world trees
   const KW=NKIT.trees&&NKIT.parts.CartoonTree_Palm;
   const pal=(arr)=>arr[Math.floor(rnd()*arr.length)];
   const palm=(x,h,z,sc)=>{ const lean=(rnd()-.5)*.55, sg=5; for(let q=0;q<sg;q++){ const t=q/(sg-1); trunks.push([x+Math.sin(lean)*q*1.0*sc*(.6+t*.6),h+(.7+q*1.25)*sc,z,(.32-q*.035)*sc,1.4*sc,(.32-q*.035)*sc,q%2?0x8a6a44:0x7a5c3a,0,0,-lean*(.4+t*.5)]); }
@@ -15054,7 +15085,7 @@ function terrainLevel(){ const cfg=TERRAIN.levels[CUR.key]; if(!cfg) return fals
   const ruin=(x,h,z,sc)=>{ if(WK){ const t=rnd(); kp(t<.45?'Ruin_Broken':t<.8?'Ruin_Column':'Ruin_Arch',x,h,z,sc*(.8+rnd()*.3)); return; } const Hh=(2+rnd()*4)*sc; ex.a.push([x,h+Hh/2,z,.9*sc,Hh,.9*sc,pal([0xd8b880,0xc8a46e,0xe2c890])]); ex.a.push([x,h+Hh+.15,z,1.2*sc,.3,1.2*sc,0xc09060]); };
   const mush=(x,h,z,sc)=>{ if(WK){ kp('Mushroom_Glow_'+(1+Math.floor(rnd()*3)),x,h,z,sc*(.8+rnd()*.5)); return; } ex.c.push([x,h+.5*sc,z,.12*sc,1*sc,.12*sc,0xe8e0d0]); ex.em.push([x,h+1.05*sc,z,.5*sc,.22*sc,.5*sc,pal([0x7ae8ff,0xb48aff,0x9aff8a])]); };
   rows.forEach((row,j)=>{ if(j%2) return; const {d,ri}=row;
-    for(const s2 of[-1,1]){ const edge=s2<0?ri.L:ri.R; for(let k=0;k<4;k++){ const u=3.5+Math.pow(rnd(),.8)*60; const x=edge+s2*u; if(Math.abs(x)>85) continue; const h=hAt(x,d); if(h<ri.top-1.2&&D2!=='swamp') continue;
+    for(const s2 of[-1,1]){ const edge=s2<0?ri.L:ri.R; for(let k=0;k<(GFX.ultra?7:S.quality==='high'?6:4);k++){ const u=3.5+Math.pow(rnd(),.8)*60; const x=edge+s2*u; if(Math.abs(x)>85) continue; const h=hAt(x,d); if(h<ri.top-1.2&&D2!=='swamp') continue;
       const r=rnd(), far=u>26, sc=(far?1.2:.85)+rnd()*.6, z=Z(d)+(rnd()-.5)*1.2;
       if(D2==='jungle'&&NKIT.ready){   // sculpted kit models in the same spots as the code-built shapes
         const ry=rnd()*TAU;
@@ -15102,6 +15133,7 @@ function terrainLevel(){ const cfg=TERRAIN.levels[CUR.key]; if(!cfg) return fals
       const h=hAt(x,d); if(h<ri.top-1.2) continue; kitP.push([ctree(u),x,h,Z(d)+(rnd()-.5)*1.2,1.0+rnd()*.5,rnd()*TAU]); } } }); }
   if(WK&&rocks.length){ rocks.forEach(o=>{ const s=Math.max(o[3],o[5])*.5; kitP.push([(D2==='snow'&&rnd()<.25?'IceShards':'Rock_'+RKN+'_'+(1+Math.floor(rnd()*3))),o[0],o[1]-o[4]*.45,o[2],Math.max(.25,s),rnd()*TAU]); }); rocks.length=0; }
   if(WK&&D2==='swamp') rows.forEach((row,j)=>{ if(j%3) return; const {d,ri}=row; for(const s2 of[-1,1]){ const x=(s2<0?ri.L:ri.R)+s2*(1.5+rnd()*5); const h=hAt(x,d); if(h<-.6||h<ri.top-1.2) continue; kp(rnd()<.6?'Reeds':'Log_Mossy',x,h,Z(d)+(rnd()-.5)*1.2,.8+rnd()*.5); } });
+  if(GFX.tier==='low'||GFX.tier==='med'){ const keep=GFX.tier==='low'?.6:.8; for(let i=kitP.length-1;i>=0;i--){ if(/^(Ruin_|Building_|Tank|Chimney|Crates|Spire_|Crystal_|Rock_|Mushroom_Glow|IceShards|Reeds|Log_|Grass_|Clover|Pebble|Fern_|Plant_|Bush_)/.test(kitP[i][0])&&(((i+1)*2654435761>>>0)%1000)/1000>keep) kitP.splice(i,1); } }
   if(kitP.length){ X.kitCount=nkitBuild(kitP); }
   // ditch: the paths roll over into it like earth, so drop the ribbon's straight brown side walls there and round its top edge to meet the terrain shoulder
   if(AUTH.ditch){ const A=AUTH.ditch; (World.solids||[]).forEach(s=>{ const v=s&&s.rr45vis; if(!v) return; const z0=s.c.z-s.h.z, z1=s.c.z+s.h.z; if(z1<Z(A.b+1)||z0>Z(A.a-1)||s.h.x*2>5) return;
