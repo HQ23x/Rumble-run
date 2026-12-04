@@ -16,7 +16,7 @@ TEX = int(argv[3]) if len(argv) > 3 else 512
 os.makedirs(OUT, exist_ok=True)
 import math
 # TRELLIS sometimes turns a model sideways: degrees about the up axis so it faces front (-Y in Blender = +z in game)
-YAW = {'beetle': -90}
+YAW = {'beetle': -90, 'penguin': 180}
 
 for path in sorted(glob.glob(os.path.join(RAW, '*.glb'))):
     name = os.path.splitext(os.path.basename(path))[0]

@@ -536,7 +536,7 @@ if(!window.THREE){
 <script>
 /* Asset cache-busting: every assets/ request gets ?v=ASSET_VER, so a new build never reuses an old cached model.
    Bump ASSET_VER whenever a file in assets/ changes. */
-window.ASSET_VER='2026-12-04m';
+window.ASSET_VER='2026-12-04q';
 // track model downloads so boot can wait for them (no old built-in shapes flashing on the home screen)
 window.ASSETS={done:false,loaded:0,total:0}; THREE.DefaultLoadingManager.onProgress=(u,l,t)=>{ ASSETS.loaded=l; ASSETS.total=t; }; THREE.DefaultLoadingManager.onLoad=()=>{ ASSETS.done=true; };
 THREE.DefaultLoadingManager.setURLModifier(u=>(/^(\.\/)?assets\//.test(u)&&u.indexOf('?')<0)?u+'?v='+window.ASSET_VER:u);
@@ -13708,7 +13708,7 @@ RR.ROSTER=ROSTER;
   const NAMES=['boar','beetle','puffmoth','sentinel','clay','scarab','drone','boltbot','buzzdrone','sheep','kite','crab','jelly','slug','bat','penguin','owl','frog','wisp','soldier','gearcopter','knight','mine'];
   const SRC={}, FIT={}, MODELS_ORIG=Object.assign({},MODELS);
   const loader=THREE.GLTFLoader? new THREE.GLTFLoader() : null;
-  const READY=['boar','beetle','puffmoth','drone','sentinel','clay','scarab','frog','bat','crab','jelly','slug'];   // models generated so far; add names as their GLBs land
+  const READY=['boar','beetle','puffmoth','drone','sentinel','clay','scarab','frog','bat','crab','jelly','slug','owl','penguin','wisp'];   // models generated so far; add names as their GLBs land
   if(loader) READY.forEach(n=>loader.load('assets/models/enemies/'+n+'.glb', g=>{ const m=g.scene;
     m.traverse(o=>{ if(o.isMesh){ o.castShadow=true; o.userData.rr47out=true; /* RR47's inverted-hull outline misaligns on these meshes */ const mt=o.material; if(mt){ mt.metalness=0; mt.roughness=Math.max(.55,mt.roughness||0); } } });
     SRC[n]=m; }, undefined, ()=>{}));
@@ -13745,7 +13745,7 @@ RR.ROSTER=ROSTER;
   function skClone(src){ const c=src.clone(), sm=new Map(), cm=new Map(); const pt=(a,b)=>{ sm.set(b,a); cm.set(a,b); for(let i=0;i<a.children.length;i++) pt(a.children[i],b.children[i]); }; pt(src,c);
     c.traverse(o=>{ if(!o.isSkinnedMesh) return; const s0=sm.get(o); o.skeleton=s0.skeleton.clone(); o.bindMatrix.copy(s0.bindMatrix); o.skeleton.bones=s0.skeleton.bones.map(b=>cm.get(b)); o.bind(o.skeleton,o.bindMatrix); }); return c; }
   // beetle/crab/frog rigs come from tools/blender/rig_enemies.py (same clip names as the boar)
-  if(loader) ['boar','beetle','crab','frog'].forEach(rn=>loader.load('assets/models/enemies/'+rn+'_rig.glb', g=>{ const m=g.scene; m.traverse(o=>{ if(o.isMesh){ if(!o.material||/Icosphere/i.test(o.name)) o.visible=false; o.castShadow=true; o.frustumCulled=false; o.userData.rr47out=true; const mt=o.material; if(mt){ mt.metalness=0; mt.roughness=Math.max(.55,mt.roughness||0); } } });
+  if(loader) ['boar','beetle','crab','frog','owl','penguin','wisp','sentinel','clay','slug','bat','scarab','puffmoth','drone','jelly'].forEach(rn=>loader.load('assets/models/enemies/'+rn+'_rig.glb', g=>{ const m=g.scene; m.traverse(o=>{ if(o.isMesh){ if(!o.material||/Icosphere/i.test(o.name)) o.visible=false; o.castShadow=true; o.frustumCulled=false; o.userData.rr47out=true; const mt=o.material; if(mt){ mt.metalness=0; mt.roughness=Math.max(.55,mt.roughness||0); } } });
     m.updateMatrixWorld(true); const b=new THREE.Box3(); m.traverse(o=>{ if(o.isMesh&&o.visible) b.expandByObject(o); }); const h=b.max.y-b.min.y;
     RIG[rn]={scene:m, clips:g.animations, h, y:b.min.y, cx:(b.min.x+b.max.x)/2, cz:(b.min.z+b.max.z)/2}; }, undefined, ()=>{}));
   function rigBody(n,u){ const R=RIG[n]; const wrap=new THREE.Group(), inner=skClone(R.scene); inner.scale.setScalar(1/R.h); inner.position.set(-R.cx/R.h,-R.y/R.h,-R.cz/R.h); wrap.add(inner);
@@ -13764,7 +13764,7 @@ RR.ROSTER=ROSTER;
       body.scale.setScalar(f.h); body.position.y=f.y; g.add(body); u.body=body; u.sculpt=true;
       u.extra=(e,dt,t)=>{
         if(tickDef(u,e,dt,t,body,f)){ if(e.state==='charge') body.rotation.x=lerp(body.rotation.x,.15,dt*6); return; }
-        if(u.mixer){ u.play(e.dead?'Defeat':(e.state==='charge'?'Charge':(e.moving?'Run':'Idle'))); if(u.act.Run) u.act.Run.timeScale=e.state==='charge'?1.4:1; u.mixer.update(dt); return; }
+        if(u.mixer){ u.play(e.dead?'Defeat':(e.anim||(e.state==='charge'?'Charge':(e.moving?'Run':'Idle')))); if(u.act.Run) u.act.Run.timeScale=e.state==='charge'?1.4:1; u.mixer.update(dt); return; }
         if(FLY[n]){ body.position.y=f.y+Math.sin(t*3)*.12; body.rotation.z=Math.sin(t*2.2)*.08; }
         else { const k=e.moving?Math.abs(Math.sin(t*(u.heavy?7:11))):0; body.scale.set(f.h*(1+k*.05), f.h*(1-k*.07), f.h*(1+k*.05)); }
         if(n==='mine'){ g.rotation.y+=dt*.6; const arm=e.mine&&e.mine.armed; const s=arm?1+(1-e.mine.t)*.25*(Math.sin(t*(10+(1-e.mine.t)*30))>0?1:.6):1; g.scale.setScalar(s); }
@@ -13799,6 +13799,7 @@ function attachModel(e,model,custom,o){
   e.rrModel=md; e.rrKind=model; e.rrPh=Math.random()*TAU;
   if(e.info.fly){ e.info=Object.assign({},e.info,{shoot:!!o.rr45shoot}); }
   if(model==='buzzdrone'||model==='bat') e.info.shoot=true;
+  if(!custom && AI_KINDS[model]){ e.custom='ai'; if(model==='bat') e.info.shoot=false; }
   if(custom==='hop'){ e.custom='hop'; e.hop={t:0,wait:rand(.4,1),p:0}; }
   if(custom==='mine'){ e.custom='mine'; e.info=Object.assign({},e.info,{kill:'spin',shoot:false}); e.mine={armed:false,t:1}; e.baseY=(o.y!=null?o.y:e.baseY); }
 }
@@ -13817,6 +13818,136 @@ function contact(e){ const P0=Player, m=e.mesh.position;
   if(touching && P0.vel.y<-2.5 && !P0.spinning && P0.pos.y<=m.y+e.half.y+.5 && e.info.kill==='both'){ killEnemy(e); Game.addScore(150); try{ Game.badge('STOMP!'); }catch(_){} P0.vel.y=9.5; P0.squash=.7; if(Audio2.stomp) Audio2.stomp(); return; }
   if(P0.spinning && Math.hypot(P0.pos.x-m.x,P0.pos.z-m.z)<e.half.x+P0.radius+.9 && Math.abs((P0.pos.y+.85)-m.y)<e.half.y+1.2){ killEnemy(e); return; }
   if(touching && P0.invuln<=0) Player.hurt({x:(P0.pos.x-m.x)||1,z:(P0.pos.z-m.z)}); }
+/* ---------- RR60: every enemy has its own move set (state machine per kind). Clips come from the rigs:
+   Idle / Run / Charge (= that enemy's attack) / Defeat. Each attack is telegraphed first so it can be read and dodged. */
+const AI_KINDS={boar:1,beetle:1,crab:1,penguin:1,sentinel:1,clay:1,slug:1,bat:1,owl:1,scarab:1,puffmoth:1,jelly:1,drone:1,wisp:1};
+const AI_FX={lobs:[],pools:[],clouds:[],lines:[]};
+function aiHurt(x,z){ const P0=Player; if(P0.invuln>0||P0.dead) return; Player.hurt({x:(P0.pos.x-x)||1,z:(P0.pos.z-z)||0}); }
+function aiPuff(x,y,z,col,n,o){ try{ Particles.spawn(x,y,z,col,n,o||{spd:2.5,size:.12,life:.4,grav:-4}); }catch(_){} }
+function aiWalk(e,nx,nz){ const m=e.mesh.position; if(enemyCrateBlocked(e,nx,nz)) return false; if(!anySupportUnder(nx,nz)) return false;
+  const sy=supportAt(e,nx,nz); if(Math.abs(sy-m.y)>1.3) return false; m.x=nx; m.z=nz; return true; }
+function aiFace(e,dx,dz,dt,k){ const a=Math.atan2(dx,dz), r=e.mesh.rotation; let d=((a-r.y+Math.PI)%(2*Math.PI)+2*Math.PI)%(2*Math.PI)-Math.PI; r.y+=d*Math.min(1,dt*(k||10)); }
+function aiLob(x,y,z,tx,ty,tz,col,t){ const m=new THREE.Mesh(G.sph,new THREE.MeshStandardMaterial({color:col,emissive:col,emissiveIntensity:.35,roughness:.6})); m.scale.setScalar(.3); m.position.set(x,y,z); m.userData.rr44=true; World.root.add(m);
+  const g=-18; AI_FX.lobs.push({m,v:new THREE.Vector3((tx-x)/t,(ty-y)/t-.5*g*t,(tz-z)/t),g,life:t+.6,col}); }
+function aiPool(x,y,z){ const m=new THREE.Mesh(new THREE.CircleGeometry(.6,18),new THREE.MeshBasicMaterial({color:0xff6a1a,transparent:true,opacity:.85,depthWrite:false})); m.rotation.x=-Math.PI/2; m.position.set(x,y+.04,z); m.userData.rr44=true; World.root.add(m); AI_FX.pools.push({m,t:3.2}); }
+function aiCloud(x,y,z,vx,vz){ const m=new THREE.Mesh(G.sph,new THREE.MeshBasicMaterial({color:0xf3d9ff,transparent:true,opacity:.55,depthWrite:false})); m.scale.setScalar(.4); m.position.set(x,y,z); m.userData.rr44=true; World.root.add(m); AI_FX.clouds.push({m,t:2.6,vx:vx||0,vz:vz||0}); }
+function aiGround(x,z,y){ let g=-99; for(const s of World.solids||[]){ if(Math.abs(x-s.c.x)<=s.h.x&&Math.abs(z-s.c.z)<=s.h.z){ const t=s.c.y+s.h.y; if(t<=y+.5&&t>g) g=t; } } return g; }
+function aiTick(dt){ if(AI_FX.root!==World.root){ AI_FX.lobs.length=AI_FX.pools.length=AI_FX.clouds.length=AI_FX.lines.length=0; AI_FX.root=World.root; } const P0=Player, px=P0.pos.x, py=P0.pos.y+.85, pz=P0.pos.z;
+  for(let i=AI_FX.lobs.length-1;i>=0;i--){ const l=AI_FX.lobs[i], p=l.m.position; l.v.y+=l.g*dt; p.addScaledVector(l.v,dt); l.life-=dt;
+    let hit=Math.hypot(p.x-px,p.y-py,p.z-pz)<.85; if(hit) aiHurt(p.x,p.z);
+    const gy=aiGround(p.x,p.z,p.y);
+    if(hit||l.life<=0||(l.v.y<0&&p.y<gy+.2)){ aiPuff(p.x,p.y,p.z,l.col,8,{spd:3.5,size:.13,life:.4,grav:-8}); World.root.remove(l.m); AI_FX.lobs.splice(i,1); } }
+  for(let i=AI_FX.pools.length-1;i>=0;i--){ const o=AI_FX.pools[i]; o.t-=dt; o.m.material.opacity=Math.min(.85,o.t)*.85; o.m.scale.setScalar(1+Math.sin(o.t*6)*.05);
+    if(o.t>.3 && Math.hypot(o.m.position.x-px,o.m.position.z-pz)<.75 && Math.abs(P0.pos.y-o.m.position.y)<.35) aiHurt(o.m.position.x,o.m.position.z);
+    if(o.t<=0){ World.root.remove(o.m); AI_FX.pools.splice(i,1); } }
+  for(let i=AI_FX.clouds.length-1;i>=0;i--){ const c=AI_FX.clouds[i]; c.t-=dt; c.m.position.y-=dt*.6; c.m.position.x+=c.vx*dt; c.m.position.z+=c.vz*dt; c.m.scale.setScalar(Math.min(1.25,c.m.scale.x+dt*2.5)); c.m.material.opacity=.55*Math.min(1,c.t);
+    if(c.t>.4 && c.m.position.distanceTo(new THREE.Vector3(px,py,pz))<c.m.scale.x+.3) aiHurt(c.m.position.x,c.m.position.z);
+    if(c.t<=0){ World.root.remove(c.m); AI_FX.clouds.splice(i,1); } }
+  AI_FX.lines.forEach(l=>{ l.m.visible=!!l.on; l.on=false; }); }
+function aiLine(e){ if(!e.aiLine){ const m=new THREE.Mesh(new THREE.CylinderGeometry(.03,.03,1,6),new THREE.MeshBasicMaterial({color:0xff2a2a,transparent:true,opacity:.7,depthWrite:false})); m.userData.rr44=true; World.root.add(m); e.aiLine={m}; AI_FX.lines.push(e.aiLine); } e.aiLine.on=true; return e.aiLine.m; }
+function updateAI(e,dt){ const P0=Player, m=e.mesh.position, k=e.rrKind; e.t0+=dt;
+  if(GFX.tier==='low'||GFX.tier==='med'){ const ah=P0.pos.z-m.z, lim=GFX.tier==='low'?75:110; e.mesh.visible=ah<lim&&ah>-30; }
+  const dx=P0.pos.x-m.x, dz=P0.pos.z-m.z, dist=Math.hypot(dx,dz), ahead=m.z<P0.pos.z+6;
+  if(Math.abs(dz)>70){ e.moving=false; return; }
+  const a=e.ai||(e.ai={s:'idle',t:0,cd:rand(.3,1.2),hx:m.x,hz:m.z,hy:m.y}); a.t+=dt; a.cd-=dt; e.anim=null; e.state='patrol';
+  const go=(s,t)=>{ a.s=s; a.t=0; if(t!=null) a.dur=t; };
+  const fly=!!e.info.fly; if(fly && a.by==null) a.by=e.baseY!=null?e.baseY:m.y;
+  const patrol=(sp)=>{ if(e.dir==null) e.dir=1; const nx=m.x+e.dir*sp*dt; if(Math.abs(nx-a.hx)>(e.range||3)||!aiWalk(e,nx,m.z)) e.dir*=-1; aiFace(e,e.dir,0,dt); };
+  const ground=()=>{ m.y=lerp(m.y,enemySupportY(e),dt*10); };
+  const near=(r)=>dist<r&&ahead;
+  switch(k){
+  case 'boar':
+    if(a.s==='idle'){ patrol(1.8); if(near(9)&&Math.abs(dx)<4&&a.cd<=0){ a.dir=[dx/dist,dz/dist]; go('scrape'); } }
+    else if(a.s==='scrape'){ e.state='charge'; e.anim='Idle'; aiFace(e,a.dir[0],a.dir[1],dt,14); m.x+=Math.sin(a.t*60)*.01; if(Math.random()<dt*20) aiPuff(m.x,m.y-e.half.y+.1,m.z,0xb59a72,1,{spd:2,size:.1,life:.35,grav:-4}); if(a.t>.65){ go('dash'); try{ sfx('boom'); }catch(_){} } }
+    else if(a.s==='dash'){ e.state='charge'; e.anim='Charge'; if(!aiWalk(e,m.x+a.dir[0]*9*dt,m.z+a.dir[1]*9*dt)||a.t>1.1){ go('dizzy'); try{ Game.camShake(.15); }catch(_){} } if(Math.random()<dt*25) aiPuff(m.x,m.y-e.half.y+.1,m.z,0xc9b089,1); }
+    else if(a.s==='dizzy'){ e.anim='Idle'; e.mesh.rotation.y+=dt*6*(1-a.t); if(Math.random()<dt*8) aiPuff(m.x,m.y+e.half.y+.3,m.z,0xffe066,1,{spd:1.5,size:.1,life:.5,grav:0}); if(a.t>1.1){ go('idle'); a.cd=1.2; } }
+    ground(); break;
+  case 'beetle':
+    if(a.s==='idle'){ patrol(1.3); if(near(7)&&a.cd<=0){ a.dir=dx/dist; a.dz=dz/dist; go('curl'); } }
+    else if(a.s==='curl'){ e.anim='Defeat'; e.state='charge'; if(a.t>.35){ go('roll'); e.info=Object.assign({},e.info,{kill:'spin'}); } }
+    else if(a.s==='roll'){ e.anim='Idle'; e.rrModel.rotation.x+=dt*14; e.state='charge'; if(!aiWalk(e,m.x+a.dir*6.5*dt,m.z+a.dz*6.5*dt)||a.t>1.5){ go('uncurl'); } }
+    else { e.rrModel.rotation.x=0; e.info=Object.assign({},e.info,{kill:'both'}); if(a.t>.4){ go('idle'); a.cd=1.4; } }
+    ground(); break;
+  case 'crab':
+    if(near(10)){ const nx=approach(m.x,P0.pos.x,3.4*dt); aiWalk(e,nx,m.z); aiFace(e,dx,dz,dt);
+      if(a.s==='idle'&&dist<3.6&&a.cd<=0){ go('snap'); a.z0=m.z; }
+      if(a.s==='snap'){ e.anim='Charge'; e.state='charge'; const f=a.t<.2?a.t/.2:Math.max(0,1-(a.t-.2)/.3); m.z=a.z0+Math.sign(dz)*1.6*f; if(a.t>.5){ m.z=a.z0; go('idle'); a.cd=1; } } }
+    else patrol(1.4);
+    ground(); break;
+  case 'penguin':
+    if(a.s==='idle'){ patrol(1.5); if(near(10)&&Math.abs(dx)<3.5&&a.cd<=0){ a.dir=[dx/dist,dz/dist]; go('dive'); } }
+    else if(a.s==='dive'){ e.anim='Charge'; e.state='charge'; aiFace(e,a.dir[0],a.dir[1],dt,14); e.rrModel.rotation.x=lerp(e.rrModel.rotation.x,1.35,dt*10); if(a.t>.35) go('slide'); }
+    else if(a.s==='slide'){ e.anim='Idle'; e.rrModel.rotation.x=1.35; if(Math.random()<dt*30) aiPuff(m.x,m.y-e.half.y+.1,m.z,0xffffff,1,{spd:2,size:.1,life:.4,grav:-3}); if(!aiWalk(e,m.x+a.dir[0]*8*dt,m.z+a.dir[1]*8*dt)||a.t>1.2) go('getup'); }
+    else { e.rrModel.rotation.x=lerp(e.rrModel.rotation.x,0,dt*8); if(a.t>.55){ e.rrModel.rotation.x=0; go('idle'); a.cd=1.5; } }
+    ground(); break;
+  case 'sentinel':
+    if(a.s==='idle'){ patrol(1.0); if(near(5.5)&&a.cd<=0){ go('raise'); aiFace(e,dx,dz,dt,20); } }
+    else if(a.s==='raise'){ e.anim='Charge'; e.state='charge'; if(a.t>.72){ go('slam'); try{ sfx('boom'); Game.camShake(.35); if(Particles.ring) Particles.ring(m.x,m.y-e.half.y+.1,m.z,0xd8b878); }catch(_){} aiPuff(m.x,m.y-e.half.y+.2,m.z,0xc8a874,14,{spd:6,size:.16,life:.5,grav:-6});
+        if(dist<3.9 && P0.pos.y<enemySupportY(e)-e.half.y+.45) aiHurt(m.x,m.z); } }
+    else if(a.s==='slam'){ e.anim='Charge'; if(a.t>.55) go('recover'); }
+    else { e.anim='Idle'; if(a.t>1.1){ go('idle'); a.cd=1; } }
+    ground(); break;
+  case 'clay':
+    if(a.s==='idle'){ if(near(4)){ e.state='charge'; aiWalk(e,approach(m.x,P0.pos.x,3*dt),approach(m.z,P0.pos.z,2.6*dt)); aiFace(e,dx,dz,dt); }
+      else { patrol(1.7); if(near(12)&&a.cd<=0){ go('throw'); } } }
+    else { e.anim='Charge'; e.state='charge'; aiFace(e,dx,dz,dt,12); if(!a.fired&&a.t>.55){ a.fired=1; aiLob(m.x,m.y+e.half.y*.9,m.z,P0.pos.x+P0.vel.x*.3,P0.pos.y+.6,P0.pos.z+P0.vel.z*.3,0xb5543a,.85); }
+      if(a.t>1){ a.fired=0; go('idle'); a.cd=rand(1.8,2.6); } }
+    ground(); break;
+  case 'slug':
+    if(a.s==='idle'){ if(near(10)){ aiWalk(e,approach(m.x,P0.pos.x,.8*dt),m.z); aiFace(e,dx,dz,dt,4); } else patrol(.7);
+      a.pool=(a.pool||0)-dt; if(a.pool<=0&&e.moving){ a.pool=.9; aiPool(m.x,m.y-e.half.y,m.z); }
+      if(near(9)&&dist>2.5&&a.cd<=0) go('spit'); }
+    else { e.anim='Charge'; e.state='charge'; aiFace(e,dx,dz,dt,8); if(!a.fired&&a.t>.75){ a.fired=1; aiLob(m.x,m.y+e.half.y*.8,m.z,P0.pos.x,P0.pos.y+.5,P0.pos.z,0xff7a1a,.9); }
+      if(a.t>1.25){ a.fired=0; go('idle'); a.cd=rand(2.6,3.4); } }
+    ground(); break;
+  case 'bat':
+    if(a.s==='idle'){ m.y=a.by+Math.sin(e.t0*3)*.35; m.x=a.hx+Math.sin(e.t0*1.3)*1.2; aiFace(e,dx,dz,dt); if(near(9)&&a.cd<=0){ go('dive'); a.from=m.clone(); a.to=new THREE.Vector3(P0.pos.x,P0.pos.y+1,P0.pos.z); } }
+    else if(a.s==='dive'){ e.anim='Charge'; e.state='charge'; const f=Math.min(1,a.t/.75), s=f*f*(3-2*f); m.lerpVectors(a.from,a.to,s); m.y+=Math.sin(s*Math.PI)*.6; aiFace(e,a.to.x-a.from.x,a.to.z-a.from.z,dt,12); if(f>=1){ go('up'); a.from=m.clone(); } }
+    else { const f=Math.min(1,a.t/.9); m.x=lerp(a.from.x,a.hx,f); m.y=lerp(a.from.y,a.by,f); if(f>=1){ go('idle'); a.cd=rand(1.4,2); } }
+    break;
+  case 'owl':
+    if(a.s==='idle'){ const an=e.t0*.9; m.x=a.hx+Math.cos(an)*2.4; m.z=a.hz+Math.sin(an)*1.2; m.y=a.by+.6+Math.sin(e.t0*2)*.2; aiFace(e,-Math.sin(an),Math.cos(an),dt,6);
+      if(near(8)&&a.cd<=0){ go('rise'); } }
+    else if(a.s==='rise'){ e.anim='Idle'; m.y+=dt*2.2; aiFace(e,dx,dz,dt,10); if(a.t>.45){ go('stoop'); a.dir=new THREE.Vector3(P0.pos.x-m.x,P0.pos.y+.8-m.y,P0.pos.z-m.z).normalize(); } }
+    else if(a.s==='stoop'){ e.anim='Charge'; e.state='charge'; m.addScaledVector(a.dir,10*dt); if(a.t>.75||m.y<aiGround(m.x,m.z,m.y)+.6){ go('back'); a.from=m.clone(); } }
+    else { const f=Math.min(1,a.t/1.1); m.x=lerp(a.from.x,a.hx+2.4,f); m.z=lerp(a.from.z,a.hz,f); m.y=lerp(a.from.y,a.by+.6,f); if(f>=1){ go('idle'); a.cd=rand(1.6,2.4); e.t0=0; } }
+    break;
+  case 'scarab':
+    if(near(11)){ if(a.s!=='dart'||a.t>.32){ if(a.cd<=0){ go('dart'); a.cd=rand(.45,.8); a.tx=clamp(P0.pos.x+rand(-2.2,2.2),a.hx-4,a.hx+4); a.tz=clamp(m.z+rand(-1,1.2),a.hz-4,a.hz+4); a.ty=a.by+rand(-.4,.5); } else e.anim='Idle'; }
+      if(a.s==='dart'){ e.anim='Charge'; e.state='charge'; m.x=approach(m.x,a.tx,9*dt); m.z=approach(m.z,a.tz,9*dt); m.y=approach(m.y,a.ty,6*dt); } aiFace(e,dx,dz,dt,12); }
+    else { m.y=a.by+Math.sin(e.t0*4)*.2; m.x=a.hx+Math.sin(e.t0*1.7)*.8; }
+    break;
+  case 'puffmoth':
+    m.y=a.by+Math.sin(e.t0*1.4)*.45; if(near(12)){ m.x=approach(m.x,P0.pos.x,1.1*dt); } else m.x=a.hx+Math.sin(e.t0*.8)*1.5; aiFace(e,dx,dz,dt,3);
+    if(a.s==='idle'&&near(7)&&a.cd<=0) go('clap');
+    if(a.s==='clap'){ e.anim='Charge'; e.state='charge'; if(!a.fired&&a.t>.65){ a.fired=1; aiCloud(m.x,m.y-.3,m.z+Math.sign(dz)*.6,dx/dist*2.2,dz/dist*2.2); } if(a.t>1.25){ a.fired=0; go('idle'); a.cd=rand(2.6,3.4); } }
+    break;
+  case 'jelly':
+    if(a.s==='idle'){ m.y=a.by+Math.sin(e.t0*1.1)*.9; if(near(9)) m.x=approach(m.x,P0.pos.x,.9*dt); if(dist<3.6&&a.cd<=0) go('zap'); }
+    else { e.anim='Charge'; e.state='charge'; if(Math.random()<dt*30) aiPuff(m.x+rand(-.5,.5),m.y-.4,m.z+rand(-.5,.5),0x9ff0ff,1,{spd:1,size:.08,life:.25,grav:0});
+      if(!a.fired&&a.t>.95){ a.fired=1; try{ if(Particles.ring) Particles.ring(m.x,m.y-.4,m.z,0x7fe8ff); Audio2.blip(1600,.12,'square',.18); }catch(_){} aiPuff(m.x,m.y,m.z,0xbff6ff,16,{spd:7,size:.1,life:.3,grav:0});
+        if(Math.hypot(dx,dz)<3.1&&Math.abs(P0.pos.y+.85-m.y)<2.6) aiHurt(m.x,m.z); }
+      if(a.t>1.3){ a.fired=0; go('idle'); a.cd=rand(2.2,3); } }
+    aiFace(e,dx,dz,dt,3); break;
+  case 'drone':
+    m.y=a.by+Math.sin(e.t0*2)*.25; if(near(12)) m.x=approach(m.x,P0.pos.x,1.6*dt); aiFace(e,dx,dz,dt,8);
+    if(a.s==='idle'&&near(14)&&dist>2.5&&a.cd<=0){ go('aim'); }
+    if(a.s==='aim'||a.s==='lock'){ e.anim='Charge'; e.state='charge'; if(a.s==='aim') a.tgt=new THREE.Vector3(P0.pos.x,P0.pos.y+.8,P0.pos.z);
+      const L=aiLine(e), from=new THREE.Vector3(m.x,m.y,m.z), d=a.tgt.clone().sub(from), len=d.length(); L.visible=true; L.position.copy(from).addScaledVector(d,.5); L.scale.set(1,len,1); L.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),d.normalize());
+      L.material.opacity=a.s==='lock'?(Math.sin(a.t*60)>0?.95:.3):.45;
+      if(a.s==='aim'&&a.t>.85) go('lock');
+      else if(a.s==='lock'&&a.t>.28){ const v=a.tgt.clone().sub(from).normalize().multiplyScalar(18); makeProjectile(m.x,m.y,m.z,a.tgt.x,a.tgt.y,a.tgt.z); const pr=World.projectiles[World.projectiles.length-1]; if(pr) pr.v.copy(v); try{ Audio2.blip(900,.08,'sawtooth',.2); }catch(_){} go('idle'); a.cd=rand(1.6,2.3); } }
+    break;
+  case 'wisp':
+    if(a.s==='idle'){ m.y=a.by+Math.sin(e.t0*2.2)*.3; m.x+=Math.sin(e.t0*1.3)*dt*.6; aiFace(e,dx,dz,dt,4); if(near(10)&&a.cd<=0) go('fade'); }
+    else if(a.s==='fade'){ e.anim='Charge'; const s=Math.max(.01,1-a.t/.35); e.rrModel.scale.setScalar(s); if(a.t>.35){ m.x=clamp(P0.pos.x+(Math.random()<.5?-1:1)*rand(1.6,2.6),a.hx-6,a.hx+6); m.z=clamp(P0.pos.z-rand(2.5,4),a.hz-8,a.hz+8); m.y=a.by; aiPuff(m.x,m.y,m.z,0x7dffb0,10,{spd:2,size:.1,life:.4,grav:0}); go('appear'); } }
+    else if(a.s==='appear'){ const s=Math.min(1,a.t/.3); e.rrModel.scale.setScalar(s); if(s>=1){ go('lunge'); a.dir=new THREE.Vector3(P0.pos.x-m.x,P0.pos.y+.85-m.y,P0.pos.z-m.z).normalize(); } }
+    else { e.anim='Charge'; e.state='charge'; const f=Math.max(0,1-a.t/.55); m.addScaledVector(a.dir,12*f*dt); if(Math.random()<dt*40) aiPuff(m.x,m.y,m.z,0x7dffb0,1,{spd:.5,size:.1,life:.35,grav:0}); if(a.t>.7){ a.by=m.y; go('idle'); a.cd=rand(2,2.8); } }
+    break;
+  }
+  const mvx=m.x-(e.lastX??m.x), mvz=m.z-(e.lastZ??m.z); e.spd=Math.hypot(mvx,mvz)/Math.max(dt,1e-4); e.moving=e.spd>.4||(fly&&a.s!=='idle'); e.lastX=m.x; e.lastZ=m.z;
+  contact(e); }
+
 function supportAt(e,x,z){ const m=e.mesh.position, ox=m.x, oz=m.z, oy=m.y; m.x=x; m.z=z; m.y=oy+2; const y=enemySupportY(e); m.x=ox; m.z=oz; m.y=oy; return y; }
 function updateHop(e,dt){ const P0=Player, m=e.mesh.position, h=e.hop; e.t0+=dt;
   if(h.t>0){ h.t-=dt; h.p=1-Math.max(0,h.t)/h.dur; m.x=lerp(h.x0,h.x1,h.p); m.z=lerp(h.z0,h.z1,h.p); m.y=lerp(h.y0,h.y1,h.p)+Math.sin(h.p*Math.PI)*h.ht;
@@ -13846,7 +13977,8 @@ const _ue=updateEnemies;
 updateEnemies=function RR45_updateEnemies(dt){
   const cs=[]; for(const e of World.enemies){ if(!e.dead && e.custom){ e.dead=true; cs.push(e); } }
   _ue.apply(this,arguments);
-  for(const e of cs){ e.dead=false; if(e.custom==='hop') updateHop(e,dt); else updateMine(e,dt); }
+  for(const e of cs){ e.dead=false; if(e.custom==='hop') updateHop(e,dt); else if(e.custom==='ai') updateAI(e,dt); else updateMine(e,dt); }
+  aiTick(dt);
   for(const e of World.enemies){ if(!e.rrModel) continue;
     if(e.dead){ if(e.rrDie>0){ e.rrDie-=dt; const k=Math.max(0,e.rrDie/.3); e.rrModel.scale.set(1+(1-k)*.5,.15+.85*k*k,1+(1-k)*.5); e.rrModel.position.y=-(1-k)*e.half.y*.8; if(e.rrDie<=0) e.mesh.visible=false; } continue; }
     animate(e,dt); }
@@ -15207,8 +15339,33 @@ function skyTint(){ const m=new THREE.MeshBasicMaterial({color:0xff4a1a,transpar
 /* ---------- sculpted boss bodies (assets/models/bosses/<name>.glb): the code-built rig still drives the fight;
    its visible shapes are hidden and the sculpt rides on the body, except the parts the fight shows (weak spot, marker) ---------- */
 const BOSSGLB={}; window.BOSSGLB=BOSSGLB; (function(){ const L=THREE.GLTFLoader?new THREE.GLTFLoader():null; if(!L) return; ['thornback','clay_colossus'].forEach(n=>L.load('assets/models/bosses/'+n+'.glb',g=>{ g.scene.traverse(o=>{ if(o.isMesh){ o.castShadow=true; o.userData.rr47out=true; if(o.material){ o.material.metalness=0; o.material.roughness=Math.max(.55,o.material.roughness||0); } } }); BOSSGLB[n]=g.scene; },undefined,()=>{})); })();
-function bossSculpt(g,name,anchor,keep,h,y,z){ const src=BOSSGLB[name]; if(!src) return false; const keepSet=new Set(); keep.forEach(k=>k&&k.traverse(o=>keepSet.add(o)));
-  g.traverse(o=>{ if(o.isMesh&&!keepSet.has(o)) o.visible=false; }); const b=src.clone(); b.scale.setScalar(h); b.position.set(0,y,z||0); anchor.add(b); g.userData.sculpt=b; return true; }
+function bossSculpt(g,name,anchor,keep,h,y,z){ const src=BOSSGLB[name]; if(!src&&!BOSSRIG[name]) return false; const keepSet=new Set(); keep.forEach(k=>k&&k.traverse(o=>keepSet.add(o)));
+  g.traverse(o=>{ if(o.isMesh&&!keepSet.has(o)) o.visible=false; }); const b=bossRigBody(g,name)||src.clone(); b.scale.setScalar(h); b.position.set(0,y,z||0); anchor.add(b); g.userData.sculpt=b; return true; }
+/* ---------- RR61: rigged bosses (assets/models/bosses/<name>_rig.glb from tools/blender/rig_enemies.py). The fight's state picks the clip;
+   the colossus' arm bones also follow the fight's invisible arm pivots, so the sculpted fist is the one that slams and sweeps. ---------- */
+const BOSSRIG={}; (function(){ const L=THREE.GLTFLoader?new THREE.GLTFLoader():null; if(!L) return; ['thornback','clay_colossus'].forEach(n=>L.load('assets/models/bosses/'+n+'_rig.glb',g=>{ const m=g.scene;
+  m.traverse(o=>{ if(o.isMesh){ if(!o.material) o.visible=false; o.castShadow=true; o.frustumCulled=false; o.userData.rr47out=true; if(o.material){ o.material.metalness=0; o.material.roughness=Math.max(.55,o.material.roughness||0); } } });
+  m.updateMatrixWorld(true); const b=new THREE.Box3(); m.traverse(o=>{ if(o.isMesh&&o.visible) b.expandByObject(o); });
+  BOSSRIG[n]={scene:m,clips:g.animations,h:b.max.y-b.min.y,y:b.min.y,cx:(b.min.x+b.max.x)/2,cz:(b.min.z+b.max.z)/2}; },undefined,()=>{})); })();
+function bSkClone(src){ const c=src.clone(), sm=new Map(), cm=new Map(); const pt=(a,b)=>{ sm.set(b,a); cm.set(a,b); for(let i=0;i<a.children.length;i++) pt(a.children[i],b.children[i]); }; pt(src,c);
+  c.traverse(o=>{ if(!o.isSkinnedMesh) return; const s0=sm.get(o); o.skeleton=s0.skeleton.clone(); o.bindMatrix.copy(s0.bindMatrix); o.skeleton.bones=s0.skeleton.bones.map(b=>cm.get(b)); o.bind(o.skeleton,o.bindMatrix); }); return c; }
+function bossRigBody(g,name){ const R=BOSSRIG[name]; if(!R) return null; const wrap=new THREE.Group(), inner=bSkClone(R.scene); inner.scale.setScalar(1/R.h); inner.position.set(-R.cx/R.h,-R.y/R.h,-R.cz/R.h); wrap.add(inner);
+  const mx=new THREE.AnimationMixer(inner), act={}, bones={}; R.clips.forEach(c=>act[c.name]=mx.clipAction(c)); inner.traverse(o=>{ if(o.isBone) bones[o.name]=o; });
+  const A=g.userData.bAnim={mx,act,bones,cur:null,name}; bossPlay(g,'Idle',0); return wrap; }
+const BOSS_ONCE={Defeat:1,Hurt:1,Windup:0,Roots:1,Roar:0};
+function bossPlay(g,clip,fade){ const A=g.userData.bAnim; if(!A) return; const a=A.act[clip]||A.act.Idle; if(!a||A.cur===a) return;
+  a.reset(); if(BOSS_ONCE[clip]){ a.setLoop(THREE.LoopOnce,1); a.clampWhenFinished=true; } a.setEffectiveWeight(1).fadeIn(fade==null?.2:fade).play(); if(A.cur) A.cur.fadeOut(fade==null?.2:fade); A.cur=a; }
+const BOSS_CLIP={
+  thornback:{roar:'Roar',stalk:'Walk',windup:'Windup',charge:'Charge',stunned:'Stunned',hurt:'Hurt',dig:'Dig',burrow:'Dig',erupt:'Roar',roots:'Roots'},
+  clay_colossus:{roar:'Roar',stuck:'Stuck',sweepW:'Sweep',sweep:'Sweep',hurt:'Hurt'} };
+const _qx=new THREE.Quaternion(), _ex=new THREE.Euler();
+function bossAnimTick(b,dt){ if(!b||!b.mesh) return; window.RR_BOSS=b; const g=b.mesh, A=g.userData.bAnim; if(!A) return;
+  bossPlay(g, b.dead?'Defeat':((BOSS_CLIP[A.name]||{})[b.state]||'Idle'));
+  A.mx.update(dt);
+  if(A.name==='clay_colossus'&&g.userData.arms){ g.userData.arms.forEach(fa=>{ const bn=A.bones[fa.userData.s<0?'armL':'armR']; if(!bn) return;
+      if(!fa.userData.hid){ fa.userData.hid=1; fa.traverse(o=>{ if(o.isMesh) o.visible=false; }); }
+      _ex.set(-fa.rotation.x,0,fa.rotation.z); _qx.setFromEuler(_ex); bn.quaternion.multiply(_qx); }); } }
+setTimeout(()=>['thornback','colossus'].forEach(k=>{ const A=ARENAS[k]; if(!A||!A.update) return; const up=A.update; A.update=function(dt){ const r=up.apply(this,arguments); try{ bossAnimTick(ARENA.boss,dt); }catch(err){ console.warn('[RR61]',err); } return r; }; }),0);
 /* ---------- THORNBACK model ---------- */
 function thornbackModel(){ const g=grp(), u=g.userData; const shellA=M(0x2f5a22,{metalness:.55,roughness:.22}), shellB=M(0x4a7a2a,{metalness:.6,roughness:.2}), bronze=M(0x8a6a2a,{metalness:.8,roughness:.25}), dark=M(0x1c2414,{roughness:.4}), belly=M(0x3a2e22,{roughness:.6});
   const body=grp(g,[0,1.9,0]); u.body=body;
