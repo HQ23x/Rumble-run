@@ -12667,7 +12667,7 @@ function dressLevel(idx){
   applyLighting(th);
   (World.solids||[]).forEach(s=>{ if(s&&s.mesh&&s.mesh.userData.rr44src&&!s.mesh.userData.rr44Skinned){ buildPlatformSkin(s,theme); s.mesh.userData.rr44Skinned=true; } });
   flushTufts(World.root);
-  try{ rrTrims(theme); }catch(e){ console.warn('[trim]',e); }
+  // edge trims removed (green squares around platforms)
   (World.crates||[]).forEach(skinCrate);
   (World.collectibles||[]).forEach(c=>{ if(c&&c.mesh&&(c.kind==='lumen'||c.kind==='relic')) skinApple(c.mesh,c.kind); });
   const sh=qual()!=='low';
