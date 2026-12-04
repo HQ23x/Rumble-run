@@ -536,7 +536,7 @@ if(!window.THREE){
 <script>
 /* Asset cache-busting: every assets/ request gets ?v=ASSET_VER, so a new build never reuses an old cached model.
    Bump ASSET_VER whenever a file in assets/ changes. */
-window.ASSET_VER='2026-12-04l';
+window.ASSET_VER='2026-12-04m';
 // track model downloads so boot can wait for them (no old built-in shapes flashing on the home screen)
 window.ASSETS={done:false,loaded:0,total:0}; THREE.DefaultLoadingManager.onProgress=(u,l,t)=>{ ASSETS.loaded=l; ASSETS.total=t; }; THREE.DefaultLoadingManager.onLoad=()=>{ ASSETS.done=true; };
 THREE.DefaultLoadingManager.setURLModifier(u=>(/^(\.\/)?assets\//.test(u)&&u.indexOf('?')<0)?u+'?v='+window.ASSET_VER:u);
@@ -5121,7 +5121,7 @@ const S=save.settings;
 // Phones start on Low graphics the first time (players can still pick Medium/High in Settings).
 // Graphics tier: S.gfx is the player's choice (auto/low/med/high/ultra); S.quality is the effective low/med/high used everywhere.
 const GFX={ phone:(()=>{ try{ return matchMedia('(pointer:coarse)').matches||/Android|iPhone|iPad|iPod/i.test(navigator.userAgent); }catch(e){ return false; } })() };
-GFX.resolve=function(){ const g=S.gfx||'auto'; S.quality = g==='auto' ? (GFX.phone?'low':'high') : g==='ultra' ? 'high' : g; GFX.ultra = g==='ultra'; GFX.tier = GFX.ultra?'ultra':S.quality; return GFX.tier; };
+GFX.resolve=function(){ const g=S.gfx||'auto'; S.quality = g==='auto' ? (GFX.phone?'med':'high') : g==='ultra' ? 'high' : g; GFX.ultra = g==='ultra'; GFX.tier = GFX.ultra?'ultra':S.quality; return GFX.tier; };
 if(!S.gfx) S.gfx='auto';
 GFX.resolve(); window.GFX=GFX;
 
@@ -10627,6 +10627,7 @@ function updateCrates(dt){ const time=performance.now()*0.001;
       if(ud.padCore){ ud.padCore.position.y=.13-.09*k; ud.padCore.scale.y=.12*(1-.45*k); }
       if(ud.padTrim){ ud.padTrim.position.y=.20-.10*k; }
       if(ud.bounceGlow&&ud.bounceGlow.material){ ud.bounceGlow.material.opacity=.12+Math.sin(time*5+crate.t0)*.06; }
+      if(ud.padSquash){ const q=ud.padSquash; q.scale.set(1+.22*k,1-.5*k,1+.22*k); }
     } else {
       crate.mesh.position.y=base;
     }
@@ -12607,6 +12608,7 @@ applyQuality=function RR44_applyQuality(){
   const q=qual();
   const U=!!(window.GFX&&GFX.ultra);
   pixelCap = U?2 : q==='high'?1.75 : q==='med'?1.0 : 1.0;
+  if(window.DYNRES&&DYNRES.on&&q!=='low') pixelCap=DYNRES.pr;
   renderer.setPixelRatio(Math.min(devicePixelRatio||1,pixelCap));
   const sh=q!=='low';
   const changed = renderer.shadowMap.enabled!==sh;
@@ -12669,7 +12671,7 @@ function dressLevel(idx){
   applyLighting(th);
   (World.solids||[]).forEach(s=>{ if(s&&s.mesh&&s.mesh.userData.rr44src&&!s.mesh.userData.rr44Skinned){ buildPlatformSkin(s,theme); s.mesh.userData.rr44Skinned=true; } });
   flushTufts(World.root);
-  try{ rrTrims(theme); }catch(e){ console.warn('[trim]',e); }
+  // edge trims removed (green squares around platforms)
   (World.crates||[]).forEach(skinCrate);
   (World.collectibles||[]).forEach(c=>{ if(c&&c.mesh&&(c.kind==='lumen'||c.kind==='relic')) skinApple(c.mesh,c.kind); });
   const sh=qual()!=='low';
@@ -15921,6 +15923,24 @@ const _mkCrate=makeCrate;
 makeCrate=function(o){ const c=_mkCrate.apply(this,arguments); try{ const st=BRK.style(), t=c.type;
     if(st && /^(basic|mystery|bounce|metal)$/.test(t)){ c.mesh.children.forEach(ch=>ch.visible=false); const v=BRK.build(st,t); c.mesh.add(v); c.mesh.userData.brk=st; } }catch(e){ console.warn('[BRK]',e); } return c; };
 window.makeCrate=makeCrate; window.BRK=BRK; BRK.cur=()=>CUR;
+/* ---------- JUMP PADS (tools/blender/jump_pads.py -> assets/models/props/jump_pads.glb): one look per world, all with a glowing
+   teal rim + an up-arrow, so they read as 'launch here'. Visual only: collision/bounce unchanged.
+   Until the file loads, the old pad is used. ---------- */
+const JPAD={ nodes:{}, ready:false };
+JPAD.style=th=>({jungle:'mushroom',temple:'drum',citadel:'drum',factory:'coil',clock:'coil',frost:'ice',sky:'cloud',crystal:'gem',marsh:'lily',core:'magma'}[th]||'mushroom');
+(function(){ const L=THREE.GLTFLoader?new THREE.GLTFLoader():null; if(!L) return;
+  L.load('assets/models/props/jump_pads.glb',g=>{ g.scene.children.forEach(o=>{ o.traverse(m=>{ if(!m.isMesh) return; m.castShadow=true; m.receiveShadow=true; m.userData.rr44=true;
+      const q=m.material; q.metalness=0; q.roughness=.55; q.vertexColors=true; q.userData.rr44=true;
+      if(/PadGlow/i.test(q.name)){ q.emissive=new THREE.Color(0x2fd6c0); q.emissiveIntensity=.45; q.toneMapped=false; } });
+    if(/^Pad_/.test(o.name)) JPAD.nodes[o.name.replace(/^Pad_/,'')]=o; }); JPAD.ready=true; },undefined,e=>console.warn('[jump pads]',e)); })();
+JPAD.apply=function(c){ const src=JPAD.nodes[JPAD.style(CUR&&CUR.theme)]; if(!src) return;
+  const g=c.mesh, ud=g.userData; g.children.forEach(ch=>ch.visible=false);
+  const p=src.clone(true); p.position.set(0,-.35,0); p.rotation.y=Math.PI; g.add(p);   // ground sits 0.35 below the pad group; arrows point forward
+  ud.padSquash=p.children.find(o=>/_top$/.test(o.name))||null; if(ud.padSquash) ud.padSquashY=ud.padSquash.position.y;
+  ud.padTop=ud.padCore=ud.padTrim=ud.bounceGlow=null; ud.jpad=true; };
+{ const _mk=makeCrate; makeCrate=function(o){ const c=_mk.apply(this,arguments); try{ if(c&&c.type==='bounce'&&JPAD.ready) JPAD.apply(c); }catch(e){ console.warn('[jump pads]',e); } return c; }; window.makeCrate=makeCrate; }
+window.JPAD=JPAD;
+
 const _crCol=crateColor; crateColor=function(t){ const st=BRK.style(); if(!st||!/^(basic|metal)$/.test(t)) return _crCol(t); return {urn:0xb8653a,barrel:0xc0442c,cloud:0xffffff,geode:0x8a6ad0,ice:0xbfe8ff,gourd:0xd0782a,gear:0xc89a48}[st]; };
 /* ---------- FINISH GATES: each world ends at its own gate; you run through the glowing portal ---------- */
 const GATE={};
@@ -16544,16 +16564,29 @@ const _quit=Game.quit; Game.quit=function(){ ambClear(); return _quit.apply(this
 
 </script>
 <script>
-/* Phones: if a level runs below ~35 fps for a few seconds on Medium/High, drop to Low once
-   (saved, and still changeable in Settings). Touch devices only, so desktops are never changed. */
+/* Phones on Auto: start on Medium and pick the sharpest resolution that stays smooth.
+   Every 2 s of play: under ~50 fps -> render a little softer; steady 58+ fps -> a little sharper (1.0x up to 2x).
+   If it is still under ~35 fps at the softest setting, drop to Low (as before). Desktops and manual settings are never changed. */
+const DYNRES={ on:false, pr:1.35, min:1.0, max:1.0 };
 (function installAutoQuality(){
   if(typeof S==='undefined' || typeof applyQuality!=='function') return;
-  let last=performance.now(), acc=0, frames=0, done=false;
-  (function tick(now){ if(done) return; requestAnimationFrame(tick);
-    const dt=now-last; last=now; if(typeof Game==='undefined' || Game.state!=='play' || document.hidden || dt>250){ acc=0; frames=0; return; }
-    acc+=dt; frames++;
-    if(acc>4000){ const fps=frames*1000/acc; acc=0; frames=0;
-      if(fps<35 && (S.gfx||'auto')==='auto' && S.quality!=='low'){ S.quality = S.quality==='high'?'med':'low'; try{ applyQuality(); }catch(e){} console.info('[auto-quality] low fps ('+fps.toFixed(0)+'), stepped down to '+S.quality); if(S.quality==='low') done=true; } }
+  const auto=()=>(S.gfx||'auto')==='auto' && window.GFX && GFX.phone;
+  DYNRES.max=Math.min(window.devicePixelRatio||1,2); DYNRES.pr=Math.min(DYNRES.pr,DYNRES.max); DYNRES.on=auto()&&S.quality!=='low';
+  window.DYNRES=DYNRES;
+  const setPR=pr=>{ DYNRES.pr=Math.max(DYNRES.min,Math.min(DYNRES.max,pr)); pixelCap=DYNRES.pr; try{ renderer.setPixelRatio(DYNRES.pr); if(typeof resizePost==='function') resizePost(); }catch(e){} };
+  let ready=false;
+  let last=performance.now(), acc=0, frames=0, good=0;
+  (function tick(now){ requestAnimationFrame(tick);
+    const dt=now-last; last=now; DYNRES.on=auto()&&S.quality!=='low';
+    if(!ready){ if(typeof renderer==='undefined'||!renderer) return; ready=true; if(DYNRES.on){ try{ applyQuality(); }catch(e){} setPR(DYNRES.pr); } }
+    if(!DYNRES.on || typeof Game==='undefined' || Game.state!=='play' || document.hidden || dt>250){ acc=0; frames=0; return; }
+    acc+=dt; frames++; if(acc<2000) return;
+    const fps=frames*1000/acc; acc=0; frames=0;
+    if(fps<50){ good=0;
+      if(DYNRES.pr>DYNRES.min+.01) setPR(DYNRES.pr-(fps<40?.25:.12));
+      else if(fps<35){ S.quality='low'; DYNRES.on=false; try{ applyQuality(); }catch(e){} console.info('[auto-quality] low fps ('+fps.toFixed(0)+'), stepped down to low'); } }
+    else if(fps>=57){ if(++good>=2 && DYNRES.pr<DYNRES.max-.01){ setPR(DYNRES.pr+.1); good=0; } }
+    else good=0;
   })(last);
 })();
 </script>
