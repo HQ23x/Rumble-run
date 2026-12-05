@@ -16812,132 +16812,227 @@ const _quit=Game.quit; Game.quit=function(){ ambClear(); return _quit.apply(this
 </script>
 <script>
 /* =====================================================================
-   GB13 — 1-3 Waterfall Chase, hand-placed GRAYBOX (first pass: simple shapes, flat colours).
-   Four connected sections, each with its own camera:
-     1 START   gorge floor, heading north (-z), passing UNDER the exit bridge (visible overhead)
-     2 CLIMB   turn left, climb west (-x) up ledges beside the waterfall — side view
-     3 BRANCH  hub on the cliff top: safe lower CAVE, or the optional UPPER ledges with the golden apple
-     4 ESCAPE  the routes rejoin on a plateau (checkpoint), then the original bridge east (+x) — side view,
-               boards fall behind Rumble. The finish only counts on the upper bridge's far end.
-   Camera changes only happen while Rumble stands on wide flat ground (turn pad, hub, rejoin plateau).
-   The stick is camera-relative; a held direction keeps its world direction through a camera swing and
-   re-maps only once it is released or changed (same latch idea as the side/front views).
+   GB13 — 1-3 Waterfall Chase, hand-placed GRAYBOX v2: the CLIFF-FORTRESS CLIMB (simple shapes, flat colours).
+   A switchback climb up the waterfall cliff, ~35 m high:
+     GORGE   run north up the gorge: stepping stones over a stream, a shield guard
+     TIER 1  west along the cliff foot (front lane): ledges, a wet slick stone under the falls, a crumbling plank
+     TIER 2  east along the fortress walkway (back lane): shield guard, fire jets, two ledges that slide into the rock, a rolling log
+     TIER 3  west (front lane): slick stones, a swooping bird, a moving platform -> BRANCH pad
+               lower = walkway with a fire jet + a guard (safe), upper = back-lane ledges, double jump, golden apple
+     TOWER   the routes rejoin (checkpoint) and a short corner tower climbs to the summit walkway
+     TIER 4  east (back lane): guard, fire jets, a bird, a moving platform -> summit -> collapsing bridge -> exit
+   Lanes: FRONT z[-53,-49], BACK z[-58,-54]; turn pads span both. The camera always looks north (same yaw everywhere),
+   so the stick never changes meaning: left/right = along the cliff, up = into the cliff (back lane), down = out.
+   Six checkpoints (spawn + 5). A fall of more than ~8 m below the last ground respawns at the checkpoint.
    Coordinates: x east, y up, z south (forward = -z). Spawn is fixed by the game at (0,0,-2).
    ===================================================================== */
 (function(){
-const GB={ on:false, zone:null, solids:new Set(), mats:[], meshes:[], keep:new Set(), told:{}, armed:false, dying:false };
+const GB={ on:false, zone:null, solids:new Set(), mats:[], meshes:[], keep:new Set(), told:{}, armed:false, dying:false, lastY:0, t:0 };
 window.GB13=GB;
-const C={ ground:0x9aa4b0, wall:0x56606c, path:0xdfe3e8, ledge:0xf09a28, opt:0x9a62f0, cave:0x48505a, board:0x9a6232, boardHot:0xe0402a,
-  water:0x58b4e8, exit:0x6ccf7a, rope:0x5a4a3a };
-const mat=c=>{ const m=new THREE.MeshLambertMaterial({color:new THREE.Color(c).multiplyScalar(.6)});   // the game's sun is strong (2.5): flat colours are pre-darkened so they read
+const C={ ground:0x9aa4b0, wall:0x56606c, path:0xdfe3e8, ledge:0xf09a28, opt:0x9a62f0, wood:0xa8743e, slick:0x6fd0e6, crumble:0xe8c98a,
+  retract:0xf0d23c, mover:0x4f9dff, log:0x7a4a2a, vent:0x3a3a3a, fire:0xff6a20, guard:0xd04030, shield:0xc8ced8, bird:0x2a2f45,
+  board:0x9a6232, boardHot:0xe0402a, water:0x58b4e8, exit:0x6ccf7a, rope:0x5a4a3a };
+const mat=c=>{ const m=new THREE.MeshLambertMaterial({color:new THREE.Color(c).multiplyScalar(.6)});   // the game's sun is strong: flat colours are pre-darkened
   m.userData.gb=true; GB.mats.push(m); return m; };
 let M={};
-// a box by its min/max corners. solid:'plat' (stand on it) | 'wall' | false (visual only) | 'ghost' (collision, never drawn)
+function reg(me){ me.userData.gb=true; me.userData.rr44=true; me.userData.rr44Skinned=true; me.userData.gbMat=me.material; World.root.add(me); GB.meshes.push(me); return me; }
+// a box by its min/max corners. solid:'plat' | 'wall' | false (visual only) | 'ghost' (collision, never drawn)
 function box(x0,x1,y0,y1,z0,z1,color,solid,o){ o=o||{};
-  const w=x1-x0, h=y1-y0, d=z1-z0, cx=(x0+x1)/2, cy=(y0+y1)/2, cz=(z0+z1)/2;
+  const w=x1-x0, h=y1-y0, d=z1-z0;
   const me=new THREE.Mesh(new THREE.BoxGeometry(w,h,d), solid==='ghost'?new THREE.MeshBasicMaterial({visible:false}):(M[color]||(M[color]=mat(color))));
-  me.position.set(cx,cy,cz); me.userData.gb=true; me.userData.rr44=true; me.userData.rr44Skinned=true; me.castShadow=false; me.receiveShadow=true;
-  if(o.opacity!=null){ me.material=new THREE.MeshLambertMaterial({color,transparent:true,opacity:o.opacity,emissive:o.emissive||0}); me.material.color.multiplyScalar(.6); me.material.userData.gb=true; }
-  me.userData.gbMat=me.material;
-  World.root.add(me); GB.meshes.push(me);
+  me.position.set((x0+x1)/2,(y0+y1)/2,(z0+z1)/2); me.castShadow=false; me.receiveShadow=true;
+  if(o.opacity!=null){ me.material=new THREE.MeshLambertMaterial({color,transparent:true,opacity:o.opacity,emissive:o.emissive||0,depthWrite:false}); me.material.color.multiplyScalar(.6); me.material.userData.gb=true; }
+  reg(me);
   let s=null; if(solid){ s=World.addSolid(me,me.position,{x:w/2,y:h/2,z:d/2},solid==='wall'?'wall':'plat',{}); s.gb=true; GB.solids.add(s); }
   return {mesh:me,solid:s}; }
 const lum=(x,z,y)=>placeLumen({x,d:-z,y});
+const FL=[-53,-49], BL=[-58,-54], BOTH=[-58,-49], TH=1.0;   // lanes, slab thickness
+const slab=(x0,x1,top,lane,color,o)=>box(x0,x1,top-TH,top,lane[0],lane[1],color,'plat',o);
+const post=(x,top,z)=>box(x-.2,x+.2,0,top-TH,z-.2,z+.2,C.wall,false);   // thin visual support under a slab
+
+// ---------------- hazards + moving parts ----------------
+const HZ={ retract:[], crumble:[], fire:[], guards:[], birds:[], movers:[], logs:[] };
+GB.HZ=HZ;
+function retractLedge(x0,x1,top,phase){ const b=slab(x0,x1,top,BL,C.retract); HZ.retract.push({...b,home:b.mesh.position.z,phase,off:0,hx:b.mesh.position.x}); }
+function crumble(x0,x1,top,lane){ const b=slab(x0,x1,top,lane,C.crumble); HZ.crumble.push({...b,home:b.mesh.position.clone(),st:0,t:0,vy:0}); }
+function slick(x0,x1,top,lane){ const b=slab(x0,x1,top,lane,C.slick); b.solid.slick=true; return b; }
+function mover(cx,top,lane,amp,spd,phase){ const b=slab(cx-1.5,cx+1.5,top,lane,C.mover); HZ.movers.push({...b,cx,amp,spd,phase}); }
+function log(x0,x1,top,lane,push){ const b=slab(x0,x1,top,lane,C.log); b.mesh.visible=false; b.solid.data.conv=push; b.solid.data.convAxis='z';
+  const r=TH/2+.15, cyl=reg(new THREE.Mesh(new THREE.CylinderGeometry(r,r,x1-x0,14),M[C.log]||(M[C.log]=mat(C.log))));
+  cyl.rotation.z=Math.PI/2; cyl.position.set((x0+x1)/2,top-r,(lane[0]+lane[1])/2); cyl.scale.set(1,1,(lane[1]-lane[0])/(2*r));
+  const ring=[]; for(let i=0;i<3;i++){ const st=box(x0+.6+i*(x1-x0-1.2)/2-.12,x0+.6+i*(x1-x0-1.2)/2+.12,top-.04,top+.03,lane[0],lane[1],C.wood,false); ring.push(st.mesh); }
+  HZ.logs.push({cyl,push,ring,lane}); }
+function fire(x,top,lane,phase){ box(x-.6,x+.6,top,top+.15,lane[0]+.2,lane[1]-.2,C.vent,false);
+  const fl=reg(new THREE.Mesh(new THREE.BoxGeometry(1.0,3.4,lane[1]-lane[0]-.4),new THREE.MeshBasicMaterial({color:0xff5a14,transparent:true,opacity:.9,depthWrite:false})));
+  fl.material.userData.gb=true; fl.position.set(x,top+1.7,(lane[0]+lane[1])/2); HZ.fire.push({x,top,lane,phase,fl,on:false}); }
+const FIRE={ period:2.8, on:1.1, warn:.45 };
+function guard(a,b,top,lane){ const g=new THREE.Group(); const body=new THREE.Mesh(new THREE.BoxGeometry(1.1,1.8,1.1),M[C.guard]||(M[C.guard]=mat(C.guard)));
+  body.position.y=.9; const sh=new THREE.Mesh(new THREE.BoxGeometry(.18,1.5,1.5),M[C.shield]||(M[C.shield]=mat(C.shield))); sh.position.set(.7,.95,0); sh.name='shield';
+  const sp=new THREE.Mesh(new THREE.BoxGeometry(.12,2.6,.12),M[C.rope]||(M[C.rope]=mat(C.rope))); sp.position.set(-.5,1.3,.45);
+  g.add(body,sh,sp); g.userData.gb=true; reg(g); const z=(lane[0]+lane[1])/2; g.position.set((a+b)/2,top,z);
+  HZ.guards.push({g,a,b,top,z,x:(a+b)/2,dir:1,dead:false,spd:2.4,cool:0}); }
+function bird(x,y,z,amp,spd,phase,axis){ const g=new THREE.Group(); const m=M[C.bird]||(M[C.bird]=mat(C.bird));
+  const body=new THREE.Mesh(new THREE.BoxGeometry(1.0,.6,.7),m); const wl=new THREE.Mesh(new THREE.BoxGeometry(.3,.08,1.6),m), wr=wl.clone();
+  wl.position.z=.9; wr.position.z=-.9; const beak=new THREE.Mesh(new THREE.BoxGeometry(.35,.2,.2),M[C.ledge]||(M[C.ledge]=mat(C.ledge))); beak.position.x=.6;
+  g.add(body,wl,wr,beak); reg(g); g.position.set(x,y,z); HZ.birds.push({g,wl,wr,x,y,z,amp,spd,phase,axis:axis||'y',dead:0}); }
 
 // ---------------- layout (all hand-placed) ----------------
 const L={
-  bridge:{x0:-22,x1:22,z0:-11.5,z1:-8.5,top:12,board:1.0},
-  exit:{x0:22,x1:36,z0:-16,z1:-4,top:12}, goal:{x:30,z:-10},
-  plateau:{x0:-60,x1:-34,z0:-16,z1:-4,top:12}, cp:{x:-47,z:-11},
-  hub:{x0:-60,x1:-41,z0:-50,z1:-30,top:8.6},
-  cave:{x0:-49,x1:-41,z0:-30,z1:-16},
+  bridge:{x0:3,x1:33,z0:-57,z1:-54,top:35.2,board:1.0,gaps:[13,14,24,25]},
+  exit:{x0:33,x1:45,top:35.2}, goal:{x:40,z:-55.5},
+  cps:[ {x:-34,z:-51,top:8.8}, {x:30,z:-51,top:16}, {x:-3,z:-51,top:22.4}, {x:-39,z:-51,top:24}, {x:-.5,z:-51,top:35.2} ],
 };
 GB.L=L;
-function buildLayout(){ M={};
-  // SECTION 1 — START: gorge floor, side walls, back wall. The bridge spans overhead at z=-10.
-  box(-7,7,-2,0,-38,6,C.path,'plat');
-  box(-11,-7,0,7,-38,8,C.wall,'wall'); box(7,11,0,7,-50,8,C.wall,'wall'); box(-11,11,0,7,6,8,C.wall,'wall');
-  [[0,-6],[0,-14],[1.5,-22],[-1.5,-28],[0,-34]].forEach(([x,z])=>lum(x,z,0));
-  // turn pad at the end of the gorge (camera 1 -> 2 happens here, on flat ground) + floor under the whole climb
-  box(-41,7,-2,0,-50,-38,C.ground,'plat');
-  box(-41,-11,0,7,-32,-30,C.wall,'wall');           // north rim of the climb floor (keeps a fall under the climb safe)
-  box(-41,-11,-2,0,-38,-30,C.ground,'plat');
-  // the cliff behind the climb, the waterfall and its pool (visual)
-  box(-66,11,0,24,-58,-50,C.wall,'wall');
-  box(-30,-24,0,24,-50.3,-50,C.water,false,{opacity:.85,emissive:0x1a4a6a});
-  box(-31,-23,0,.06,-50,-44,C.water,false,{opacity:.8,emissive:0x0e3048});
-  // SECTION 2 — CLIMB west beside the falls: ledges bolted to the cliff, each next landing in view (side camera leads left)
-  const ledges=[[-19.5,1.5,3],[-24,3.0,3],[-28.5,4.4,4],[-33.5,5.8,3],[-38,7.2,3]];
-  ledges.forEach(([x,top,w])=>{ box(x-w/2,x+w/2,top-1.2,top,-49.5,-42,C.ledge,'plat'); lum(x,-45.5,top); });
-  // SECTION 3 — HUB on the cliff top (camera 2 -> 3 here), west rock wall, the two branches
-  box(L.hub.x0,L.hub.x1,0,L.hub.top,L.hub.z0,L.hub.z1,C.ground,'plat');
-  box(-60,-51,0,8.6,-30,-18.5,C.ground,'plat');      // floor under the upper route: a miss drops you back to the hub level
-  box(-66,-60,0,24,-58,-4,C.wall,'wall');           // west cliff
-  //   lower route: a roofed cave that steps up gently to the plateau
-  box(-51,-49,0,17,-30,-16,C.cave,'wall'); box(-41,-39,0,17,-30,-16,C.cave,'wall'); box(-51,-39,16,17,-30,-16,C.cave,'plat');
-  [[-30,-26,8.6],[-26,-22,9.8],[-22,-19,11.0],[-19,-16,12]].forEach(([z0,z1,top])=>box(-49,-41,0,top,z0,z1,C.path,'plat'));
-  [[-45,-28,8.6],[-45,-24,9.8],[-45,-20.5,11]].forEach(([x,z,y])=>lum(x,z,y));
-  //   upper route: three ledges climbing over the safety floor, golden apple on the middle one
-  box(-58,-53,9.4,10.4,-28,-25.5,C.opt,'plat'); box(-58,-53,11.2,12.2,-23,-20.5,C.opt,'plat');
-  box(-60,-51,0,14,-18.5,-16,C.opt,'plat');           // last ledge = top of the block that ends the safety floor
-  lum(-55.5,-26.7,10.4); placeLumen({x:-55.5,d:21.75,y:12.2+1.4,kind:'relic'}); lum(-55.5,-17.2,14);
-  // SECTION 4 — REJOIN plateau (camera 3 -> 4 + checkpoint here), approach, bridge, exit
-  box(L.plateau.x0,L.plateau.x1,0,L.plateau.top,L.plateau.z0,L.plateau.z1,C.ground,'plat');
-  box(-60,-22,12,12.5,-4,-3.5,C.wall,false); box(-60,-22,12,16,-4,-3.5,0,'ghost');   // low curb (+ tall invisible wall) on the plateau's open south edge
-  box(-39,-34,12,16,-16.5,-16,0,'ghost'); box(-34,-33.5,12,16,-16,-12.5,0,'ghost'); box(-34,-33.5,12,16,-7.5,-4,0,'ghost');   // plateau edges that drop into nothing
-  box(-34,-22,0,12,-12.5,-7.5,C.path,'plat');          // approach to the bridge's west end
-  box(-34,-22,12,16,-13,-12.5,0,'ghost'); box(-34,-22,12,16,-7.5,-7,0,'ghost');
-  [[-40,-10],[-36,-10],[-30,-10],[-26,-10]].forEach(([x,z])=>lum(x,z,12));
-  box(L.exit.x0,L.exit.x1,0,L.exit.top,L.exit.z0,L.exit.z1,C.exit,'plat');
-  box(36,38,12,16,-16,-4,0,'ghost'); box(22,36,12,16,-17,-16,0,'ghost'); box(22,36,12,16,-4,-3,0,'ghost');
-  // the bridge: individual boards (each its own solid so it can fall), rope posts, invisible rails
+function buildLayout(){ M={}; for(const k in HZ) HZ[k]=[];
+  // ---- the cliff, its walls, the waterfall ----
+  box(-64,50,0,50,-66,-58,C.wall,'wall');                                        // cliff face (z = -58)
+  box(-64,-58,0,50,-58,-26,C.wall,'wall'); box(46,50,0,50,-58,-26,C.wall,'wall'); // west / east ends of the climb
+  box(-22,-16,.05,50,-58.35,-58.05,C.water,false,{opacity:.8,emissive:0x1a4a6a}); // the falls, down the cliff behind the lanes
+  box(-24,-14,0,.08,-58,-53.5,C.water,false,{opacity:.75,emissive:0x0e3048});      // pool at its foot
+  // ---- GORGE: spawn, a stream to hop, a shield guard ----
+  box(-6,6,-2,0,-12,6,C.path,'plat');
+  box(-10,-6,0,7,-26,8,C.wall,'wall'); box(6,10,0,7,-26,8,C.wall,'wall'); box(-10,10,0,7,6,8,C.wall,'wall');
+  box(-6,6,-3,-1.2,-20,-12,C.water,false,{opacity:.85,emissive:0x0e3048});
+  box(-2.6,-.2,-2,0,-15.7,-13.3,C.ground,'plat'); box(.2,2.6,-2,0,-18.7,-16.3,C.ground,'plat');
+  box(-6,6,-2,0,-32,-20,C.path,'plat');
+  guard(-4,4,0,[-27,-25]);
+  [[0,-5],[0,-9],[-1.4,-14.5],[1.4,-17.5],[-3,-23],[3,-29]].forEach(([x,z])=>lum(x,z,0));
+  // ---- CLIFF FOOT: wide ground between the gorge and the cliff ----
+  box(-58,46,-2,0,-58,-26,C.ground,'plat');
+  [[-2,-38],[-5,-46]].forEach(([x,z])=>lum(x,z,0));
+  // ---- TIER 1 (front lane, west): ledges, slick stone under the falls, a crumbling plank ----
+  slab(-10,-7.5,1.6,FL,C.ledge); slab(-14,-11.5,3.2,FL,C.ledge); slick(-18.5,-16,4.6,FL); crumble(-22.5,-20,6.0,FL); slab(-27,-24.5,7.4,FL,C.ledge);
+  [[-8.75,1.6],[-12.75,3.2],[-17.25,4.6],[-21.25,6],[-25.75,7.4]].forEach(([x,y])=>lum(x,-51,y));
+  slab(-40,-28,8.8,BOTH,C.ground); [-39,-29].forEach(x=>{ post(x,8.8,-50); post(x,8.8,-57); });          // T1 pad, CP1
+  // ---- TIER 2 (back lane, east): fortress walkway, guard, fire jets, sliding ledges, rolling log ----
+  slab(-28,-14,8.8,BL,C.wood); guard(-25,-16,8.8,BL);
+  slab(-12,4,10.4,BL,C.wood); fire(-7,10.4,BL,0); fire(-1,10.4,BL,1.4);
+  retractLedge(6,9,11.6,0); retractLedge(11,14,12.8,3);
+  log(16,22,14.0,BL,2.0);
+  slab(24,36,16,BOTH,C.ground); [25,35].forEach(x=>{ post(x,16,-50); post(x,16,-57); });                   // T2 pad, CP2
+  [[-24,-56,8.8],[-18,-56,8.8],[-10,-56,10.4],[-4,-56,10.4],[2,-56,10.4],[7.5,-56,11.6],[12.5,-56,12.8],[19,-56,14],[28,-53,16]].forEach(([x,z,y])=>lum(x,z,y));
+  // ---- TIER 3 (front lane, west): slick stones, a bird, a moving platform, the BRANCH pad ----
+  slick(19,22,17.6,FL); slick(14.5,17.5,19.2,FL); slick(10,13,20.8,FL);
+  bird(13.75,20.0,-51,2.6,2.2,0,'y');
+  mover(5,21.6,FL,2.3,1.1,0);
+  slab(-8,-.5,22.4,BOTH,C.ground);                                                                        // BRANCH pad, CP3
+  [[20.5,-51,17.6],[16,-51,19.2],[11.5,-51,20.8],[5,-51,21.6],[-4,-51,22.4]].forEach(([x,z,y])=>lum(x,z,y));
+  //   lower (safe): front-lane walkway with a fire jet and a guard
+  slab(-34,-8,22.4,FL,C.wood); fire(-11.5,22.4,FL,.6); guard(-30,-15,22.4,FL);
+  [[-14,-51],[-20,-51],[-26,-51],[-32,-51]].forEach(([x,z])=>lum(x,z,22.4));
+  //   upper (optional): back-lane ledges up from the branch pad — double jump, a sliding ledge, the golden apple, a crumbling plank
+  slab(-13,-10,25.6,BL,C.opt); retractLedge(-19,-16,27.0,.5); slab(-25,-22,28.4,BL,C.opt); crumble(-31,-28,28.4,BL);
+  placeLumen({x:-23.5,d:56,y:28.4+1.4,kind:'relic'}); lum(-11.5,-56,25.6); lum(-17.5,-56,27); lum(-29.5,-56,28.4);
+  // ---- TOWER: the routes rejoin (CP4), a corner climb to the summit walkway ----
+  slab(-44,-34,24,BOTH,C.ground);
+  slab(-48.5,-45.5,25.6,FL,C.ledge); crumble(-53,-50,27.2,FL); slick(-56,-53,28.8,BL); retractLedge(-51,-48,30.4,2.0); slab(-46.5,-43.5,32,BL,C.ledge);
+  [[-47,-51,25.6],[-51.5,-51,27.2],[-54.5,-56,28.8],[-49.5,-56,30.4],[-45,-56,32]].forEach(([x,z,y])=>lum(x,z,y));
+  // ---- TIER 4 (back lane, east): guard, fire jets, a bird, a moving platform, the SUMMIT ----
+  slab(-41.5,-14,33.6,BL,C.wood); guard(-38,-31,33.6,BL);
+  fire(-22,33.6,BL,0); fire(-17.5,33.6,BL,1.4);
+  bird(-27,35.4,-56,1.9,2.2,1,'y');
+  mover(-9,34.4,BL,2.5,1.0,1.6);
+  slab(-3.5,3,35.2,BOTH,C.ground);                                                                        // SUMMIT pad, CP5
+  [[-35,-56,33.6],[-24,-56,33.6],[-20,-56,33.6],[-9,-56,34.4]].forEach(([x,z,y])=>lum(x,z,y));
+  // ---- the BRIDGE: individual boards that collapse behind Rumble, two gaps to jump ----
   const B=L.bridge; GB.boards=[];
-  for(let x=B.x0; x<B.x1-.01; x+=B.board){ const b=box(x+.04,x+B.board-.04,B.top-.3,B.top,B.z0,B.z1,C.board,'plat'); GB.boards.push({x0:x,x1:x+B.board,m:b.mesh,s:b.solid,home:b.mesh.position.clone(),state:0,t:0,vy:0}); }
-  for(let x=B.x0; x<=B.x1+.01; x+=4){ box(x-.12,x+.12,B.top-.6,B.top+1.1,B.z0-.25,B.z0-.01,C.rope,false); box(x-.12,x+.12,B.top-.6,B.top+1.1,B.z1+.01,B.z1+.25,C.rope,false); }
-  box(B.x0,B.x1,B.top+.95,B.top+1.05,B.z0-.2,B.z0-.1,C.rope,false); box(B.x0,B.x1,B.top+.95,B.top+1.05,B.z1+.1,B.z1+.2,C.rope,false);
-  box(B.x0,B.x1,B.top,B.top+4,B.z0-.6,B.z0-.2,0,'ghost'); box(B.x0,B.x1,B.top,B.top+4,B.z1+.2,B.z1+.6,0,'ghost');
-  [-14,-6,2,10,18].forEach(x=>lum(x,-10,12));
-  // checkpoint where the routes rejoin (it also triggers on its own as you cross the plateau)
-  GB.cpCrate=elevCrate('checkpoint',L.cp.x,-L.cp.z,L.plateau.top);
+  for(let x=B.x0; x<B.x1-.01; x+=B.board){ if(B.gaps.includes(Math.round(x))) continue;
+    const b=box(x+.04,x+B.board-.04,B.top-.3,B.top,B.z0,B.z1,C.board,'plat'); GB.boards.push({x0:x,x1:x+B.board,m:b.mesh,s:b.solid,home:b.mesh.position.clone(),state:0,t:0,vy:0}); }
+  for(let x=B.x0; x<=B.x1+.01; x+=5){ box(x-.12,x+.12,B.top-.6,B.top+1.1,B.z1+.01,B.z1+.25,C.rope,false); }
+  box(B.x0,B.x1,B.top+.95,B.top+1.05,B.z1+.1,B.z1+.2,C.rope,false);
+  box(B.x0,B.x1,B.top,B.top+4,B.z0-1,B.z0-.2,0,'ghost'); box(B.x0,B.x1,B.top,B.top+4,B.z1+.2,B.z1+.6,0,'ghost');
+  [8,18.5,29].forEach(x=>lum(x,-55.5,B.top));
+  // ---- EXIT ----
+  box(L.exit.x0,L.exit.x1,0,L.exit.top,-58,-49,C.exit,'plat');
+  // ---- checkpoints (each also breaks on its own as Rumble crosses its pad) ----
+  GB.cps=L.cps.map(c=>({...c,crate:elevCrate('checkpoint',c.x,-c.z,c.top)})); GB.cpCur=null;
 }
 
-// ---------------- sections + cameras ----------------
-// look direction yaw: th=0 looks -z (north), -PI/2 looks -x (west), -PI looks +z (south), -2PI looks -z again (the long way round).
+// ---------------- hazards tick ----------------
+const P0=()=>Player;
+function aabbHit(cx,cy0,cy1,cz,hw,hd){ const p=Player.pos; return Math.abs(p.x-cx)<hw+.4&&Math.abs(p.z-cz)<hd+.4&&p.y<cy1&&p.y+1.6>cy0; }
+function hazTick(dt){ GB.t+=dt; const t=GB.t, P=Player, p=P.pos;
+  // sliding ledges: out 2.6 s (shaking for the last .5), into the rock for 1.4 s
+  for(const r of HZ.retract){ const u=((t+r.phase)%4+4)%4, want=u<2.6?0:-5.2; const sp=u<2.6?10:16; const prev=r.off;
+    r.off+=Math.max(-sp*dt,Math.min(sp*dt,want-r.off)); const dz=r.off-prev; r.mesh.position.z=r.home+r.off; r.solid.c.z=r.home+r.off;
+    r.mesh.position.x=r.hx+((u>2.1&&u<2.6)?Math.sin(t*70)*.06:0);
+    if(P.standingOn===r.solid&&dz) p.z+=dz; r.out=r.off>-.3; r.u=u; }
+  // crumbling planks: .5 s after Rumble lands they fall, and come back 3 s later
+  for(const c of HZ.crumble){
+    if(c.st===0&&P.grounded&&P.standingOn===c.solid){ c.st=1; c.t=0; }
+    if(c.st===1){ c.t+=dt; c.mesh.position.x=c.home.x+Math.sin(c.t*80)*.07; if(c.t>.5){ c.st=2; c.t=0; c.vy=0; solidOut(c.solid); try{ Audio2.noise(.2,.2,500); }catch(_){} } }
+    if(c.st===2){ c.t+=dt; c.vy-=30*dt; c.mesh.position.y+=c.vy*dt; if(c.t>3) crumbleReset(c); } }
+  // movers
+  for(const m of HZ.movers){ const nx=m.cx+Math.sin(t*m.spd+m.phase)*m.amp, dx=nx-m.mesh.position.x; m.mesh.position.x=nx; m.solid.c.x=nx; if(P.standingOn===m.solid) p.x+=dx; }
+  // rolling logs (visual spin)
+  for(const l of HZ.logs) l.cyl.rotation.x+=dt*l.push*1.6;
+  // fire jets
+  for(const f of HZ.fire){ const u=((t+f.phase)%FIRE.period+FIRE.period)%FIRE.period; const on=u<FIRE.on, warn=u>FIRE.period-FIRE.warn;
+    f.on=on; f.fl.visible=on||warn; f.fl.scale.y=on?1:.12+Math.random()*.06; f.fl.position.y=f.top+(on?1.7:.2);
+    if(on&&!P.dead&&aabbHit(f.x,f.top,f.top+3.4,(f.lane[0]+f.lane[1])/2,.5,(f.lane[1]-f.lane[0])/2-.2)){ const d=Math.sign(p.x-f.x)||-1; P.hurt({x:d,z:0}); } }
+  // shield guards: they patrol and shove; jump on their heads to knock them out
+  for(const g of HZ.guards){ if(g.dead){ g.g.visible=false; continue; } g.cool=Math.max(0,g.cool-dt);
+    g.x+=g.dir*g.spd*dt; if(g.x>g.b){ g.x=g.b; g.dir=-1; } if(g.x<g.a){ g.x=g.a; g.dir=1; }
+    g.g.position.set(g.x,g.top,g.z); g.g.rotation.y=g.dir>0?0:Math.PI; g.g.visible=true;
+    if(P.dead) continue; const dx=p.x-g.x, dz=p.z-g.z;
+    if(Math.abs(dx)<1.0&&Math.abs(dz)<1.0&&p.y<g.top+2.0&&p.y+1.6>g.top){
+      if(P.vel.y<0&&p.y>g.top+1.25){ g.dead=true; P.vel.y=11.5; P.grounded=false; try{ Audio2.bounce(); Particles.spawn(g.x,g.top+1.4,g.z,0xffe080,14,{spd:5}); Game.camShake(.15); }catch(_){} }
+      else if(g.cool<=0){ g.cool=.45; const s=Math.sign(dx)||g.dir; P.vel.x=s*15; P.vel.y=Math.max(P.vel.y,5.5); P.grounded=false; try{ Audio2.noise(.12,.25,900); Game.camShake(.2); }catch(_){} } } }
+  // birds: swoop up and down over a gap; touching one hurts, landing on one bounces
+  for(const b of HZ.birds){ if(b.dead>0){ b.dead-=dt; b.g.visible=false; if(b.dead>0) continue; } b.g.visible=true;
+    const s=Math.sin(t*b.spd+b.phase); const by=b.axis==='y'?b.y+s*b.amp:b.y, bx=b.axis==='x'?b.x+s*b.amp:b.x; b.g.position.set(bx,by,b.z);
+    const fl=Math.sin(t*14)*.5; b.wl.rotation.x=fl; b.wr.rotation.x=-fl; b.cy=by; b.cx=bx;
+    if(P.dead) continue; const dx=p.x-bx, dz=p.z-b.z, dy=(p.y+.8)-by;
+    if(Math.abs(dx)<1.0&&Math.abs(dz)<1.3&&Math.abs(dy)<1.1){
+      if(P.vel.y<0&&p.y>by-.1){ b.dead=3; P.vel.y=11.5; try{ Audio2.bounce(); Particles.spawn(bx,by,b.z,0x8090a0,12,{spd:4}); }catch(_){} }
+      else P.hurt({x:Math.sign(dx)||1,z:0}); } }
+  // a long fall = back to the checkpoint (the climb has no floor below the upper tiers)
+  if(P.grounded&&P.standingOn&&(P.standingOn.gb||P.standingOn.kind)) GB.lastY=p.y;
+  if(!GB.dying&&!P.dead&&!P.grounded&&p.y<GB.lastY-7.8){ GB.dying=true; Game.fallDeath(); }
+}
+function solidOut(s){ const i=World.solids.indexOf(s); if(i>=0) World.solids.splice(i,1); if(Player.standingOn===s){ Player.standingOn=null; Player.grounded=false; } }
+function solidIn(s){ if(World.solids.indexOf(s)<0) World.solids.push(s); }
+function crumbleReset(c){ c.st=0; c.t=0; c.vy=0; c.mesh.position.copy(c.home); solidIn(c.solid); }
+function hazReset(){ HZ.crumble.forEach(crumbleReset); HZ.guards.forEach(g=>{ g.dead=false; g.x=(g.a+g.b)/2; g.dir=1; g.cool=0; }); HZ.birds.forEach(b=>b.dead=0); }
+GB.fireOn=i=>HZ.fire[i].on;
+GB.fireSafe=(i,need)=>{ const f=HZ.fire[i], u=((GB.t+f.phase)%FIRE.period+FIRE.period)%FIRE.period; return u>=FIRE.on&&FIRE.period-u>need; };
+GB.retractSafe=(i,need)=>{ const r=HZ.retract[i]; return r.out&&r.u<2.6-need; };
+
+// ---------------- sections + cameras (one yaw: always looking north at the cliff) ----------------
+const SIDE=(lead,o)=>Object.assign({th:0,r:22,h:5.2,ahead:0,lookH:2.6,lead},o||{});
 const RIG={
-  start: {th:0,      r:8,   h:3.2, ahead:10, lookH:5.6, lead:0},
-  climb: {th:0,      r:15,  h:3.6, ahead:0,  lookH:1.6, lead:-4},
-  branch:{th:-Math.PI,r:9,  h:4.6, ahead:8,  lookH:1.6, lead:0},
-  escape:{th:-2*Math.PI,r:15,h:3.4,ahead:0,  lookH:1.4, lead:4},
+  start: {th:0,r:8,h:3.4,ahead:10,lookH:4.2,lead:0},
+  t1: SIDE(-4), t2: SIDE(4,{h:4.2,lookH:2.2}), t3: SIDE(-4), up: SIDE(-4,{lookH:2.6}), tower: SIDE(0,{h:6,lookH:4,r:23}), t4: SIDE(4), bridge: SIDE(7,{r:23}),
 };
-const HINT={ start:'1-3 Waterfall Chase — the exit bridge is up there. Find a way up!', climb:'Climb the ledges beside the waterfall.',
-  branch:'Cave = safe. Ledges above = golden apple.', escape:'Rejoined! Cross the bridge — it won\'t hold for long!' };
+const HINT={ start:'1-3 Waterfall Chase — climb the cliff fortress to the bridge at the top!',
+  t1:'Blue stones are slippery. Pale planks crumble!', t2:'Guards shove you — jump on their heads. Time the fire jets and the sliding ledges.',
+  t3:'Up ahead: the walkway is safe, the purple ledges behind hide a golden apple (double jump).', tower:'The routes rejoin — climb the tower!',
+  t4:'Nearly there — the summit bridge won\'t hold for long!' };
 function regionOf(p){ const y=p.y, x=p.x, z=p.z;
-  if(y>10.5&&z>-14.5) return 'escape';                         // rejoin plateau (switch 1.5 m inside it), approach, bridge, exit
-  if(y>7.9&&x<-43) return 'branch';                           // hub (switch 2 m in from its east edge), cave, upper route
-  if(x<-8||z<-41) return 'climb';                             // turn pad (switch 3 m into it) and the climb
-  return 'start'; }
+  if(z>-30&&y<1.5) return 'start';
+  if(y<8.4) return 't1'; if(y<15.6) return 't2'; if(y<23.6) return 't3';
+  if(y<32.6) return x<-33.5?'tower':'up';
+  return x>3?'bridge':'t4'; }
 GB.regionOf=regionOf;
 const cam={ th:0,r:7.5,h:2.4,ahead:10,lookH:3,lead:0, ax:0,ay:0,az:0, init:false };
 function snapCam(){ const p=Player.pos, r=RIG[GB.zone||'start']; Object.assign(cam,{th:r.th,r:r.r,h:r.h,ahead:r.ahead,lookH:r.lookH,lead:r.lead,ax:p.x,ay:p.y,az:p.z,init:true}); }
 function camUpdate(dt){ const p=Player.pos;
-  if(GB.debugCam){ camera.position.copy(GB.debugCam.pos); camera.lookAt(GB.debugCam.look); return; }   // testing aid: a fixed overview camera
-  // zone changes only while standing on ground (the switch lines all sit inside wide flat pads)
-  const want=regionOf(p); if(want!==GB.zone&&(Player.grounded||!GB.zone)){ GB.zone=want; if(!GB.told[want]){ GB.told[want]=1; try{ Game.hint(HINT[want]); }catch(_){} } }
+  if(GB.debugCam){ camera.position.copy(GB.debugCam.pos); camera.lookAt(GB.debugCam.look); return; }
+  const want=regionOf(p); if(want!==GB.zone&&(Player.grounded||!GB.zone)){ GB.zone=want; if(!GB.told[want]&&HINT[want]){ GB.told[want]=1; try{ Game.hint(HINT[want]); }catch(_){} } }
   if(!cam.init) snapCam();
-  const R=RIG[GB.zone], k=1-Math.exp(-dt*2.2), kp=1-Math.exp(-dt*2.6);
+  const R=RIG[GB.zone], k=1-Math.exp(-dt*2.2), kp=1-Math.exp(-dt*2.0);
   cam.th+=(R.th-cam.th)*k; ['r','h','ahead','lookH','lead'].forEach(n=>cam[n]+=(R[n]-cam[n])*kp);
-  cam.ax+=(p.x-cam.ax)*(1-Math.exp(-dt*10)); cam.az+=(p.z-cam.az)*(1-Math.exp(-dt*10)); cam.ay+=(p.y-cam.ay)*(1-Math.exp(-dt*(Player.grounded?6:2.5)));
-  if(Player.pos.y<cam.ay-3) cam.ay=Player.pos.y+3;              // falling: never lose him off the bottom of the screen
+  cam.ax+=(p.x-cam.ax)*(1-Math.exp(-dt*9)); cam.az+=(p.z-cam.az)*(1-Math.exp(-dt*5)); cam.ay+=(p.y-cam.ay)*(1-Math.exp(-dt*(Player.grounded?5:2.2)));
+  if(p.y<cam.ay-3) cam.ay=p.y+3; if(p.y>cam.ay+3.5) cam.ay=p.y-3.5;
   const fx=Math.sin(cam.th), fz=-Math.cos(cam.th), rx=Math.cos(cam.th), rz=Math.sin(cam.th);
   let px=cam.ax-fx*cam.r+rx*cam.lead, py=cam.ay+cam.h, pz=cam.az-fz*cam.r+rz*cam.lead;
-  // keep the camera out of rock: hub/branch camera stays north of the cliff and east of the west wall, cave camera under the roof
-  if(GB.zone==='branch'){ pz=Math.max(pz,-49.4); px=Math.max(px,-59.4); if(cam.ax>-51&&cam.ax<-39&&cam.az>-31&&cam.az<-15) py=Math.min(py,15.3); }
+  if(GB.zone!=='start'){ px=Math.max(-55,Math.min(43,px)); pz=Math.max(pz,-41); }   // stay inside the bowl in front of the cliff
   camera.position.set(px,py,pz);
   if(Game.shake>0){ const s=Game.shake*.45; camera.position.x+=rand(-s,s); camera.position.y+=rand(-s,s); }
   camera.lookAt(cam.ax+fx*cam.ahead+rx*cam.lead, cam.ay+cam.lookH, cam.az+fz*cam.ahead+rz*cam.lead);
   GB.camTh=cam.th; }
 
-// camera-relative stick with a latch: a held direction keeps its world meaning until released or changed
+// camera-relative stick with a latch (the yaw never changes in this level, so this is a straight mapping in practice)
 const IN={ th:null, v:null };
 function mapInput(v){ const mag=Math.hypot(v.x,v.z); const th=GB.camTh!=null?GB.camTh:0;
   if(mag<.15){ IN.th=th; IN.v=null; return {x:0,z:0}; }
@@ -16946,34 +17041,31 @@ function mapInput(v){ const mag=Math.hypot(v.x,v.z); const th=GB.camTh!=null?GB.
   return {x:rx*v.x+fx*(-v.z), z:rz*v.x+fz*(-v.z)}; }
 GB.mapInput=mapInput; GB.IN=IN;
 
-// ---------------- the bridge ----------------
-const BR={ front:null, speed:6.0, delay:.6, t:0 };
+// ---------------- the summit bridge ----------------
+const BR={ front:null, speed:6.2, delay:.7, t:0 };
 GB.BR=BR;
 function onBridge(){ const p=Player.pos, B=L.bridge; return p.x>B.x0+.5&&p.x<B.x1&&p.z>B.z0-1&&p.z<B.z1+1&&p.y>B.top-.6; }
-function bridgeTick(dt){ const B=L.bridge, p=Player.pos;
+function bridgeTick(dt){ const B=L.bridge;
   if(!GB.armed&&onBridge()&&Player.grounded){ GB.armed=true; BR.t=0; BR.front=B.x0-.5; try{ Game.camShake(.25); }catch(_){} }
   if(GB.armed){ BR.t+=dt; if(BR.t>BR.delay) BR.front+=BR.speed*dt;
     for(const b of GB.boards){
       if(b.state===0&&BR.front>b.x0-1.4){ b.state=1; b.t=0; b.m.material=M.hot||(M.hot=mat(C.boardHot)); }
-      if(b.state===1){ b.t+=dt; b.m.position.y=b.home.y+Math.sin(b.t*60)*.03; if(BR.front>b.x1){ b.state=2; b.vy=0; const i=World.solids.indexOf(b.s); if(i>=0) World.solids.splice(i,1); if(Player.standingOn===b.s){ Player.standingOn=null; Player.grounded=false; } } }
-      if(b.state===2){ b.vy-=30*dt; b.m.position.y+=b.vy*dt; b.m.rotation.z+=dt*2*(b.x0%2?1:-1); if(b.m.position.y<-30){ b.state=3; b.m.visible=false; } } }
-    // a fall from the bridge is a fall into the gorge, even where the start path lies far below
-    if(!GB.dying&&p.y<B.top-2.5&&p.x>B.x0-1&&p.x<B.x1+1&&p.z>-16&&p.z<-4){ GB.dying=true; Game.fallDeath(); } } }
-function bridgeReset(){ GB.armed=false; BR.front=null; BR.t=0; for(const b of GB.boards){ b.state=0; b.t=0; b.vy=0; b.m.visible=true; b.m.position.copy(b.home); b.m.rotation.set(0,0,0); b.m.material=M[C.board]; if(World.solids.indexOf(b.s)<0) World.solids.push(b.s); } }
+      if(b.state===1){ b.t+=dt; b.m.position.y=b.home.y+Math.sin(b.t*60)*.03; if(BR.front>b.x1){ b.state=2; b.vy=0; solidOut(b.s); } }
+      if(b.state===2){ b.vy-=30*dt; b.m.position.y+=b.vy*dt; b.m.rotation.z+=dt*2*(b.x0%2?1:-1); if(b.m.position.y<-5){ b.state=3; b.m.visible=false; } } } } }
+function bridgeReset(){ GB.armed=false; BR.front=null; BR.t=0; for(const b of GB.boards){ b.state=0; b.t=0; b.vy=0; b.m.visible=true; b.m.position.copy(b.home); b.m.rotation.set(0,0,0); b.m.material=M[C.board]; solidIn(b.s); } }
 GB.bridgeReset=bridgeReset;
 
-// ---------------- finish: only on the far end of the UPPER bridge ----------------
-GB.atExit=()=>{ const p=Player.pos; return p.x>L.exit.x0+1.5&&p.y>L.exit.top-1&&p.z>L.exit.z0&&p.z<L.exit.z1; };
+// ---------------- finish: only on the exit pad at the top ----------------
+GB.atExit=()=>{ const p=Player.pos; return p.x>L.exit.x0+1.5&&p.y>L.exit.top-1&&p.z>-58&&p.z<-49; };
 const _ab=window.RR_arenaBlocks; window.RR_arenaBlocks=function(){ if(GB.on) return !GB.atExit(); return _ab?_ab():false; };
 
 // ---------------- hooks ----------------
 function isGB(idx){ const L0=(typeof LEVELS!=='undefined'&&LEVELS[idx!=null?idx:Game.levelIdx])||null; return !!(L0&&L0.graybox); }
-GB.build=function(Lv){ GB.on=true; GB.zone=null; GB.told={}; GB.armed=false; GB.dying=false; GB.solids=new Set(); GB.meshes=[]; cam.init=false; IN.th=null; IN.v=null;
-  const before=new Set(World.root.children); World.sideLimit=1e4; World.length=120;
+GB.build=function(Lv){ GB.on=true; GB.zone=null; GB.told={}; GB.armed=false; GB.dying=false; GB.solids=new Set(); GB.meshes=[]; GB.t=0; GB.lastY=0; cam.init=false; IN.th=null; IN.v=null;
+  const before=new Set(World.root.children); World.sideLimit=1e4; World.length=200;
   buildLayout(); addGoalAt(-L.goal.z,L.exit.top);
   Game.hintQueue=[];
   GB.keep=new Set(World.root.children.filter(c=>!before.has(c))); };
-// outermost buildLevel wrapper: strip everything other systems added around the corridor, keep the graybox
 const _bl=buildLevel; buildLevel=function(idx){ if(GB.hidden){ GB.hidden.forEach(([o,v])=>o.visible=v); GB.hidden=null; } GB.on=isGB(idx); const r=_bl.apply(this,arguments); if(!GB.on) return r;
   try{ const keep=GB.keep; if(World.goal&&World.goal.mesh){ keep.add(World.goal.mesh); World.goal.mesh.position.set(L.goal.x,L.exit.top,L.goal.z); World.goal.z=L.goal.z; }
     (World.crates||[]).forEach(c=>c.mesh&&keep.add(c.mesh)); (World.collectibles||[]).forEach(c=>c.mesh&&keep.add(c.mesh));
@@ -16981,28 +17073,27 @@ const _bl=buildLevel; buildLevel=function(idx){ if(GB.hidden){ GB.hidden.forEach
     World.solids=World.solids.filter(s=>s.gb||(World.crates||[]).some(c=>c.solid===s));
     ['decos','bgAnims','hazards','enemies','movers','triggers','killZones','bonusZones'].forEach(k=>{ if(Array.isArray(World[k])) World[k]=World[k].filter(o=>{ const m=o&&(o.mesh||o.m||o.g||o.group); return m&&keep.has(m); }); });
     World.chase=null; World.sideLimit=1e4;
-    GB.meshes.forEach(m=>{ if(m.userData.gbMat&&m.material!==m.userData.gbMat) m.material=m.userData.gbMat; });   // a later skin pass must not re-texture the graybox
-    // everything in the scene that is not the level, Rumble, particles or a light (backdrop, horizon disc, environment) is hidden while
-    // this level runs and restored when another level is built
+    GB.meshes.forEach(m=>{ if(m.userData.gbMat&&m.material!==m.userData.gbMat) m.material=m.userData.gbMat; });
     const keepS=new Set([World.root,Player.group,Particles&&Particles.group,camera].filter(Boolean));
     GB.hidden=scene.children.filter(ch=>!keepS.has(ch)&&!ch.isLight&&!(ch.type==='Object3D'&&!ch.children.length)).map(ch=>[ch,ch.visible]);
-    scene.background=new THREE.Color(0xbfe3f2); scene.fog=new THREE.Fog(0xbfe3f2,90,260);
+    scene.background=new THREE.Color(0xbfe3f2); scene.fog=new THREE.Fog(0xbfe3f2,120,320);
   }catch(e){ console.warn('[GB13] cleanup',e); }
   return r; };
 const _sf=startFlyover; startFlyover=function(sp){ if(GB.on) return; return _sf.apply(this,arguments); };
 const _ll=lateralLimit; lateralLimit=function(z){ return GB.on?1e4:_ll(z); };
-const _hs=hasSupportAt; hasSupportAt=function(x,z,y){ return GB.on?true:_hs(x,z,y); };   // no sideways edge-guard: this level is not a corridor
+const _hs=hasSupportAt; hasSupportAt=function(x,z,y){ return GB.on?true:_hs(x,z,y); };
 const _iv=Input.vector; Input.vector=function(){ const v=_iv.call(Input); if(!GB.on||typeof Game==='undefined'||Game.state!=='play') return v; return mapInput(v); };
 const _up=updatePlayer; updatePlayer=function(dt){ if(!GB.on) return _up.apply(this,arguments);
-  // the corridor damps sideways speed whenever no left/right KEY is held; with the stick (touch) and a level that runs east-west that
-  // would cripple movement, so it is switched off here
+  // the corridor damps sideways speed whenever no left/right KEY is held; with the stick and a level that runs east-west that would cripple movement
   const l=Input.left, r=Input.right; if(l===false&&r===false){ Input.left=null; Input.right=null; }
-  try{ return _up.apply(this,arguments); } finally { if(Input.left===null) Input.left=l; if(Input.right===null) Input.right=r; } };
+  // wet stones: little grip
+  const sl=Player.grounded&&Player.standingOn&&Player.standingOn.slick; let sa,sf; if(sl){ sa=TUNE.accel; sf=TUNE.friction; TUNE.accel=26; TUNE.friction=1.6; }
+  try{ return _up.apply(this,arguments); } finally { if(Input.left===null) Input.left=l; if(Input.right===null) Input.right=r; if(sl){ TUNE.accel=sa; TUNE.friction=sf; } } };
 const _uc=updateCamera; updateCamera=function(dt){ const r=_uc.apply(this,arguments); if(GB.on&&GB.hidden) GB.hidden.forEach(([o])=>o.visible=false);
-  if(GB.on){ try{ const P=window.RR44&&RR44.POST; if(P&&P.bloom) P.bloom.enabled=false; }catch(_){} }   // bloom turns flat graybox colours into a white haze; the next level's quality pass turns it back on
-  if(GB.on&&Game.state==='play'){ try{ bridgeTick(dt||.016); camUpdate(dt||.016);
-    if(GB.cpCrate&&!GB.cpCrate.broken&&Player.pos.y>10.5&&Math.hypot(Player.pos.x-L.cp.x,Player.pos.z-L.cp.z)<5) breakCrate(GB.cpCrate,true); }catch(e){ console.warn('[GB13]',e); } } return r; };
-const _rs=Game.respawn; Game.respawn=function(){ const r=_rs.apply(this,arguments); if(GB.on){ try{ bridgeReset(); GB.dying=false; GB.zone=regionOf(Player.pos); cam.init=false; IN.th=null; IN.v=null; }catch(e){ console.warn('[GB13] respawn',e); } } return r; };
+  if(GB.on){ try{ const PP=window.RR44&&RR44.POST; if(PP&&PP.bloom) PP.bloom.enabled=false; }catch(_){} }
+  if(GB.on&&Game.state==='play'){ try{ const d=Math.min(dt||.016,.05); hazTick(d); bridgeTick(d); camUpdate(d);
+    const p=Player.pos; for(const c of GB.cps||[]){ if(c.crate&&!c.crate.broken&&Player.grounded&&Math.abs(p.y-c.top)<.6&&Math.abs(p.x-c.x)<4&&Math.abs(p.z-c.z)<5) breakCrate(c.crate,true); if(c.crate&&c.crate.broken&&!c.hit){ c.hit=true; GB.cpCur=c; } } }catch(e){ console.warn('[GB13]',e); } } return r; };
+const _rs=Game.respawn; Game.respawn=function(){ const r=_rs.apply(this,arguments); if(GB.on){ try{ const c=GB.cpCur; if(c){ Player.pos.set(c.x,c.top+.05,c.z); Player.vel.set(0,0,0); } bridgeReset(); hazReset(); GB.dying=false; GB.lastY=-1e9; GB.zone=regionOf(Player.pos); cam.init=false; IN.th=null; IN.v=null; }catch(e){ console.warn('[GB13] respawn',e); } } return r; };
 })();
 </script>
 </body>
