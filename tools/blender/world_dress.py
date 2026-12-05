@@ -185,6 +185,157 @@ def join(name, parts, ground=True, budget=None):
 
 def rnd(seed): random.seed(seed); return random
 
+LATE = []
+def prop_late(fn):   # props added later: built (and AO-baked) after all the older ones, so the older bake layout - and output - stays byte-identical
+    LATE.append(fn); return fn
+
+# ---------------- helpers for the hand-built hero pieces (C_GiantSpire ... K_ClockFacade) ----------------
+# They keep colour clean and low-frequency (shape comes from geometry, not vertex-colour noise) and use local
+# random.Random streams, so they never disturb the global random state the older props rely on.
+LDIR = V((-.45, -.75, .5)).normalized()   # key light baked into unlit glow facets (front-left-up, toward the camera)
+
+def tone(base, var=.04, top=None, tk=.55, o=0., sc=.8):
+    """flat colour with a whisper of variation, optionally lightening on up-facing surfaces"""
+    b = hexc(base); t = hexc(top) if top is not None else None
+    def f(p, n):
+        c = b * (1 + var * nz(p, sc, o))
+        if t is not None: c = c.lerp(t, ss(tk, tk + .35, n.z) * .7)
+        return c
+    return f
+
+def glow_tint(fn, lights):
+    """adds soft coloured bounce from nearby glowing things: lights = [(pos, hex, radius, strength)]"""
+    L = [(V(q), hexc(c), rad, k) for q, c, rad, k in lights]
+    def f(p, n):
+        c = fn(p, n)
+        for q, gc, rad, k in L:
+            d = (p - q).length
+            if d < rad: c = c + gc * ((1 - d / rad) ** 2 * k)
+        return c
+    return f
+
+def gem(base, axis, r, h, tip, c0, c1, c2, sides=6, rot0=0., taper=.88, mat='Glow'):
+    """faceted crystal like prism(), but every facet is split and gets its own flat tone (dark / mid / bright by how
+    much it faces the key light), brightening toward the tip, so unlit glowing crystals still read as cut gems"""
+    axis = V(axis).normalized(); q = V((0, 0, 1)).rotation_difference(axis).to_matrix().to_4x4()
+    bm = bmesh.new()
+    bmesh.ops.create_cone(bm, cap_ends=True, segments=sides, radius1=r, radius2=r * taper, depth=h, matrix=Matrix.Rotation(rot0, 4, 'Z') @ Matrix.Translation(V((0, 0, h / 2))))
+    bmesh.ops.create_cone(bm, cap_ends=True, segments=sides, radius1=r * taper, radius2=0, depth=tip, matrix=Matrix.Rotation(rot0, 4, 'Z') @ Matrix.Translation(V((0, 0, h + tip / 2))))
+    bmesh.ops.delete(bm, geom=[f for f in bm.faces if all(abs(v.co.z - h) < 1e-4 for v in f.verts)], context='FACES_ONLY')   # hidden caps at the column/tip seam
+    bm.transform(Matrix.Translation(V(base)) @ q)
+    bmesh.ops.split_edges(bm, edges=bm.edges[:])
+    a, b, c = hexc(c0), hexc(c1), hexc(c2); B = V(base); L = h + tip
+    def col(p, n):
+        t = max(0, min(1, (p - B).dot(axis) / L)); d = n.dot(LDIR)
+        k = a.lerp(b, ss(-.75, .05, d)).lerp(c, ss(.2, .9, d) * .8)
+        return k * (.62 + .48 * t)
+    return finish(new_ob('p', bm), (0, 0, 0), (0, 0, 0), col, mat, 0, 0, 0, False, 0, 1, 0)
+
+GEM_CYAN = (0x1660b4, 0x3fd8f8, 0xd8feff); GEM_VIOLET = (0x4a28a8, 0xa070f8, 0xeedcff); GEM_PINK = (0x9a2486, 0xff7ad8, 0xffdaf4)
+def gems(c, d, n, s, pal, seed, spread=.5, r0=.15):
+    """a cluster of gem shards fanning out around direction d from base point c (bury c inside the rock)"""
+    rr = random.Random(seed); c = V(c); d = V(d).normalized(); P = []
+    ref = V((0, 0, 1)) if abs(d.z) < .9 else V((1, 0, 0)); u = d.cross(ref).normalized(); w = d.cross(u)
+    for k in range(n):
+        if k == 0: ax = d; L = s; rad = s * r0; off = V((0, 0, 0))
+        else:
+            a = rr.random() * TAU; t = rr.uniform(.4, 1) * spread; ax = (d + (u * math.cos(a) + w * math.sin(a)) * t).normalized()
+            L = s * rr.uniform(.4, .8); rad = L * rr.uniform(.12, .16); off = (u * math.cos(a) + w * math.sin(a)) * s * rr.uniform(.08, .18)
+        P.append(gem(c + off, ax, rad, L * .7, L * .3, *pal, sides=6 if k < 3 else 5, rot0=rr.random() * TAU))
+    return P
+
+def outline(w, d, n, amp, seed, cx=0., cy=0., rr=.4):
+    """irregular rounded-rectangle outline (ccw, (x, y) points), evenly spaced along the perimeter, each pushed in/out by up to amp m"""
+    r = random.Random(seed); hw, hd = w / 2, d / 2; rc = min(hw, hd) * rr; ex, ey = hw - rc, hd - rc; q = TAU * rc / 4
+    segs = [('L', V((-ex, -hd)), V((ex, -hd)), V((0, -1))), ('A', V((ex, -ey)), -math.pi / 2), ('L', V((hw, -ey)), V((hw, ey)), V((1, 0))), ('A', V((ex, ey)), 0.),
+            ('L', V((ex, hd)), V((-ex, hd)), V((0, 1))), ('A', V((-ex, ey)), math.pi / 2), ('L', V((-hw, ey)), V((-hw, -ey)), V((-1, 0))), ('A', V((-ex, -ey)), math.pi)]
+    lens = [(s[2] - s[1]).length if s[0] == 'L' else q for s in segs]; per = sum(lens); pts = []
+    for i in range(n):
+        s = (i + r.uniform(-.28, .28)) / n * per
+        for sg, Ln in zip(segs, lens):
+            if s <= Ln or sg is segs[-1]:
+                if sg[0] == 'L': p = sg[1].lerp(sg[2], min(1, s / max(Ln, 1e-6))); nn = sg[3]
+                else: a = sg[2] + min(1, s / q) * math.pi / 2; nn = V((math.cos(a), math.sin(a))); p = sg[1] + nn * rc
+                break
+            s -= Ln
+        p = p + nn * r.uniform(-amp, amp * .5); pts.append((cx + p.x, cy + p.y))
+    return pts
+
+def slab(pts, z0, z1, col, top=1., loc=(0, 0, 0), rot=(0, 0, 0), bevel=.1, seg=2, mat='Kit'):
+    """chunky rock / masonry layer: an (x, y) outline extruded from z0 to z1, its top scaled by `top` toward the centre"""
+    bm = bmesh.new(); cx = sum(p[0] for p in pts) / len(pts); cy = sum(p[1] for p in pts) / len(pts)
+    lo = [bm.verts.new((x, y, z0)) for x, y in pts]; hi = [bm.verts.new((cx + (x - cx) * top, cy + (y - cy) * top, z1)) for x, y in pts]
+    n = len(pts)
+    for i in range(n): j = (i + 1) % n; bm.faces.new((lo[i], lo[j], hi[j], hi[i]))
+    bm.faces.new(list(reversed(lo))); bm.faces.new(hi)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+    return finish(new_ob('p', bm), loc, rot, col, mat, bevel, seg, 0, False, 0, 1, 0)
+
+def cave_rock(base=0x2a3048, top=0x4a5684, o=0.):
+    b, t = hexc(base), hexc(top)
+    def f(p, n):
+        c = b * (1 + .06 * nz(p, .5, o)); c = c.lerp(t, ss(.3, .85, n.z) * .75)
+        return c * (.8 + .2 * ss(0, .8, p.z))
+    return f
+
+def pebble(x, y, s, seed, col):
+    """small chunky rock sitting on the ground (cheap: a tapered, chamfered slab)"""
+    return slab(outline(s * 1.35, s, 6, s * .12, seed, x, y, rr=.7), 0, s * .62, col, top=.6, bevel=0)
+
+def decal(w, L, c, ang, col, mat='Kit'):
+    """flat single-sided strip in the XZ plane facing -Y (inlays on dials): width w, length L along its local Z, turned ang about Y"""
+    bm = bmesh.new(); bm.faces.new([bm.verts.new((x * w / 2, 0, z * L / 2)) for x, z in ((-1, -1), (1, -1), (1, 1), (-1, 1))])
+    return finish(new_ob('p', bm), c, (0, ang, 0), col, mat, 0, 0, 0, False, 0, 1, 0)
+
+def grounded(ob):
+    """squash anything below z=0 onto the ground plane (flat-bottomed boulders that sit on the floor)"""
+    for v in ob.data.vertices: v.co.z = max(0., v.co.z)
+    ob.data.update(); return ob
+
+def revolve(prof, loc=(0, 0, 0), rot=(0, 0, 0), col=None, mat='Kit', seg=32, smooth=False):
+    """closed (r, z) loop spun around Z with no caps: rings, rims, bezels, bands"""
+    bm = bmesh.new(); rings = [[bm.verts.new((math.cos(i / seg * TAU) * r, math.sin(i / seg * TAU) * r, z)) for i in range(seg)] for r, z in prof]
+    m = len(rings)
+    for k in range(m):
+        A, B = rings[k], rings[(k + 1) % m]
+        for i in range(seg): j = (i + 1) % seg; bm.faces.new((A[i], A[j], B[j], B[i]))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+    return finish(new_ob('p', bm), loc, rot, col, mat, 0, 0, 0, smooth, 0, 1, 0)
+
+def ring_solid(outer, inner, th, col, bevel=0, seg=1):
+    """flat ring of thickness th (centred on z=0) between an outer and an inner (x, y) loop of equal length"""
+    bm = bmesh.new(); n = len(outer)
+    of = [bm.verts.new((x, y, th / 2)) for x, y in outer]; ob_ = [bm.verts.new((x, y, -th / 2)) for x, y in outer]
+    nf = [bm.verts.new((x, y, th / 2)) for x, y in inner]; nb = [bm.verts.new((x, y, -th / 2)) for x, y in inner]
+    for i in range(n):
+        j = (i + 1) % n
+        bm.faces.new((nf[i], nf[j], of[j], of[i])); bm.faces.new((ob_[i], ob_[j], nb[j], nb[i]))
+        bm.faces.new((of[i], of[j], ob_[j], ob_[i])); bm.faces.new((nb[i], nb[j], nf[j], nf[i]))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+    return finish(new_ob('p', bm), (0, 0, 0), (0, 0, 0), col, 'Kit', bevel, seg, 0, False, 0, 1, 0)
+
+def sweep(pts, prof, col, mat='Kit', side=V((1, 0, 0)), smooth=False):
+    """2D profile [(u, v)] (u along `side`, v along side x tangent) swept along a path that stays perpendicular to `side`"""
+    pts = [V(p) for p in pts]; bm = bmesh.new(); rings = []
+    for i, p in enumerate(pts):
+        t = (pts[min(i + 1, len(pts) - 1)] - pts[max(i - 1, 0)]).normalized(); up = side.cross(t).normalized()
+        rings.append([bm.verts.new(p + side * u + up * v) for u, v in prof])
+    n = len(prof)
+    for k in range(len(rings) - 1):
+        for i in range(n): j = (i + 1) % n; bm.faces.new((rings[k][i], rings[k][j], rings[k + 1][j], rings[k + 1][i]))
+    bm.faces.new(list(reversed(rings[0]))); bm.faces.new(rings[-1])
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+    return finish(new_ob('p', bm), (0, 0, 0), (0, 0, 0), col, mat, 0, 0, 0, smooth, 0, 1, 0)
+
+def beam(a, b, w, col, h=None, bevel=.02, seg=1, mat='Kit'):
+    """square timber / bar from point a to point b"""
+    a = V(a); b = V(b); d = b - a
+    return box((w, h or w, d.length), a + d / 2, rot=V((0, 0, 1)).rotation_difference(d.normalized()).to_euler(), col=col, mat=mat, bevel=bevel, seg=seg, step=0)
+
+def xform(parts, M):
+    for ob in parts: ob.data.transform(M); ob.data.update()
+    return parts
+
 # ======================================================================
 #  TEMPLE / DESERT
 # ======================================================================
@@ -601,6 +752,168 @@ def C_Geode():
         P.append(prism((math.cos(a) * d, math.sin(a) * d, .3), (-math.cos(a) * .5, -math.sin(a) * .5, 1), .16, r.uniform(.5, .95), .2, G(0x9a3ae0, 0xffc8ff, .3, 1.4)))
     join('C_Geode', P)
 
+# ---- hero pieces (chunky strata rock + split-facet gems) ----
+CAVE_TONES = (0x2a3048, 0x333b5a, 0x262b42)
+
+@prop_late
+def C_GiantSpire():   # far landmark: a stepped rock mesa with huge faceted glowing spires leaning out of it (tallest ~14 m)
+    P = []
+    glow = [((0, 0, 5), 0x5af0ff, 7.5, .3), ((2.2, .9, 4), 0xb070ff, 4.5, .25), ((-2.4, -2.2, 1.6), 0xff7ad8, 2.5, .2)]
+    rock = lambda k: glow_tint(cave_rock(CAVE_TONES[k % 3], 0x4c5888, k), glow)
+    for k, (w, d, z0, z1, top, cx, cy, rz) in enumerate(((10.6, 9.0, 0, 1.4, .93, 0, 0, 0), (7.2, 5.6, 1.25, 2.6, .88, -.5, .9, .7), (4.6, 3.8, 2.45, 3.5, .8, .3, .4, -.5))):
+        P.append(slab(outline(w, d, 11 - k * 2, .55, 700 + k, cx, cy, rr=.55), z0, z1, rock(k), top=top, rot=(0, 0, rz), bevel=.2, seg=1))
+    for k, (x, y, w, h, z0) in enumerate(((-2.6, 1.7, 1.5, 2.3, 2.0), (2.5, -.2, 1.2, 1.7, 1.9), (3.6, 2.4, 1.3, 1.4, .9), (-3.9, -1.4, 1.4, 1.3, .9))):   # rock fins between the spires
+        P.append(slab(outline(w, w * .8, 7, .15, 730 + k, x, y, rr=.5), z0, z0 + h, rock(k + 2), top=.45, rot=(0, 0, k * 1.1), bevel=.12, seg=1))
+    for k, (a, rad, s) in enumerate(((.3, 5.6, 1.5), (1.4, 5.4, 1.1), (2.6, 5.7, 1.7), (3.7, 5.3, 1.2), (4.6, 5.6, 1.4), (5.6, 5.2, 1.0))):   # boulders round the foot
+        x, y = math.cos(a) * rad, math.sin(a) * rad * .9
+        P.append(slab(outline(s * 1.3, s, 8, .14, 720 + k, x, y, rr=.8), 0, s * .55, rock(k + 1), top=.62, bevel=.12, seg=1))
+    for base, ax, r_, h, tip, pal, sd in (((0, 0, 2.75), (.04, .02, 1), 1.3, 8.6, 2.9, GEM_CYAN, 1),     # the big one
+                                         ((1.45, .55, 2.45), (.34, .12, 1), .95, 6.2, 2.2, GEM_VIOLET, 2),
+                                         ((-1.35, .35, 2.45), (-.3, .05, 1), 1.02, 7.0, 2.4, GEM_CYAN, 3),
+                                         ((.35, -1.2, 2.3), (.08, -.36, 1), .76, 4.3, 1.6, GEM_CYAN, 4),
+                                         ((-.45, 1.35, 2.35), (-.1, .38, 1), .82, 5.1, 1.9, GEM_VIOLET, 5)):
+        P.append(gem(base, ax, r_, h, tip, *pal, sides=6, rot0=sd * .7))
+    for c, d, n, s, pal, sd in (((2.7, -2.0, 1.2), (.6, -.5, 1), 5, 2.6, GEM_CYAN, 11), ((-3.1, -1.2, 1.2), (-.6, -.4, 1), 4, 2.2, GEM_VIOLET, 12),
+                                ((-1.6, -3.0, 1.15), (-.2, -.7, 1), 3, 1.6, GEM_PINK, 13), ((3.4, 2.0, 1.2), (.6, .3, 1), 3, 1.9, GEM_CYAN, 14),
+                                ((1.2, -1.6, 2.4), (.3, -.6, 1), 3, 1.5, GEM_VIOLET, 15), ((-2.0, 1.2, 2.4), (-.4, .3, 1), 3, 1.7, GEM_CYAN, 16),
+                                ((5.3, -1.0, .45), (.5, -.2, 1), 3, 1.4, GEM_CYAN, 17), ((-4.6, 2.9, .4), (-.4, .3, 1), 2, 1.2, GEM_PINK, 18)):
+        P += gems(c, d, n, s, pal, sd)
+    join('C_GiantSpire', P, budget=6000)
+
+@prop_late
+def C_CrystalWall():   # cliff chunk ~8 m wide (X) x 4.5 m tall x 3 m deep; front (-Y) faces the path. Chunky strata, crystals breaking out
+    P = []
+    cl = [((-2.6, -.6, 1.25), (-.75, -.5, 1), 6, 2.7, GEM_CYAN, 0x5af0ff, 31), ((1.1, -.3, 2.75), (.55, -.45, 1), 5, 2.3, GEM_VIOLET, 0xb070ff, 32),
+          ((3.1, -1.0, .45), (.9, -.45, .7), 5, 1.9, GEM_CYAN, 0x5af0ff, 33), ((-1.7, .4, 4.0), (.2, -.3, 1), 5, 2.3, GEM_VIOLET, 0xb070ff, 34),
+          ((.3, -1.3, .4), (.1, -.6, 1), 3, 1.1, GEM_PINK, 0xff7ad8, 35)]
+    glow = [(V(c) + V(d).normalized() * .9, hx, 3.0, .32) for c, d, n, s, pal, hx, sd in cl]
+    rock = lambda k: glow_tint(cave_rock(CAVE_TONES[k % 3], 0x4c5888, k), glow)
+    rr = random.Random(80)
+    layers = ((8.4, 3.2, 0., 1.0, 0., 0.), (8.0, 2.8, .85, 1.85, .25, .02), (8.3, 3.0, 1.7, 2.75, .05, -.025), (7.6, 2.5, 2.6, 3.6, .35, .02))
+    for k, (w, d, z0, z1, cy, tilt) in enumerate(layers):   # each stratum is two blocks with a vertical joint, set back by different amounts
+        xs = rr.uniform(-1.6, 1.6); edges = (-w / 2, xs + .15), (xs - .15, w / 2)
+        for j, (a, b) in enumerate(edges):
+            bw = b - a; dy = rr.uniform(-.22, .22) if k else 0
+            P.append(slab(outline(bw, d, max(6, int(bw * 1.7)), .18, 800 + k * 2 + j, (a + b) / 2, cy + dy, rr=.32), z0, z1, rock(k + j), top=.96, rot=(0, tilt * (1 if j else -1), 0), bevel=.13, seg=1))
+    for k, (cx, w, z1, cy) in enumerate(((-2.2, 3.6, 4.5, .4), (.8, 3.0, 4.05, .5), (2.95, 2.1, 4.35, .3))):   # broken top: three blocks of different heights
+        P.append(slab(outline(w, 2.3, 11, .18, 810 + k, cx, cy, rr=.4), 3.45, z1, rock(k + 4), top=.88, bevel=.13, seg=1))
+    for k, (x, y, s) in enumerate(((-3.3, -2.05, .9), (-.9, -2.1, .6), (1.7, -2.15, .75), (3.6, -1.9, .55))):   # fallen chunks
+        P.append(slab(outline(s * 1.3, s, 7, .1, 820 + k, x, y, rr=.6), 0, s * .55, rock(k + 2), top=.7, bevel=.08, seg=1))
+    for c, d, n, s, pal, hx, sd in cl: P += gems(c, d, n, s, pal, sd, spread=.55)
+    join('C_CrystalWall', P, budget=5000)
+
+@prop_late
+def C_Lantern():   # miner's lantern post ~2.8 m: the rhythm beat along the cave path edge (lantern hangs on +X)
+    lx, lz = .84, 1.86
+    warm = [((lx, 0, lz), 0xffc46a, 1.7, .32)]
+    W = glow_tint(tone(0x6e4a2c, .05, top=0x8a6440, sc=2), warm); I = glow_tint(tone(0x2c2c36, .04, top=0x4a4a58), warm); BR = glow_tint(tone(0xb8863a, .05, top=0xf0c878), warm)
+    P = [box((.3, .3, 2.8), (0, 0, 1.4), col=W, bevel=.05, seg=1, step=.9),
+         cyl(.25, .14, loc=(0, 0, 2.87), r2=.07, v=4, rot=(0, 0, R(45)), col=I, smooth=False),
+         box((1.16, .22, .24), (.42, 0, 2.6), col=W, bevel=.04, step=0),
+         beam((.1, 0, 1.95), (.64, 0, 2.52), .14, W, bevel=.025),
+         box((.35, .35, .08), (0, 0, .5), col=I, bevel=.015, seg=1, step=0), box((.35, .35, .08), (0, 0, 2.3), col=I, bevel=.015, seg=1, step=0),
+         box((.1, .26, .1), (lx, 0, 2.53), col=I, bevel=.01, seg=1, step=0)]
+    P.append(tube([(lx + math.cos(a) * .05, 0, 2.42 + math.sin(a) * .075) for a in (k / 10 * TAU for k in range(10))], .016, col=I, closed=True, sides=5))   # chain links
+    P.append(tube([(lx, math.cos(a) * .05, 2.29 + math.sin(a) * .075) for a in (k / 10 * TAU for k in range(10))], .016, col=I, closed=True, sides=5))
+    P.append(tube([(lx + math.cos(a) * .1, 0, 2.12 + math.sin(a) * .1) for a in (k / 10 * math.pi for k in range(11))], .016, col=I, sides=5))   # bail
+    P += [cyl(.21, .17, loc=(lx, 0, 2.13), r2=.06, v=8, col=I, smooth=False),
+          cyl(.23, .05, loc=(lx, 0, 2.04), v=8, col=BR, smooth=False, bevel=.01),
+          cyl(.165, .4, loc=(lx, 0, 1.82), v=8, col=G(0xffa040, 0xfff2c4, 1.62, 2.02), mat='Glow', smooth=False, rings=1),
+          cyl(.21, .06, loc=(lx, 0, 1.6), v=8, col=BR, smooth=False, bevel=.01),
+          cyl(.09, .1, loc=(lx, 0, 1.52), r2=.03, v=8, col=I, smooth=False)]
+    for k in range(4):
+        a = k / 4 * TAU; P.append(box((.04, .04, .42), (lx + math.cos(a) * .172, math.sin(a) * .172, 1.82), col=I, bevel=0, step=0))
+    rk = glow_tint(cave_rock(o=4), [((-.25, -.25, .5), 0x5af0ff, 1.0, .3)])
+    for k, (x, y, s, sx) in enumerate(((.3, -.22, .26, 1.3), (-.26, .24, .22, 1.2), (-.3, -.28, .3, 1.1), (.15, .3, .18, 1.4))):
+        P.append(pebble(x, y, s * 1.7, 440 + k, rk))
+    P += [grounded(g) for g in gems((-.33, -.3, .08), (-.4, -.35, 1), 3, .9, GEM_CYAN, 41, spread=.5)]
+    join('C_Lantern', P, budget=2500)
+
+@prop_late
+def C_GlowPool():   # shallow pool ~3.5 m across: a ring of rounded rim stones around a flat glowing turquoise surface
+    r = random.Random(41); P = []
+    tq = [((0, 0, .35), 0x3ae8d8, 2.2, .32)]
+    P.append(lathe([(1.9, 0), (1.8, .1), (1.5, .17), (.8, .19), (0, .19)], col=cave_rock(0x1c2034, 0x262c48, 3), seg=24, smooth=False))
+    def water(p, n):
+        d = math.hypot(p.x, p.y)
+        c = hexc(0x1486a2).lerp(hexc(0x2ee2d2), ss(1.55, 1.1, d)).lerp(hexc(0xb8fff4), ss(.7, 0, d) * .8)
+        return c + hexc(0x70fff0) * (.3 * max(0, 1 - abs(d - .95) / .13))
+    P.append(lathe([(0, .21), (1.62, .21), (1.62, .29), (1.4, .29), (1.2, .29), (1.07, .29), (.95, .29), (.83, .29), (.55, .29), (.25, .29), (0, .29)], col=water, mat='Glow', seg=32))
+    rk = lambda o: glow_tint(cave_rock(CAVE_TONES[o % 3], 0x55609a, o), tq)
+    n = 11
+    for k in range(n):
+        a = k / n * TAU + r.uniform(-.08, .08); d = r.uniform(1.62, 1.74); s = r.uniform(.36, .48)
+        P.append(grounded(sph(s, loc=(math.cos(a) * d, math.sin(a) * d, s * .32), sc=(1.4, 1, .82), rot=(0, 0, a + math.pi / 2 + r.uniform(-.2, .2)), col=rk(k), sub=2)))
+    for k in range(6):   # a few smaller stones bedded around the outside
+        a = r.random() * TAU; d = r.uniform(2.0, 2.2); s = r.uniform(.18, .26)
+        P.append(grounded(sph(s, loc=(math.cos(a) * d, math.sin(a) * d, s * .2), sc=(1.3, 1, .75), rot=(0, 0, a), col=rk(k + 3), sub=2)))
+    P += gems((1.3, .95, .3), (.5, .4, 1), 3, .95, GEM_CYAN, 51)
+    P += gems((-1.4, -.85, .3), (-.5, -.35, 1), 3, .75, GEM_VIOLET, 52)
+    P += gems((-.35, 1.66, .38), (-.1, .4, 1), 1, .45, GEM_PINK, 53)
+    join('C_GlowPool', P, budget=5000)
+
+@prop_late
+def C_Glowcap():   # tall glowing mushroom cluster: one ~3 m glowcap and two smaller ones
+    P = []
+    for i, (x, y, h, cr, lean, az, nsp) in enumerate(((0, 0, 2.3, 1.3, .12, 2.3, 14), (1.3, .5, 1.35, .78, .3, .35, 8), (-.95, .78, .85, .52, .36, 2.8, 5))):
+        dx, dy = math.cos(az) * lean * h, math.sin(az) * lean * h; top = V((x + dx, y + dy, h))
+        pts = [(x, y, 0), (x + dx * .12, y + dy * .12, h * .3), (x + dx * .5, y + dy * .5, h * .68), tuple(top)]
+        stem = lambda p, n, h=h: hexc(0xe6e8da).lerp(hexc(0x8a90b4), ss(h * .5, 0, p.z) * .5).lerp(hexc(0x9af2e6), ss(h * .7, h, p.z) * .4)
+        P.append(grounded(tube(pts, [cr * .36, cr * .25, cr * .21, cr * .2], col=stem, sides=12)))
+        tdir = (top - V(pts[2])).normalized(); eu = V((0, 0, 1)).rotation_difference(tdir).to_euler(); M = Matrix.LocRotScale(top, eu, None); Mi = M.inverted()
+        def capc(p, n):
+            c = hexc(0x40307e).lerp(hexc(0x7c64cc), ss(.1, .95, n.z) * .7)
+            return c + hexc(0x40e8d8) * (ss(.3, -.3, n.z) * .5)
+        dome = [(cr, -.1), (cr * 1.07, .03), (cr * .98, cr * .25), (cr * .8, cr * .47), (cr * .5, cr * .63), (cr * .18, cr * .7), (0, cr * .71)]
+        P.append(lathe(dome, loc=top, rot=eu, col=capc, seg=28))
+        def gill(p, n, Mi=Mi, cr=cr):
+            lp = Mi @ p; a = math.atan2(lp.y, lp.x); d = math.hypot(lp.x, lp.y) / cr
+            return hexc(0x6afff0).lerp(hexc(0x149ea6), (.5 + .5 * math.cos(a * 14)) * .6 * ss(.15, .6, d)).lerp(hexc(0xd0fff8), ss(.35, 0, d) * .6)
+        P.append(lathe([(cr * 1.0, -.09), (cr * .86, -.1 - cr * .12), (cr * .56, -.05 - cr * .2), (cr * .26, -.04 - cr * .24), (0, -.04 - cr * .25)], loc=top, rot=eu, col=gill, mat='Glow', seg=28))
+        rr = random.Random(60 + i)
+        for k in range(nsp):   # glowing spots sitting on the dome
+            j = rr.choice((1, 2, 2, 3, 3, 4)); t = rr.uniform(.15, .85); a = (k + rr.uniform(-.3, .3)) / nsp * TAU * 2.618
+            (r0, z0), (r1, z1) = dome[j], dome[j + 1]; rad, zz = r0 + (r1 - r0) * t, z0 + (z1 - z0) * t
+            ln = math.hypot(r1 - r0, z1 - z0); nr, nzz = (z1 - z0) / ln, -(r1 - r0) / ln
+            lp = V((math.cos(a) * rad, math.sin(a) * rad, zz)); lnrm = V((math.cos(a) * nr, math.sin(a) * nr, nzz))
+            wp = M @ lp; wn = (M.to_3x3() @ lnrm).normalized(); s = cr * rr.uniform(.05, .11)
+            P.append(cyl(s, .05, loc=wp, r2=s * .7, v=10, rot=V((0, 0, 1)).rotation_difference(wn).to_euler(), col=G(0xc8fff6), mat='Glow', rings=1))
+    for k, (x, y, h) in enumerate(((.7, -.75, .32), (.95, -.45, .22), (-.6, -.7, .26))):   # little buttons at the foot
+        P += [cyl(.045, h, loc=(x, y, h / 2), col=G(0xe6e8da, 0xb8f4ec, 0, h), v=8, rings=1), sph(.1 + h * .1, loc=(x, y, h), sc=(1, 1, .5), col=G(0x7afff0, 0xc8fff8, h - .05, h + .05), mat='Glow', sub=1)]
+    rk = glow_tint(cave_rock(o=7), [((0, 0, 1.5), 0x40e8d8, 2.5, .3)])
+    for k, (x, y, s) in enumerate(((.55, -.35, .3), (-.5, -.35, .22), (.1, .75, .26))):
+        P.append(pebble(x, y, s * 1.8, 470 + k, rk))
+    join('C_Glowcap', P, budget=4000)
+
+@prop_late
+def C_Rails():   # broken mine-rail section ~5 m along Y (three.js Z): sleepers, two rails, the +Y end bent / snapped up, loose sleepers
+    r = random.Random(23); P = []
+    WD = lambda o: tone(0x5e4028, .06, top=0x7a5a3a, o=o, sc=2)
+    steel = lambda p, n: hexc(0x50545e).lerp(hexc(0x7a4a2e), ss(.05, .55, nz(p, 1.1, 5)) * .55).lerp(hexc(0xc8ccd4), ss(.7, .95, n.z) * .85)
+    IR = tone(0x2a2a30, .04)
+    RP = [(-.07, 0), (.07, 0), (.07, .022), (.02, .036), (.018, .095), (.036, .1), (.036, .14), (-.036, .14), (-.036, .1), (-.018, .095), (-.02, .036), (-.07, .022)]
+    P.append(extrude([(-1.3, 0), (1.3, 0), (1.05, .1), (-1.05, .1)], 5.6, rot=(0, 0, R(90)), col=tone(0x353b4e, .06, top=0x4a5270), bevel=.03, cuts=6))   # ballast bed
+    for k in range(8):
+        y = -2.45 + k * .7
+        if k <= 4: P.append(box((1.9, .26, .15), (r.uniform(-.06, .06), y, .175), rot=(0, 0, r.uniform(-.05, .05)), col=WD(k), bevel=.03, seg=1, step=0))
+        elif k == 5: P.append(box((1.9, .26, .15), (0, y, .28), rot=(0, R(6), .08), col=WD(k), bevel=.03, seg=1, step=0))
+        elif k == 7: P.append(box((.95, .26, .15), (.5, y, .175), rot=(0, 0, .12), col=WD(k), bevel=.03, seg=1, step=0))
+        if k <= 4:
+            for sx in (-.6, .6):
+                P.append(box((.26, .2, .025), (sx, y, .262), col=IR, bevel=0, step=0))
+    left = [(-.6, -2.8, .25), (-.6, -1.4, .25), (-.6, 0, .25), (-.6, .7, .25), (-.6, .95, .3), (-.6, 1.2, .43), (-.6, 1.5, .62), (-.6, 1.8, .9), (-.6, 2.04, 1.25), (-.6, 2.18, 1.6), (-.6, 2.22, 1.9)]
+    right = [(.6, -2.8, .25), (.6, -1.4, .25), (.6, 0, .25), (.6, 1.4, .25), (.6, 1.62, .29), (.6, 1.78, .37)]
+    P += [sweep(left, RP, steel), sweep(right, RP, steel)]
+    P += xform([sweep([(0, -.48, 0), (0, .48, 0)], RP, steel)], Matrix.Translation((1.75, 2.15, 0)) @ Matrix.Rotation(.55, 4, 'Z'))   # snapped-off piece
+    P.append(box((1.9, .26, .15), (-1.8, 1.55, .075), rot=(0, 0, .62), col=WD(11), bevel=.03, seg=1, step=0))   # loose sleepers
+    P.append(box((1.9, .26, .15), (1.85, -1.3, .075), rot=(0, 0, 1.38), col=WD(12), bevel=.03, seg=1, step=0))
+    for k in range(9):   # ballast stones spilling off the bed
+        sd = k % 2 * 2 - 1; x = sd * r.uniform(1.05, 1.5); y = r.uniform(-2.6, 2.4); s = r.uniform(.1, .17)
+        P.append(pebble(x, y, s * 1.8, 490 + k, cave_rock(CAVE_TONES[k % 3], 0x4c5888, k)))
+    P += [grounded(g) for g in gems((-.05, 1.75, .06), (.1, -.25, 1), 3, .6, GEM_CYAN, 61)]
+    P += [grounded(g) for g in gems((1.3, -2.2, .02), (.4, -.2, 1), 2, .42, GEM_VIOLET, 62)]
+    join('C_Rails', P, budget=3500)
+
 # ======================================================================
 #  FROST
 # ======================================================================
@@ -828,6 +1141,267 @@ def K_Chimneys():
     P.append(box((2.6, 1.2, .5), (0, 0, .25), col=bricks(0x5a3a42, 9), bevel=.04))
     join('K_Chimneys', P)
 
+# ---- hero pieces: warm dusk palette (slate roofs, warm brick, cream plaster, brass, copper + a little verdigris) ----
+KSLATE = 0x3a4660; KBRICK = 0x8a4a3a; KCREAM = 0xe6d8b8; KSTONE = 0xcdbd9a; KWOOD = 0x4a3022
+k_brass = tone(0xd9a441, .04, top=0xf6d68a, tk=.5)
+def k_copper(o=0.):
+    b, vg = hexc(0xb8643a), hexc(0x5aa58c)
+    def f(p, n):
+        c = b * (1 + .05 * nz(p, 1.1, o)); c = c.lerp(hexc(0xe0905a), ss(.5, .95, n.z) * .35)
+        return c.lerp(vg, ss(.15, .55, nz(p, 1.7, o + 4)) * (.3 + .5 * ss(.2, .8, n.z)) * .8)
+    return f
+def k_glass(z0, z1): return G(0xffa848, 0xffe4a8, z0, z1)
+
+def cog(Ro, Rr, Rh, teeth, th, col, loc):
+    """small light-weight cog facing -Y (toothed ring around a hub), for trim"""
+    outer, inner = [], []
+    for k in range(teeth):
+        for f, rad in ((0, Rr), (.15, Ro), (.37, Ro), (.52, Rr)):
+            a = (k + f) / teeth * TAU; outer.append((math.cos(a) * rad, math.sin(a) * rad)); inner.append((math.cos(a) * Rh, math.sin(a) * Rh))
+    P = [ring_solid(outer, inner, th, col), cyl(Rh * 1.35, th * 1.6, col=col, v=10, smooth=False, rings=1)]
+    return xform(P, Matrix.Translation(V(loc)) @ Matrix.Rotation(R(90), 4, 'X'))
+
+def k_window(x, y0, z, w, h, lit=True, frame=KCREAM, lintel=None, sill=True, bars=True):
+    """window on a front (-Y) wall whose surface is at y0: glowing pane, proud frame + glazing bars, sill, optional lintel"""
+    fc = tone(frame, .03); P = []; t = .08
+    P.append(box((w, .06, h), (x, y0 - .02, z), col=k_glass(z - h / 2, z + h / 2) if lit else tone(0x1e2434, .03), mat='Glow' if lit else 'Kit', bevel=0, step=0))
+    for dz in (-1, 1): P.append(box((w + 2 * t, .1, t), (x, y0 - .05, z + dz * (h + t) / 2), col=fc, bevel=0, step=0))
+    for dx in (-1, 1): P.append(box((t, .1, h), (x + dx * (w + t) / 2, y0 - .05, z), col=fc, bevel=0, step=0))
+    if bars: P += [box((.04, .07, h), (x, y0 - .06, z), col=fc, bevel=0, step=0), box((w, .07, .04), (x, y0 - .06, z + h * .15), col=fc, bevel=0, step=0)]
+    if sill: P.append(box((w + .32, .22, .08), (x, y0 - .1, z - h / 2 - t - .03), col=tone(KSTONE, .03), bevel=0, step=0))
+    if lintel is not None: P.append(box((w + .36, .14, .2), (x, y0 - .06, z + h / 2 + t + .09), col=tone(lintel, .03), bevel=0, step=0))
+    return P
+
+def k_roof(L, span, H, pitch, wall, seed, ovl=.15, ovr=.15, ove=.3, gutter=(True, False), barge=KCREAM):
+    """pitched slate roof, ridge along X, centred on the origin over an L x span footprint whose walls stop at height H:
+    gable body in the wall colour, overlapping slate courses (each lower edge stands proud, so the rows read), ridge roll,
+    fascia boards, optional copper gutters and barge boards on free gable ends"""
+    r = random.Random(seed); P = []; hs = span / 2; rise = hs * math.tan(pitch); W = L + ovl + ovr; xo = (ovr - ovl) / 2
+    P.append(extrude([(-hs, 0), (hs, 0), (0, rise)], L, loc=(0, 0, H), col=wall, cuts=1))
+    th, lip = .07, .075; Ls = hs / math.cos(pitch) + ove; n = max(3, round(Ls / .4)); e = Ls / n; Lc = e + .13; tilt = math.atan(lip / Lc)
+    for sg in (-1, 1):
+        E = V((xo, sg * (hs + ove * math.cos(pitch)), H - ove * math.sin(pitch))); d = V((0, -sg * math.cos(pitch), math.sin(pitch))); nr = V((0, sg * math.sin(pitch), math.cos(pitch)))
+        for k in range(n):
+            m = 1 + r.uniform(-.07, .07)
+            P.append(box((W, Lc, th), E + d * (k * e + Lc / 2) + nr * ((lip + th) / 2), rot=(-sg * (pitch - tilt), 0, 0),
+                         col=(lambda m: lambda p, n_: hexc(KSLATE) * m * (1 + .03 * nz(p, 1.2)))(m), bevel=0, step=0))
+        P.append(box((W, .06, .2), E + V((0, sg * .03, -.08)), col=tone(barge, .03), bevel=0, step=0))
+        if gutter[0 if sg < 0 else 1]: P.append(cyl(.075, W, loc=E + V((0, sg * .1, -.15)), rot=(0, R(90), 0), v=8, col=k_copper(seed + sg), rings=1))
+    P.append(cyl(.11, W + .04, loc=(xo, 0, H + rise + .06), rot=(0, R(90), 0), v=8, col=tone(0x2c3448, .03), rings=1))
+    for ex, ov in ((-L / 2 - ovl, ovl), (L / 2 + ovr, ovr)):
+        if ov > .05:
+            for sg in (-1, 1): P.append(beam((ex, sg * (hs + ove * math.cos(pitch)), H - ove * math.sin(pitch) + .06), (ex, 0, H + rise + .1), .07, tone(barge, .03), h=.22, bevel=0))
+    return P
+
+def k_dormer(x, yw, H, pitch, wall, lit):
+    """dormer on a front roof slope whose eave wall face is at y=yw (slope rising toward +Y)"""
+    tp = math.tan(pitch); yd = yw + 1.0; zs = H + 1.0 * tp; hd = 1.05; zt = zs + hd; Ld = hd / tp + .3
+    P = [box((1.05, Ld, hd + .3), (x, yd + Ld / 2, zs + (hd - .3) / 2), col=wall, bevel=.03, seg=1, step=0),
+         extrude([(-.7, 0), (.7, 0), (0, .58)], Ld + .22, loc=(x, yd + Ld / 2 - .11, zt), rot=(0, 0, R(90)), col=tone(KSLATE, .04), bevel=0, cuts=1),
+         box((1.42, .06, .16), (x, yd - .2, zt + .02), col=tone(KCREAM, .03), bevel=0, step=0)]
+    return P + k_window(x, yd, zs + .62, .56, .5, lit, sill=False)
+
+def k_quoins(x, y0, z0, z1, side, col):
+    P = []
+    for k in range(int((z1 - z0) / .4)):
+        wq = .36 if k % 2 == 0 else .24
+        P.append(box((wq, .07, .3), (x - side * wq / 2, y0 - .025, z0 + k * .4 + .2), col=col, bevel=0, step=0))
+    return P
+
+def k_chimney(x, y, z0, z1, seed, w=.72, d=.84):
+    soot = hexc(0x2a1e1c); st = tone(KSTONE, .03); pot = tone(0xb0603a, .04)
+    def brick(p, n): return (hexc(KBRICK) * (1 + .05 * nz(p, 1.4, seed))).lerp(soot, ss(z1 - .8, z1, p.z) * .45)
+    P = [box((w, d, z1 - z0), (x, y, (z0 + z1) / 2), col=brick, bevel=.035, seg=1, step=0),
+         box((w + .12, d + .12, .12), (x, y, z1 - .42), col=st, bevel=0, step=0),
+         box((w + .16, d + .16, .14), (x, y, z1 + .02), col=st, bevel=.025, seg=1, step=0)]
+    for k, dx in enumerate((-.17, .17)):
+        h = .42 if k == 0 else .32; zb = z1 + .09
+        P += [cyl(.12, h, loc=(x + dx, y, zb + h / 2), r2=.1, v=8, col=pot, rings=1), cyl(.135, .06, loc=(x + dx, y, zb + h), v=8, col=pot, rings=1),
+              cyl(.085, .02, loc=(x + dx, y, zb + h + .03), v=8, col=tone(0x1a1414, .02), rings=1)]
+    return P
+
+@prop_late
+def K_RoofRow():   # terraced row of three townhouse tops ~12 m (X) x 5 m deep, 5-7 m tall; front (-Y) faces the path like K_House
+    P = []; brick = lambda b, o: tone(b, .045, o=o, sc=.6); stone = tone(KSTONE, .03); plaster = tone(KCREAM, .03, o=3)
+    houses = ((-4.1, 3.8, 5.0, 0., 3.0, R(42), brick(KBRICK, 1)), (0., 4.4, 5.2, -.1, 3.6, R(50), plaster), (4.1, 3.8, 4.9, .05, 2.7, R(48), brick(0x9a5442, 2)))
+    for i, (x, w, D, yc, H, pitch, wall) in enumerate(houses):
+        yf = yc - D / 2
+        P += [box((w, D, H), (x, yc, H / 2), col=wall, bevel=.04, seg=1, step=1.3),
+              box((w + .06, D + .06, .32), (x, yc, .16), col=stone, bevel=.03, seg=1, step=0),
+              box((w + .02, .22, .22), (x, yf - .08, H - .13), col=stone, bevel=.025, seg=1, step=0)]
+        if i == 1:   # cream gable-fronted house, ridge running back from the path
+            P += xform(k_roof(D, w, H, pitch, wall, 90 + i, ovl=.3, ovr=.1, gutter=(False, False)), Matrix.Translation((x, yc, 0)) @ Matrix.Rotation(R(90), 4, 'Z'))
+            P += k_quoins(x - w / 2, yf, .32, H - .25, -1, brick(KBRICK, 5)) + k_quoins(x + w / 2, yf, .32, H - .25, 1, brick(KBRICK, 6))
+            for k, fx in enumerate((-1.05, 1.05)): P += k_window(x + fx, yf, 1.95, .8, 1.3, True, frame=KWOOD, lintel=KBRICK)
+            zc = H + 1.1; yv = yf - .02
+            P += [revolve([(.36, 0), (.47, 0), (.5, .06), (.47, .12), (.36, .12), (.34, .06)], loc=(x, yf, zc), rot=(R(90), 0, 0), col=k_brass, seg=24, smooth=True),
+                  cyl(.37, .06, loc=(x, yv, zc), rot=(R(90), 0, 0), v=20, col=k_glass(zc - .37, zc + .37), mat='Glow', rings=1),
+                  box((.74, .06, .05), (x, yf - .06, zc), col=tone(KWOOD, .03), bevel=0, step=0), box((.05, .06, .74), (x, yf - .06, zc), col=tone(KWOOD, .03), bevel=0, step=0)]
+            P += k_chimney(-1.0, 1.45, 4.5, 6.4, 13)
+        else:
+            free = (.15, 0) if i == 0 else (0, .15)
+            P += xform(k_roof(w, D, H, pitch, wall, 90 + i, ovl=free[0], ovr=free[1], gutter=(True, False)), Matrix.Translation((x, yc, 0)))
+            P += k_dormer(x, yf, H, pitch, tone(KCREAM, .03, o=i), True)
+            P += k_quoins(x + (-w / 2 if i == 0 else w / 2), yf, .32, H - .25, -1 if i == 0 else 1, stone)
+            for k, fx in enumerate((-.95, .95)): P += k_window(x + fx, yf, 1.6 if i == 0 else 1.45, .72, 1.1, not (i == 2 and k == 1), lintel=KSTONE)
+            P += k_chimney(x + (-1.15 if i == 0 else 1.1), yc + .2, H + 1.4, H + D / 2 * math.tan(pitch) + .9, 11 + i)
+    for x, ztop, yp in ((-2.32, 2.7, -2.56), (2.32, 2.4, -2.46)):   # copper downpipes at the party walls
+        P += [cyl(.055, ztop, loc=(x, yp, ztop / 2), v=8, col=k_copper(x), rings=2), box((.16, .1, .06), (x, yp + .03, ztop * .35), col=tone(0x2a2a30, .03), bevel=0, step=0),
+              box((.16, .1, .06), (x, yp + .03, ztop * .8), col=tone(0x2a2a30, .03), bevel=0, step=0)]
+    join('K_RoofRow', P, budget=6500)
+
+@prop_late
+def K_GearSpin():
+    """ONE big brass gear (4 m across, 0.4 m thick) with spokes, hub and rivets.
+    EXCEPTION to 'base at y=0': its centre is at the origin and its axle runs along Blender -Y = three.js +Z, so the game can
+    spin it in place about its local Z axis while it faces a camera looking down -Z."""
+    teeth, Ro, Rr, Ri, th = 16, 2.0, 1.72, 1.4, .4
+    outer, inner = [], []
+    for k in range(teeth):
+        for f, rad in ((0, Rr), (.15, Ro), (.37, Ro), (.52, Rr)):
+            a = (k + f) / teeth * TAU; outer.append((math.cos(a) * rad, math.sin(a) * rad)); inner.append((math.cos(a) * Ri, math.sin(a) * Ri))
+    def brass(p, n):
+        c = hexc(0xd9a441).lerp(hexc(0xa8762a), ss(1.95, 1.35, math.hypot(p.x, p.y)) * .45) * (1 + .03 * nz(p, .8))
+        return c.lerp(hexc(0xf6d68a), ss(.6, .95, abs(n.z)) * .25)
+    dark = tone(0xb08030, .03); P = [ring_solid(outer, inner, th, brass, bevel=.035, seg=1)]
+    for k in range(6):
+        a = k / 6 * TAU + TAU / 32; P.append(box((.3, 1.0, .26), (math.cos(a) * .95, math.sin(a) * .95, 0), rot=(0, 0, a - math.pi / 2), col=dark, bevel=.04, seg=1, step=0))
+    P += [cyl(.48, .5, col=dark, v=20, bevel=.04, seg=2, smooth=False, rings=1), cyl(.62, .34, col=k_copper(2), v=20, bevel=.03, seg=1, smooth=False, rings=1),
+          cyl(.2, .7, col=k_brass, v=12, bevel=.03, seg=2, smooth=False, rings=1)]
+    for sg in (1,):   # rivets and bolts on the camera side only (local +Z -> Blender -Y -> three.js +Z; the back never shows while it spins)
+        for k in range(12):
+            a = (k + .5) / 12 * TAU; P.append(cyl(.075, .06, loc=(math.cos(a) * 1.56, math.sin(a) * 1.56, sg * (th / 2 + .02)), r2=.045, rot=(0 if sg > 0 else math.pi, 0, 0), v=6, col=k_copper(k), smooth=False))
+        for k in range(6):
+            a = k / 6 * TAU; P.append(cyl(.06, .05, loc=(math.cos(a) * .36, math.sin(a) * .36, sg * .27), r2=.035, rot=(0 if sg > 0 else math.pi, 0, 0), v=6, col=k_brass, smooth=False))
+    xform(P, Matrix.Rotation(R(90), 4, 'X'))   # axle: local Z -> Blender -Y (= three.js +Z)
+    join('K_GearSpin', P, ground=False, budget=4500)
+
+@prop_late
+def K_WaterTower():   # rooftop water tank on four braced timber legs, stepped copper cap, ~5 m
+    WD = tone(0x6e4a2e, .05, top=0x8a6440, sc=2); IR = tone(0x2c2c34, .04, top=0x4a4a56); P = []; zt = 2.1
+    pz = lambda z: 1.18 - .26 * (z - .1) / (zt - .05)
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            P.append(box((.52, .52, .16), (sx * 1.2, sy * 1.2, .08), col=tone(0x8a8478, .04, top=0xa8a294), bevel=.03, seg=1, step=0))
+            P.append(beam((sx * 1.18, sy * 1.18, .1), (sx * .92, sy * .92, zt + .05), .24, WD, bevel=.03))
+    for z in (.95, 1.75):
+        p = pz(z)
+        for (a, b) in (((-1, -1), (1, -1)), ((1, -1), (1, 1)), ((1, 1), (-1, 1)), ((-1, 1), (-1, -1))):
+            P.append(beam((a[0] * p, a[1] * p, z), (b[0] * p, b[1] * p, z), .12, WD, bevel=0))
+    for (ux, uy, nx, ny) in ((1, 0, 0, -1), (0, 1, 1, 0), (1, 0, 0, 1), (0, 1, -1, 0)):   # X braces on every face, just outside the legs
+        for s in (-1, 1):
+            z0, z1 = .25, zt - .15; q0, q1 = pz(z0), pz(z1); o0, o1 = q0 + .15, q1 + .15
+            a = V((ux * s * q0 + nx * o0, uy * s * q0 + ny * o0, z0)); b = V((-ux * s * q1 + nx * o1, -uy * s * q1 + ny * o1, z1))
+            P.append(beam(a, b, .08, WD, h=.12, bevel=0))
+    P += [box((2.75, 2.75, .16), (0, 0, zt + .08), col=WD, bevel=.035, seg=1, step=1.4)]
+    for y in (-.6, .6): P.append(beam((-1.25, y, zt - .08), (1.25, y, zt - .08), .16, WD))
+    zb = zt + .16
+    P.append(lathe([(1.02, 0), (1.07, .45), (1.09, .85), (1.07, 1.25), (1.02, 1.7)], loc=(0, 0, zb), col=tone(0x7a5434, .05, o=2, sc=1.5), seg=36, smooth=False,
+                   rmod=lambda a, z: 1 - .022 * (int(round(a / TAU * 36)) % 2)))
+    for z, rb in ((.22, 1.06), (.85, 1.085), (1.48, 1.06)):
+        P.append(revolve([(rb - .03, z - .07), (rb + .03, z - .055), (rb + .03, z + .055), (rb - .03, z + .07)], loc=(0, 0, zb), col=k_copper(z), seg=36, smooth=True))
+    zc = zb + 1.7
+    P.append(lathe([(1.3, 0), (1.24, .1), (.94, .38), (.96, .42), (.68, .66), (.7, .7), (.4, .9), (.08, 1.02), (0, 1.03)], loc=(0, 0, zc), col=k_copper(9), seg=18, smooth=False))
+    P += [sph(.11, loc=(0, 0, zc + 1.08), col=k_brass, sub=1), cyl(.025, .3, loc=(0, 0, zc + 1.25), r2=.005, v=6, col=k_brass)]
+    for x in (-.22, .22): P.append(beam((x, -1.75, .03), (x, -1.33, zt + .55), .06, WD, bevel=0))
+    for k in range(8):
+        z = .3 + k * .3; t = (z - .03) / (zt + .52); P.append(box((.5, .045, .045), (0, -1.75 + .42 * t, z), col=IR, bevel=0, step=0))
+    P += [cyl(.085, zt, loc=(.38, .38, zt / 2), v=10, col=k_copper(5), rings=2), cyl(.13, .08, loc=(.38, .38, zt - .25), v=10, col=k_brass, rings=1),
+          cyl(.13, .08, loc=(.38, .38, .55), v=10, col=k_brass, rings=1), box((.3, .3, .14), (.38, .38, .07), col=IR, bevel=.02, seg=1, step=0)]
+    join('K_WaterTower', P, budget=4500)
+
+@prop_late
+def K_PipeStack():   # cluster of brass/copper steam pipes: valve wheel, pressure gauge (glass face), little vent stack, ~3 m
+    IR = tone(0x3a3c4a, .04, top=0x5a5c6a); P = []
+    P.append(box((2.3, 1.5, .22), (0, .1, .11), col=tone(0x30303a, .04, top=0x4c4c58), bevel=.04, seg=2, step=.8))
+    for x, y in ((-1.0, -.52), (1.0, -.52), (-1.0, .72), (1.0, .72)): P.append(cyl(.06, .06, loc=(x, y, .24), v=6, col=k_brass, smooth=False))
+    def flange(x, y, z, r_): return cyl(r_ + .06, .08, loc=(x, y, z), v=14, col=k_brass, bevel=.015, seg=1, smooth=True, rings=1)
+    # vent stack (dark iron, brass bands, rain hat on struts)
+    P += [cyl(.26, 2.55, loc=(.62, .3, .22 + 1.275), v=16, col=IR, rings=3), flange(.62, .3, .27, .26), flange(.62, .3, 1.0, .26), flange(.62, .3, 2.05, .26),
+          lathe([(.26, 2.72), (.33, 2.8), (.33, 2.86), (.22, 2.86), (.22, 2.8)], loc=(.62, .3, 0), col=IR, seg=16, smooth=False),
+          cyl(.44, .22, loc=(.62, .3, 3.0), r2=.04, v=16, col=k_copper(4), smooth=False, bevel=.01)]
+    for k in range(3):
+        a = k / 3 * TAU; P.append(cyl(.022, .13, loc=(.62 + math.cos(a) * .26, .3 + math.sin(a) * .26, 2.92), v=5, col=IR))
+    # big copper riser with a handwheel valve, elbowing over into the stack
+    P += [cyl(.18, 1.95, loc=(-.62, .2, .22 + .975), v=16, col=k_copper(1), rings=3), flange(-.62, .2, .27, .18), flange(-.62, .2, 2.13, .18),
+          tube([(-.62, .2, 2.1), (-.62, .2, 2.32), (-.56, .2, 2.44), (-.44, .2, 2.5), (.4, .2, 2.5)], .18, col=k_copper(2), sides=16)]
+    P += [cyl(.13, .22, loc=(-.62, -.03, 1.25), rot=(R(90), 0, 0), v=12, col=k_brass, rings=1, bevel=.015), cyl(.03, .16, loc=(-.62, -.2, 1.25), rot=(R(90), 0, 0), v=6, col=IR),
+          tube([(-.62 + math.cos(a) * .22, -.3, 1.25 + math.sin(a) * .22) for a in (k / 20 * TAU for k in range(20))], .03, col=k_brass, closed=True, sides=6),
+          box((.44, .035, .035), (-.62, -.3, 1.25), col=k_brass, bevel=0, step=0), box((.035, .035, .44), (-.62, -.3, 1.25), col=k_brass, bevel=0, step=0),
+          cyl(.055, .07, loc=(-.62, -.3, 1.25), rot=(R(90), 0, 0), v=8, col=k_brass)]
+    # brass pipe with the pressure gauge, bending into the stack
+    P += [cyl(.12, 1.33, loc=(0, -.3, .22 + .665), v=14, col=k_brass, rings=2), flange(0, -.3, .27, .12), flange(0, -.3, 1.52, .12),
+          tube([(0, -.3, 1.5), (0, -.3, 1.64), (.07, -.22, 1.74), (.5, .2, 1.8)], .12, col=k_brass, sides=14)]
+    gz, gy = 1.05, -.6
+    P += [cyl(.03, .16, loc=(0, -.47, gz), rot=(R(90), 0, 0), v=6, col=k_brass), cyl(.2, .1, loc=(0, gy, gz), rot=(R(90), 0, 0), v=20, col=k_brass, bevel=.02, rings=1),
+          cyl(.168, .03, loc=(0, gy - .055, gz), rot=(R(90), 0, 0), v=20, col=tone(0xfff2d4, .02), mat='Glow', rings=1),
+          revolve([(.16, 0), (.205, 0), (.205, .035), (.165, .035)], loc=(0, gy - .05, gz), rot=(R(90), 0, 0), col=k_brass, seg=20, smooth=True),
+          cyl(.025, .02, loc=(0, gy - .078, gz), rot=(R(90), 0, 0), v=8, col=tone(0x1e1a1a, .02))]
+    for k in range(7):
+        ph = R(-135 + k * 45); P.append(decal(.016, .045, (math.sin(ph) * .125, gy - .072, gz + math.cos(ph) * .125), ph, tone(0x2a2024, .02)))
+    ph = R(40); P.append(box((.022, .012, .13), (math.sin(ph) * .05, gy - .08, gz + math.cos(ph) * .05), rot=(0, ph, 0), col=tone(0x9a2a22, .03), bevel=0, step=0))
+    # thin copper line at the back and a low return pipe with a lever valve at the front
+    P += [cyl(.08, 1.7, loc=(-.2, .62, .22 + .85), v=10, col=k_copper(6), rings=2), flange(-.2, .62, .27, .08), flange(-.2, .62, 1.88, .08),
+          tube([(-.2, .62, 1.85), (-.2, .62, 1.97), (-.3, .55, 2.04), (-.56, .28, 2.06)], .08, col=k_copper(7), sides=10),
+          tube([(-.62, .1, .62), (-.62, -.3, .62), (-.62, -.46, .52), (-.62, -.5, .32), (-.62, -.5, .2)], .09, col=k_copper(8), sides=10),
+          cyl(.12, .14, loc=(-.62, -.22, .62), rot=(R(90), 0, 0), v=10, col=k_brass, rings=1), beam((-.62, -.22, .74), (-.36, -.24, .84), .04, IR, h=.05, bevel=0)]
+    join('K_PipeStack', P, budget=4500)
+
+ROMAN = ('XII', 'I', 'II', 'III', 'IIII', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI')
+@prop_late
+def K_ClockFacade():   # narrow tall building front ~4 m wide x 9 m: big clock (roman numerals, hands at 10:10), brass trim, lit windows below. Front = -Y
+    P = []; stone = tone(KSTONE, .03); plaster = tone(KCREAM, .03, o=5); brick = tone(KBRICK, .045, o=2, sc=.6); wood = tone(KWOOD, .04); ink = tone(0x241c20, .02)
+    P += [box((4.06, 2.46, .3), (0, 0, .15), col=stone, bevel=.03, seg=1, step=0), box((4, 2.4, 2.8), (0, 0, 1.4), col=brick, bevel=.04, seg=1, step=1.0),
+          box((4.2, 2.6, .28), (0, 0, 2.86), col=stone, bevel=.03, seg=1, step=0), box((4.22, .04, .06), (0, -1.31, 2.86), col=k_brass, bevel=0, step=0),
+          box((3.84, 2.3, 4.5), (0, .05, 5.25), col=plaster, bevel=.04, seg=1, step=.8),
+          box((4.3, 2.7, .3), (0, 0, 7.62), col=stone, bevel=.04, seg=1, step=0), box((4.32, .04, .06), (0, -1.36, 7.62), col=k_brass, bevel=0, step=0)]
+    yw = -1.1
+    for sx in (-1, 1): P += [box((.36, .16, 4.5), (sx * 1.74, yw - .07, 5.25), col=stone, bevel=.03, seg=1, step=0), box((.42, .2, .12), (sx * 1.74, yw - .09, 7.4), col=k_brass, bevel=.015, seg=1, step=0)]
+    for k in range(11): P.append(box((.14, .1, .12), (-1.5 + k * .3, -1.2, 7.41), col=stone, bevel=0, step=0))   # dentils
+    # pediment with brass raking trim, a little gear and a finial; slate roof behind
+    P += [extrude([(-2.1, 0), (2.1, 0), (0, 1.05)], .5, loc=(0, -1.05, 7.77), rot=(0, 0, R(90)), col=stone, bevel=.02, cuts=1),
+          beam((-2.14, -1.32, 7.8), (0, -1.32, 8.87), .12, k_brass, h=.06, bevel=.01), beam((2.14, -1.32, 7.8), (0, -1.32, 8.87), .12, k_brass, h=.06, bevel=.01),
+          *cog(.34, .27, .09, 9, .1, k_brass, (0, -1.34, 8.17)), sph(.13, loc=(0, -1.05, 8.95), col=k_brass, sub=2), cyl(.03, .3, loc=(0, -1.05, 9.15), r2=.005, v=6, col=k_brass),
+          extrude([(-1.25, 0), (1.25, 0), (0, 1.0)], 4.0, loc=(0, .15, 7.77), col=tone(KSLATE, .04), bevel=.02, cuts=2)]
+    # ground floor: shop window, sign board, door with lit transom, step
+    P += k_window(-.6, -1.2, 1.42, 1.9, 1.4, True, frame=KWOOD, sill=True, bars=False)
+    for fx in (-.6 - .32, -.6 + .32): P.append(box((.05, .07, 1.4), (fx, -1.26, 1.42), col=wood, bevel=0, step=0))
+    P += [box((3.5, .12, .42), (0, -1.26, 2.47), col=tone(KSLATE, .03), bevel=.02, seg=1, step=0), box((3.56, .05, .05), (0, -1.33, 2.69), col=k_brass, bevel=0, step=0),
+          box((3.56, .05, .05), (0, -1.33, 2.25), col=k_brass, bevel=0, step=0),
+          box((.8, .08, 1.7), (1.3, -1.22, .3 + .85), col=wood, bevel=.015, seg=1, step=0), box((.28, .05, .62), (1.12, -1.27, .82), col=tone(0x5a3a28, .04), bevel=0, step=0),
+          box((.28, .05, .62), (1.48, -1.27, .82), col=tone(0x5a3a28, .04), bevel=0, step=0), box((.28, .05, .5), (1.12, -1.27, 1.6), col=tone(0x5a3a28, .04), bevel=0, step=0),
+          box((.28, .05, .5), (1.48, -1.27, 1.6), col=tone(0x5a3a28, .04), bevel=0, step=0), sph(.045, loc=(1.6, -1.29, 1.2), col=k_brass, sub=1),
+          box((.8, .06, .17), (1.3, -1.22, 2.115), col=k_glass(2.03, 2.2), mat='Glow', bevel=0, step=0), box((.92, .1, .05), (1.3, -1.25, 2.0), col=wood, bevel=0, step=0),
+          box((.12, .12, 1.95), (.84, -1.24, 1.275), col=stone, bevel=.01, seg=1, step=0), box((.12, .12, 1.95), (1.76, -1.24, 1.275), col=stone, bevel=.01, seg=1, step=0),
+          box((1.1, .42, .14), (1.3, -1.41, .07), col=stone, bevel=.02, seg=1, step=0)]
+    for fx in (-.9, .9): P += k_window(fx, yw, 3.82, .66, .8, True, frame=KWOOD, lintel=KSTONE)
+    # the clock
+    cz = 5.95; Cy = yw - .06; ax = (R(90), 0, 0)
+    P += [cyl(1.54, .06, loc=(0, yw - .03, cz), rot=ax, v=40, col=tone(0x2c3448, .03), rings=1),
+          revolve([(1.12, 0), (1.42, 0), (1.46, .09), (1.4, .18), (1.24, .2), (1.15, .13)], loc=(0, Cy, cz), rot=ax, col=k_brass, seg=48, smooth=True),
+          cyl(1.14, .08, loc=(0, Cy - .06, cz), rot=ax, v=40, col=tone(0xfff0c8, .015), mat='Glow', rings=1),
+          revolve([(.99, .1), (1.03, .1), (1.03, .112), (.99, .112)], loc=(0, Cy, cz), rot=ax, col=ink, seg=40, smooth=True),
+          revolve([(.6, .1), (.625, .1), (.625, .112), (.6, .112)], loc=(0, Cy, cz), rot=ax, col=ink, seg=32, smooth=True)]
+    yf = Cy - .106; gh, sw = .21, .034
+    def stroke(a, b):
+        a = V(a); b = V(b); d = b - a; m = (a + b) / 2
+        P.append(decal(sw, d.length + sw * .6, (m.x, yf - .002, m.y), math.atan2(d.x, d.y), ink))
+    for hr, txt in enumerate(ROMAN):
+        ph = hr / 12 * TAU; rd = V((math.sin(ph), math.cos(ph))); td = V((math.cos(ph), -math.sin(ph))); c0 = V((0, cz)) + rd * .8
+        wid = {'I': .05, 'V': .14, 'X': .14}; tot = sum(wid[ch] for ch in txt) + .03 * (len(txt) - 1); u = -tot / 2
+        P2 = lambda uu, vv: c0 + td * uu + rd * vv
+        for ch in txt:
+            if ch == 'I': stroke(P2(u + .025, -gh / 2), P2(u + .025, gh / 2))
+            elif ch == 'V': stroke(P2(u, gh / 2), P2(u + .07, -gh / 2)); stroke(P2(u + .14, gh / 2), P2(u + .07, -gh / 2))
+            else: stroke(P2(u, gh / 2), P2(u + .14, -gh / 2)); stroke(P2(u, -gh / 2), P2(u + .14, gh / 2))
+            u += wid[ch] + .03
+    hand_h = [(-.06, -.16), (.06, -.16), (.055, .28), (.13, .4), (0, .6), (-.13, .4), (-.055, .28)]
+    hand_m = [(-.045, -.2), (.045, -.2), (.035, .74), (0, .92), (-.035, .74)]
+    P += [slab(hand_h, 0, .025, ink, loc=(0, yf - .006, cz), rot=(R(90), R(305), 0), bevel=0),     # 10:10
+          slab(hand_m, 0, .025, ink, loc=(0, yf - .034, cz), rot=(R(90), R(60), 0), bevel=0),
+          cyl(.08, .07, loc=(0, yf - .07, cz), rot=ax, v=12, col=k_brass, rings=1)]
+    join('K_ClockFacade', P, budget=6500)
+
 # ======================================================================
 #  SKY RUINS
 # ======================================================================
@@ -1036,6 +1610,7 @@ def CT_Tower():
     join('CT_Tower', P, budget=5000)
 
 # ======================================================================
+BUILDERS.extend(LATE)
 for fn in BUILDERS:
     if ONLY and not any(fn.__name__.startswith(o) for o in ONLY): continue
     fn()
