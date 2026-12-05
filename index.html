@@ -5091,6 +5091,8 @@ if(window.THREE){
 </script>
 <script>
 "use strict";
+// scenery builders that the real-asset pass (Phase 10.10) assigns further down; the original procedural versions were removed
+var bigLeaf, leafMound, templeScatter, lpTree, lpRockCluster, lpLogAndMushrooms, lpForegroundLeafFan, lpCanopyArch, fallenLog;
 /* =========================================================================
    RUMBLE RUN — single-file 3D corridor platformer (Three.js r128)
    Systems: save · audio · input · scene · textures · particles · player
@@ -6061,32 +6063,6 @@ function trigger(d,fn){ World.triggers.push({z:Z(d), fired:false, fn}); }
 function updateTriggers(dt){ for(const t of World.triggers){ if(!t.fired && Player.pos.z<=t.z){ t.fired=true; try{ t.fn(); }catch(e){} } } }
 
 /* ---- scripted set-piece "wow moments" (visual-only, never block gameplay) ---- */
-function fxLogSwing(d){ const z=Z(d); const pivot=new THREE.Group(); pivot.position.set(-9,11,z); World.root.add(pivot);
-  const log=new THREE.Mesh(G.cyl, mat(0x6b4a2a,{map:TEX.wood(1,5)})); log.scale.set(0.8,9,0.8); log.rotation.z=Math.PI/2; log.position.set(8,0,0); pivot.add(log);
-  for(let i=0;i<5;i++){ const v=new THREE.Mesh(G.cyl,mat(0x2f7a30)); v.scale.set(0.05,rand(1,2),0.05); v.position.set(4+i*2,-0.6,rand(-0.3,0.3)); pivot.add(v); }
-  Game.camShake(0.35); let tt=0, boomed=false;
-  World.decos.push({mesh:pivot, fx:(dt)=>{ if(tt>2.4) return; tt+=dt;
-    pivot.rotation.z = (tt<1.4)? lerp(-1.25,0.55,Math.min(1,tt/1.4)) : lerp(0.55,0.2,Math.min(1,(tt-1.4)/1.0));
-    if(!boomed && tt>1.4){ boomed=true; Game.camShake(0.6); for(let i=0;i<12;i++) Particles.spawn(8,8,z,0x6b4a2a,1,{spd:6,life:0.7,grav:16}); } }});
-}
-function fxPillarCollapse(d){ const z=Z(d); const side=-1; const pivot=new THREE.Group(); pivot.position.set(side*7,0,z); World.root.add(pivot);
-  const col=new THREE.Mesh(G.box, mat(0xffffff,{map:TEX.stone(1,3)})); col.scale.set(1.5,8,1.5); col.position.set(0,4,0); pivot.add(col);
-  const cap=new THREE.Mesh(G.box, mat(0xa89472)); cap.scale.set(1.9,0.7,1.9); cap.position.set(0,8.2,0); pivot.add(cap);
-  Game.camShake(0.3); let tt=0, boomed=false;
-  World.decos.push({mesh:pivot, fx:(dt)=>{ if(tt>2.0) { pivot.visible=false; return; } tt+=dt;
-    if(tt<1.1){ pivot.rotation.z = -side*lerp(0,1.45,tt/1.1); }
-    else { const s=Math.max(0,1-(tt-1.1)/0.7); pivot.scale.setScalar(s);
-      if(!boomed){ boomed=true; Game.camShake(0.6); for(let i=0;i<16;i++) Particles.spawn(side*3,2,z,0xbfae8a,1,{spd:8,life:0.9,grav:18}); } } }});
-}
-function fxFloorLava(d){ const z=Z(d);
-  const lava=new THREE.Mesh(new THREE.BoxGeometry(9,0.5,11), new THREE.MeshBasicMaterial({color:0xff5a1a})); lava.position.set(0,-1.6,z); World.root.add(lava);
-  const glow=new THREE.Mesh(new THREE.BoxGeometry(11,0.1,13), new THREE.MeshBasicMaterial({color:0xff8a2a,transparent:true,opacity:0.4})); glow.position.set(0,-0.9,z); World.root.add(glow);
-  const pL=new THREE.Mesh(new THREE.BoxGeometry(4.6,0.5,11), mat(0xffffff,{map:TEX.metal(2,3)})); pL.position.set(-2.3,-0.25,z); World.root.add(pL);
-  const pR=new THREE.Mesh(new THREE.BoxGeometry(4.6,0.5,11), mat(0xffffff,{map:TEX.metal(2,3)})); pR.position.set(2.3,-0.25,z); World.root.add(pR);
-  Game.camShake(0.4); let tt=0;
-  World.decos.push({mesh:lava, fx:(dt)=>{ tt+=dt; const s=Math.min(1,tt/1.1); pL.position.x=-2.3-s*5.2; pR.position.x=2.3+s*5.2;
-    lava.position.y=-1.6+Math.sin(tt*5)*0.06; }});
-}
 
 /* world-coords: forward = -Z. data uses depth d (>=0 into level) -> z=-d */
 function Z(d){ return -d; }
@@ -6621,16 +6597,6 @@ function spawnLumen(x,y,z,kind){ kind=kind||'lumen';
   World.collectibles.push({mesh:apple,kind,t0:Math.random()*TAU,baseY:y,got:false,vy:0}); return apple;
 }
 function placeLumen(o){ spawnLumen(o.x||0, (o.y!=null?o.y:1.2), Z(o.d||0), o.kind||'lumen'); }
-function placeMask(x,d,y){
-  const g=new THREE.Group();
-  const matMask=new THREE.MeshStandardMaterial({color:0xffd700,emissive:0xffaa00,emissiveIntensity:0.6,roughness:.45,metalness:.08});
-  const body=new THREE.Mesh(new THREE.SphereGeometry(0.38,8,6),matMask); g.add(body);
-  const earL=new THREE.Mesh(new THREE.ConeGeometry(0.1,0.3,5),matMask); earL.position.set(-0.2,0.35,0); earL.rotation.z=0.4; g.add(earL);
-  const earR=new THREE.Mesh(new THREE.ConeGeometry(0.1,0.3,5),matMask); earR.position.set(0.2,0.35,0); earR.rotation.z=-0.4; g.add(earR);
-  g.position.set(x,y+1,Z(d)); World.root.add(g);
-  const maskItem={mesh:g,pos:{x,y:y+1,z:Z(d)},kind:'mask',collected:false,got:false,t0:Math.random()*TAU,baseY:y+1,userData:{kind:'mask'}};
-  World.collectibles.push(maskItem); return maskItem;
-}
 
 /* ---------------- enemies ---------------- */
 function createPolishedEnemyTurtleModel() {
@@ -7228,14 +7194,7 @@ function tree(x,z,scale){ scale=scale||1; const g=new THREE.Group();
   for(let i=0;i<3;i++){ const a=rand(0,TAU); const fr=new THREE.Mesh(G.cone, mat(0x357a32)); fr.scale.set(0.2*scale,1.9*scale,0.2*scale);
     fr.position.set(Math.cos(a)*1.7*scale, cy*0.92, Math.sin(a)*1.7*scale); fr.rotation.z=Math.cos(a)*0.7; fr.rotation.x=Math.sin(a)*0.7; g.add(fr); }
   g.position.set(x,0,z); World.root.add(g); World.decos.push({mesh:g,sway:rand(0,TAU)}); }
-function bigLeaf(x,z,s=1){ const g=new THREE.Group();
-  for(let i=0;i<4;i++){ const a=i/4*TAU+rand(-0.3,0.3); const lf=new THREE.Mesh(G.cone, mat([0x2f8a3c,0x247a30,0x3fa14a][i%3]));
-    lf.scale.set(0.9*s,0.12*s,1.7*s); lf.position.set(Math.cos(a)*0.6*s,0.7*s+rand(0,0.4),Math.sin(a)*0.6*s); lf.rotation.x=Math.PI/2-0.5; lf.rotation.y=a; g.add(lf); }
-  g.position.set(x,0,z); World.root.add(g); World.decos.push({mesh:g,sway:rand(0,TAU)}); }
 // lightweight foliage clump for dense backdrops (2 meshes) — keeps draw calls reasonable
-function leafMound(x,z,h){ h=h||rand(3,6); const tr=new THREE.Mesh(G.cyl, mat(0x5a3a22)); tr.scale.set(0.5,h,0.5); tr.position.set(x,h/2,z); World.root.add(tr);
-  const cn=new THREE.Mesh(G.sph, mat([0x1f6b2a,0x2f8a3c,0x256f2c,0x2a8038][(Math.random()*4)|0])); const s=rand(2.4,4.2);
-  cn.scale.set(s,s*0.8,s); cn.position.set(x,h+s*0.3,z); cn.castShadow=true; World.root.add(cn); }
 function rock(x,z,s){ s=s||1; const m=new THREE.Mesh(new THREE.DodecahedronGeometry(1,0), mat(0x8a8276));
   m.scale.set(s,s*0.8,s); m.position.set(x,s*0.4,z); m.rotation.y=rand(0,TAU); m.castShadow=true; m.receiveShadow=true; World.root.add(m); }
 function pillar(x,z,h){ h=h||7; const g=new THREE.Group(); const col=new THREE.Mesh(G.cyl, mat(0xb8ad90));
@@ -7464,22 +7423,6 @@ function visualThemeBedStrip(x,z,len=7,w=7,texFn=TEX.dirt,color=0xffffff,y=-0.03
   m.receiveShadow=true;
   World.root.add(m);
   return m;
-}
-function templeScatter(x,z,s=1){
-  const g=new THREE.Group();
-  const base=new THREE.Mesh(G.box, mat(0xbfa071,{map:TEX.stone()}));
-  base.scale.set(rand(.9,1.8)*s,rand(.18,.35)*s,rand(.9,1.8)*s);
-  base.position.y=base.scale.y/2;
-  base.rotation.y=rand(0,TAU);
-  base.castShadow=true; base.receiveShadow=true; g.add(base);
-  if(Math.random()<0.55){
-    const shard=new THREE.Mesh(G.cyl, mat(0x9a8f78,{map:TEX.stone()}));
-    shard.scale.set(rand(.18,.35)*s,rand(.7,1.8)*s,rand(.18,.35)*s);
-    shard.position.set(rand(-.55,.55)*s,shard.scale.y/2+.15*s,rand(-.55,.55)*s);
-    shard.rotation.z=rand(-.35,.35);
-    shard.castShadow=true; g.add(shard);
-  }
-  g.position.set(x,0,z); World.root.add(g); World.decos.push({mesh:g,sway:rand(0,TAU)});
 }
 function factoryScatter(x,z,s=1){
   const g=new THREE.Group();
@@ -7792,7 +7735,6 @@ const RealZipNature = { proto:{}, texture:{}, material:{}, enabled:false, built:
 
 function rzHash(n){ return Math.sin(n*12.9898)*43758.5453123 - Math.floor(Math.sin(n*12.9898)*43758.5453123); }
 function rzRange(seed,a,b){ return a+(b-a)*rzHash(seed); }
-function rzSide(i){ return i%2===0?-1:1; }
 function rzColorByMaterial(name){
   name=(name||'').toLowerCase();
   if(name.includes('bark')||name.includes('wood')||name.includes('trunk')) return 0x7b4c25;
@@ -8055,104 +7997,14 @@ const rrProceduralGrassTuftFallback = grassTuft;
 const rrProceduralFlowerPatchFallback = flowerPatch;
 const rrProceduralFernFallback = fern;
 const rrProceduralMushroomFallback = mushroom;
-function rrBankX(x,lo=6.45,hi=9.35){ const side=x<0?-1:1; return side*clamp(Math.abs(x),lo,hi); }
-function rrSeedFromXZ(x,z,s=1){ return Math.abs(Math.floor((x*181.3 + z*73.7 + s*1009.9))) % 100000; }
-
-jungleBush = function realZipBushReplacement(x,z,s=1){
-  const seed=rrSeedFromXZ(x,z,s), bx=rrBankX(x,6.45,9.15);
-  const main = rzHash(seed) < 0.45 ? 'bushFlowers' : 'bush';
-  const added = rzAddCluster([
-    {key:main,scale:0.58*s,x:0,z:0},
-    {key:'grassTall',scale:0.45*s,x:rzRange(seed+1,-.55,.55),z:rzRange(seed+2,-.45,.45)},
-    {key:'grassShort',scale:0.60*s,x:rzRange(seed+3,-.65,.65),z:rzRange(seed+4,-.55,.55)},
-    {key:'plant1',scale:0.24*s,x:rzRange(seed+5,-.45,.45),z:rzRange(seed+6,-.45,.45)}
-  ],bx,z,1.35*s,false,seed);
-  if(added){
-    added.name='REAL_ZIP_BUSH_REPLACEMENT_'+main;
-    added.userData.realZipAsset=main;
-    added.userData.replacesOldBush=true;
-    return added;
-  }
-  // Do not draw the old sphere-bush if real assets are available but this spot is blocked.
-  if(RealZipNature && RealZipNature.enabled) return null;
-  return rrProceduralJungleBushFallback(bx,z,s);
-};
-
-grassTuft = function realZipGrassReplacement(x,z,s=1){
-  const seed=rrSeedFromXZ(x,z,s), bx=rrBankX(x,6.28,9.35);
-  const key = rzHash(seed) < .55 ? 'grassTall' : 'grassShort';
-  const added = rzAddModel(key,bx,z,0.52*s,0.65,false,0,seed);
-  if(added){ added.name='REAL_ZIP_GRASS_REPLACEMENT_'+key; added.userData.replacesOldGrass=true; return added; }
-  if(RealZipNature && RealZipNature.enabled) return null;
-  return rrProceduralGrassTuftFallback(bx,z,s);
-};
-
-flowerPatch = function realZipFlowerReplacement(x,z,s=1){
-  const seed=rrSeedFromXZ(x,z,s), bx=rrBankX(x,6.35,9.2);
-  const added = rzAddCluster([
-    {key:'flower',scale:0.42*s,x:0,z:0},
-    {key:'clover',scale:0.62*s,x:rzRange(seed+1,-.45,.45),z:rzRange(seed+2,-.35,.35)},
-    {key:'grassShort',scale:0.42*s,x:rzRange(seed+3,-.5,.5),z:rzRange(seed+4,-.4,.4)}
-  ],bx,z,0.95*s,false,seed);
-  if(added){ added.name='REAL_ZIP_FLOWER_PATCH_REPLACEMENT'; added.userData.replacesOldFlowers=true; return added; }
-  if(RealZipNature && RealZipNature.enabled) return null;
-  return rrProceduralFlowerPatchFallback(bx,z,s);
-};
-
-fern = function realZipFernReplacement(x,z,s=1){
-  const seed=rrSeedFromXZ(x,z,s), bx=rrBankX(x,6.35,9.25);
-  const added = rzAddModel('fern',bx,z,0.17*s,0.75,false,0,seed);
-  if(added){ added.name='REAL_ZIP_FERN_REPLACEMENT'; added.userData.replacesOldFern=true; return added; }
-  if(RealZipNature && RealZipNature.enabled) return null;
-  return rrProceduralFernFallback(bx,z,s);
-};
-
-mushroom = function realZipMushroomReplacement(x,z,s=1){
-  const seed=rrSeedFromXZ(x,z,s), bx=rrBankX(x,6.35,8.9);
-  const added = rzAddModel('mushroom',bx,z,0.36*s,0.55,false,0,seed);
-  if(added){ added.name='REAL_ZIP_MUSHROOM_REPLACEMENT'; added.userData.replacesOldMushroom=true; return added; }
-  if(RealZipNature && RealZipNature.enabled) return null;
-  return rrProceduralMushroomFallback(bx,z,s);
-};
 
 
-function lpTree(x,z,s=1,variant=0){
-  const cleanup = window.RR_REPLACED_ASSET_CLEANUP || {};
-  const currentLevel = (typeof Game!=='undefined' && typeof LEVELS!=='undefined' && LEVELS && LEVELS[Game.levelIdx]) ? LEVELS[Game.levelIdx] : null;
-  if(cleanup.removeJungleWallTrees && currentLevel && currentLevel.kind==='jungle') return null;
-  const g=new THREE.Group();
-  const trunk=new THREE.Mesh(G.cyl,mat(0x7a4a24,{map:TEX.wood(1,2)}));
-  trunk.scale.set(0.28*s,1.7*s,0.28*s); trunk.position.y=1.05*s; trunk.castShadow=true; g.add(trunk);
-  if(variant%3===0){
-    for(let i=0;i<3;i++){
-      const crown=new THREE.Mesh(G.cone,mat([0x2f8a3c,0x3fa64a,0x58bd59][i]));
-      crown.scale.set((1.35-i*.18)*s,(1.55-i*.08)*s,(1.35-i*.18)*s);
-      crown.position.y=(2.05+i*.78)*s; crown.rotation.y=rand(0,TAU); crown.castShadow=true; crown.receiveShadow=true; g.add(crown);
-    }
-  }else{
-    for(let i=0;i<5;i++){
-      const crown=new THREE.Mesh(G.sph,mat([0x1f7a35,0x2f9b43,0x49ad4f,0x6ac45f][i%4]));
-      crown.scale.set(rand(.95,1.45)*s,rand(.7,1.05)*s,rand(.85,1.35)*s);
-      crown.position.set(rand(-.7,.7)*s,(2.1+rand(.25,1.0))*s,rand(-.55,.55)*s);
-      crown.castShadow=true; crown.receiveShadow=true; g.add(crown);
-    }
-  }
-  return addNatureGroupSafely(g,x,z,1.8*s);
-}
 
-function lpRockCluster(x,z,s=1){
-  const g=new THREE.Group();
-  const cols=[0x6f735d,0x80856d,0x565c49,0x8b866f];
-  const n=3+Math.floor(rand(0,3));
-  for(let i=0;i<n;i++){
-    const rock=new THREE.Mesh(new THREE.DodecahedronGeometry(1,0),mat(cols[i%cols.length],{map:TEX.stone()}));
-    rock.scale.set(rand(.45,1.05)*s,rand(.28,.72)*s,rand(.42,1.0)*s);
-    rock.position.set(rand(-.9,.9)*s,rock.scale.y*.55,rand(-.8,.8)*s);
-    rock.rotation.set(rand(-.15,.15),rand(0,TAU),rand(-.15,.15));
-    rock.castShadow=true; rock.receiveShadow=true; g.add(rock);
-  }
-  return addNatureGroupSafely(g,x,z,1.2*s);
-}
+
+
+
+
+
 
 function lpFlowerMeadow(x,z,s=1){
   const g=new THREE.Group();
@@ -8170,84 +8022,9 @@ function lpFlowerMeadow(x,z,s=1){
   return addNatureGroupSafely(g,x,z,1.0*s);
 }
 
-function lpLogAndMushrooms(x,z,s=1){
-  const g=new THREE.Group();
-  const log=new THREE.Mesh(G.cyl,mat(0x6b4a2a,{map:TEX.wood(1,3)}));
-  log.scale.set(.32*s,1.65*s,.32*s); log.rotation.x=Math.PI/2; log.rotation.z=rand(-.38,.38); log.position.y=.42*s; log.castShadow=true; g.add(log);
-  const moss=new THREE.Mesh(G.cyl,mat(0x3a8a3c));
-  moss.scale.set(.34*s,.7*s,.34*s); moss.rotation.copy(log.rotation); moss.position.set(0,.55*s,0); g.add(moss);
-  for(let i=0;i<4;i++){
-    const st=new THREE.Mesh(G.cyl,mat(0xf2e9d0)); st.scale.set(.045*s,.18*s,.045*s); st.position.set(rand(-.9,.9)*s,.18*s,rand(-.55,.55)*s); g.add(st);
-    const cap=new THREE.Mesh(G.sph,mat(i%2?0xffce4b:0xd83a2a)); cap.scale.set(.14*s,.08*s,.14*s); cap.position.set(st.position.x,.38*s,st.position.z); g.add(cap);
-  }
-  return addNatureGroupSafely(g,x,z,1.4*s);
-}
 
-function lpForegroundLeafFan(x,z,s=1){
-  const g=new THREE.Group();
-  for(let i=0;i<7;i++){
-    const leaf=new THREE.Mesh(G.sph,mat([0x1f7a35,0x2f9b43,0x47b95a][i%3]));
-    leaf.scale.set(.18*s,rand(.85,1.45)*s,.065*s);
-    leaf.position.set(Math.cos(i/7*TAU)*.38*s,.58*s,Math.sin(i/7*TAU)*.26*s);
-    leaf.rotation.z=rand(-.7,.7); leaf.rotation.y=i/7*TAU; leaf.castShadow=true; g.add(leaf);
-  }
-  return addNatureGroupSafely(g,x,z,1.1*s);
-}
 
-function lpCanopyArch(d,s=1){
-  const cleanup = window.RR_REPLACED_ASSET_CLEANUP || {};
-  const currentLevel = (typeof Game!=='undefined' && typeof LEVELS!=='undefined' && LEVELS && LEVELS[Game.levelIdx]) ? LEVELS[Game.levelIdx] : null;
-  if(cleanup.removeJungleWallTrees && currentLevel && currentLevel.kind==='jungle') return null;
-  // The trunks stay outside the lane; the canopy is high enough not to hide Rumble.
-  const z=Z(d); const g=new THREE.Group();
-  for(const sx of[-1,1]){
-    const trunk=new THREE.Mesh(G.cyl,mat(0x6b4a2a,{map:TEX.wood(1,3)}));
-    trunk.scale.set(.42*s,4.4*s,.42*s); trunk.position.set(sx*6.9,3.1*s,0); trunk.rotation.z=-sx*.18; g.add(trunk);
-    for(let k=0;k<3;k++){
-      const c=new THREE.Mesh(G.sph,mat([0x1f7a35,0x2f9b43,0x48ae4f][k]));
-      c.scale.set((1.65-k*.15)*s,(.9-k*.06)*s,(1.25-k*.08)*s);
-      c.position.set(sx*(4.9-k*.9),6.2*s+rand(-.25,.25),rand(-.45,.45)); c.castShadow=true; g.add(c);
-    }
-  }
-  const vine=new THREE.Mesh(G.cyl,mat(0x246b32)); vine.scale.set(.045*s,5.0*s,.045*s); vine.rotation.z=Math.PI/2; vine.position.set(0,5.25*s,0); g.add(vine);
-  return addNatureGroupSafely(g,0,z,6.0,true);
-}
 
-function addLowPolyNaturePackStyleJungleLayer(L,len){
-  if(!LOW_POLY_NATURE_VISUALS || !L || L.kind!=='jungle') return;
-  const D=densScale ? densScale() : 1;
-  const step = Math.max(12, Math.round(10 / Math.max(.22,D)));
-  // Continuous side clusters: denser than before but all outside |x| 6.15.
-  for(let d=-4; d<len+10; d+=step){
-    for(const side of[-1,1]){
-      const x=side*rand(7.1,12.8), z=Z(d+rand(-2.2,2.2));
-      const roll=Math.random();
-      if(roll<.24) lpRockCluster(x,z,rand(.75,1.35));
-      else if(roll<.50) lpForegroundLeafFan(x,z,rand(.8,1.45));
-      else if(roll<.73) lpFlowerMeadow(x,z,rand(.65,1.1));
-      else lpLogAndMushrooms(x,z,rand(.75,1.2));
-    }
-  }
-  // Tall silhouettes set farther back so the path reads clearly from the chase camera.
-  for(let i=0;i<Math.round(18*D);i++){
-    const side=Math.random()<.5?-1:1;
-    lpTree(side*rand(9.0,16.5),Z(rand(-8,len+14)),rand(.95,1.85),i);
-  }
-  // Hand-placed composition beats for Jungle Run: obvious but high/side-only.
-  if(L.focus==='basic'){
-    [18,58,104].forEach((d,i)=>{ if(i===0||D>.3) lpCanopyArch(d, i%2?0.86:.92); });
-    const beats=[[-7.4,18,1.05],[7.8,48,1.0],[-7.6,82,1.1],[8.0,118,1.05]];
-    beats.forEach((p,i)=>{ if(i===0||rzHash(9100+i)<D) lpForegroundLeafFan(p[0],Z(p[1]),p[2]); });
-  }
-  if(L.focus==='bounce'){
-    [18,44,76,108,132].forEach((d,i)=>{ lpTree(-10.5,Z(d),1.25+i*.04,i); lpTree(10.5,Z(d+6),1.15+i*.03,i+1); });
-    [30,66,100].forEach(d=>lpCanopyArch(d,.82));
-  }
-  if(L.focus==='chase'){
-    [14,40,70,104,134].forEach(d=>{ lpRockCluster(-7.4,Z(d),1.35); lpRockCluster(7.5,Z(d+8),1.2); });
-    [24,58,92,126].forEach(d=>lpCanopyArch(d,.78));
-  }
-}
 /* ===== End Phase 10.2 Low Poly Nature Pack-style jungle enrichment ===== */
 
 
@@ -8261,8 +8038,6 @@ function fern(x,z,s=1){ const g=new THREE.Group();
   for(let i=0;i<6;i++){ const a=i/6*TAU; const fr=new THREE.Mesh(G.cone, mat([0x2f8a3c,0x49b257][i&1])); fr.scale.set(0.1*s,rand(0.8,1.3)*s,0.1*s);
     fr.position.set(Math.cos(a)*0.3*s,0.5*s,Math.sin(a)*0.3*s); fr.rotation.z=Math.cos(a)*0.5; fr.rotation.x=Math.sin(a)*0.5; g.add(fr);}
   g.position.set(x,0,z); World.root.add(g); World.decos.push({mesh:g,sway:rand(0,TAU)}); }
-function fallenLog(x,z,len=4){ const m=new THREE.Mesh(G.cyl, mat(0x6b4a2a,{map:TEX.wood(1,Math.max(1,len/2))})); m.scale.set(0.5,len,0.5); m.rotation.x=Math.PI/2; m.rotation.z=rand(-0.3,0.3); m.position.set(x,0.5,z); m.castShadow=true; World.root.add(m);
-  const moss=new THREE.Mesh(G.cyl, mat(0x3a8a3c)); moss.scale.set(0.54,len*0.5,0.54); moss.rotation.copy(m.rotation); moss.position.set(x,0.64,z); World.root.add(moss); }
 function lilyPad(x,z,s=1){ const m=new THREE.Mesh(new THREE.CircleGeometry(0.6*s,8), mat(0x2f9b43)); m.rotation.x=-Math.PI/2; m.position.set(x,0.05,z); World.root.add(m); }
 function jungleArch(x,z){ const g=new THREE.Group();
   for(const sx of[-6,6]){ const leg=new THREE.Mesh(G.box, mat(0x9a8f78,{map:TEX.stone(1,3)})); leg.scale.set(1.3,8,1.3); leg.position.set(sx,4,0); leg.castShadow=true; g.add(leg);}
@@ -8396,14 +8171,6 @@ function addCheckpoint(d,x,topY){ elevCrate('checkpoint',x||0,d,topY||0); }
 // pathBend: shifts the path laterally from x=0 to xTarget over a short transition section,
 // then runs a straight section at xTarget. Creates the feeling of turning a corner.
 // a=start depth, b=end depth, xTarget=lateral offset, topY, tex, color, width
-function pathBend(a,b,xTarget,topY=0,tex=TEX.grass,color=0xffffff,width=9){
-  const MID=Math.round((a+b)/2);
-  const xOff=xTarget*0.5;
-  // transition segment: angled, half-offset
-  makePlatform({d:(a+MID)/2, x:xOff, y:topY-1, w:width+Math.abs(xOff)*0.6, h:2, dep:(MID-a), tex, color});
-  // settled segment: full offset
-  makePlatform({d:(MID+b)/2, x:xTarget, y:topY-1, w:width, h:2, dep:(b-MID), tex, color});
-}
 // pathDrop: drops the path by dropAmt over a short ramp, giving an elevation change feel.
 // The player visually "falls" to a lower level before continuing.
 function pathDrop(a,b,topY=0,dropAmt=1.2,tex=TEX.grass,color=0xffffff,width=9){
@@ -8415,11 +8182,6 @@ function pathDrop(a,b,topY=0,dropAmt=1.2,tex=TEX.grass,color=0xffffff,width=9){
   makePlatform({d:(MID+b)/2, x:0, y:(topY-dropAmt)-1, w:width, h:2, dep:(b-MID), tex, color});
 }
 // pathCorner: combines a bend and a drop for a full "turn the corner downhill" moment
-function pathCorner(a,b,xTarget,topY=0,dropAmt=0.8,tex=TEX.grass,color=0xffffff,width=9){
-  const MID=Math.round((a+b)/2);
-  makePlatform({d:(a+MID)/2, x:xTarget*0.5, y:topY-1, w:width+2, h:2+dropAmt*0.5, dep:(MID-a), tex, color});
-  makePlatform({d:(MID+b)/2, x:xTarget, y:(topY-dropAmt)-1, w:width, h:2, dep:(b-MID), tex, color});
-}
 
 
 /* ===== Phase 10.9 audit fix: final real ZIP asset replacement layer =====
@@ -8584,12 +8346,6 @@ function pathCorner(a,b,xTarget,topY=0,dropAmt=0.8,tex=TEX.grass,color=0xffffff,
     ],bx,z,1.35,false,seed,'REAL_ZIP_FINAL_NO_SIDEWAYS_TREE_LOG_REPLACEMENT') || rrFNoOldFallback();
   };
 
-  window.RUMBLE_REAL_ASSET_REPLACEMENT_AUDIT={
-    phase:'10.10',
-    status:'main nature placeholders redirected to real embedded ZIP meshes; imported trees forced upright and sideways dead-tree log substitute removed',
-    replaced:['tree','leafMound','bigLeaf','rock','templeScatter','jungleBush','grassTuft','flowerPatch','fern','mushroom','fallenLog(no sideways dead-tree substitute)','lpTree','lpRockCluster','lpFlowerMeadow','lpForegroundLeafFan','lpLogAndMushrooms','lpCanopyArch'],
-    intentionallyKeptProcedural:['hangingVines','lilyPad','jungleArch','torch','pillar','statue','brazier','factoryScatter','factory/mechanical props']
-  };
 })();
 /* ===== Phase 10.10 upright-tree fix: no tree sway, no sideways dead-tree log substitutes ===== */
 /* ===== End Phase 10.9 audit fix ===== */
@@ -8666,10 +8422,6 @@ function kdAddModel(key,x,z,scale=1,r=1.25,allowCenter=false,y=0,seed=1,ry=null)
   World.root.add(g);
   World.decos.push({mesh:g,noSway:true,keepUpright:true,sway:0});
   return g;
-}
-function kdAttachModel(parent,key,scale=1,y=0,seed=1,ry=null){
-  if(!parent) return null; const g=kdClone(key,scale,seed); if(!g) return null;
-  if(ry!==null) g.rotation.y=ry; g.position.y=y; g.name='KAYKIT_ATTACHED_'+key; kdMarkVisual(g); parent.add(g); return g;
 }
 function kdWallSegment(x,z,topY,side,variant,seed){
   const key=variant || (rzHash(seed)<.24?'wall_broken':(rzHash(seed+2)<.42?'wall_cracked':(rzHash(seed+4)<.54?'wall_arched':'wall')));
@@ -8760,14 +8512,6 @@ makeHazard = function kayKitHazardVisualReplacement(o){
 };
 
 // Add optional real KayKit crate/barrel props to temple side dressing only; gameplay crates are unchanged.
-window.RUMBLE_KAYKIT_DUNGEON_AUDIT={
-  phase:'10.11',
-  source:'KayKit_DungeonRemastered_1.1_FREE.zip real embedded glTF/bin/png assets',
-  assets:Object.keys(KAYKIT_DUNGEON_ASSET_DATA),
-  upgraded:['Ancient Temple levels','Sky Ruins side dressing'],
-  replacedProcedural:['pillar','torch','templeWall side modules','temple spike hazard visual mesh'],
-  gameplayUnchanged:['player','enemies','collectibles','checkpoints','crate logic','collision platforms','hazard damage logic','factory levels']
-};
 /* ===== End Phase 10.11 KayKit Dungeon Remastered temple/ruins upgrade ===== */
 
 function worldDecor(L,len){
@@ -10011,8 +9755,6 @@ function buildCampaignLevel(idx,L){
 }
 
 /* helper: continuous ground from depth a to b (with optional gap list) */
-function groundRun(a,b,tex,color,width){ width=width||9;
-  makePlatform({d:(a+b)/2, x:0, y:-1, w:width, h:2, dep:(b-a), tex,color}); }
 
 /* ---------- Platformer level-design helpers: readable signs, reward arcs, and crate puzzles ---------- */
 const levelSignTextureCache={};
@@ -10028,18 +9770,6 @@ function levelSign(d,label,x=0,color=0xffce4b){
   const textPlane=new THREE.Mesh(new THREE.PlaneGeometry(2.25,.62), new THREE.MeshBasicMaterial({map:tx,transparent:true,side:THREE.DoubleSide})); textPlane.position.set(0,1.56,.09); g.add(textPlane);
   g.position.set(x,0,Z(d)); add(g); return g;
 }
-function rewardTrail(x0,x1,d,y=1.35,count=5,kind='lumen'){
-  for(let i=0;i<count;i++){ const t=count===1?0:i/(count-1); placeLumen({x:lerp(x0,x1,t),d:d+i*1.2,y:y+Math.sin(t*Math.PI)*.55,kind}); }
-}
-function verticalReward(x,d,y0=1.4,count=4,dy=.9,kind='lumen'){
-  for(let i=0;i<count;i++) placeLumen({x,d,y:y0+i*dy,kind:i===count-1&&kind==='relic'?'relic':'lumen'});
-}
-function crateRow(d,types,xs=[-2,0,2],y=.8){ xs.forEach((x,i)=>makeCrate({x,d,type:types[i%types.length],y})); }
-function safeLandingDustMarker(x,d,w=3){
-  const m=new THREE.Mesh(new THREE.CircleGeometry(w,18), new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.12,side:THREE.DoubleSide}));
-  m.rotation.x=-Math.PI/2; m.position.set(x,0.04,Z(d)); add(m); return m;
-}
-function challengeBanner(d,text){ levelSign(d,text,-4.9,0x3fd6c0); levelSign(d,text,4.9,0xffce4b); }
 
 
 /* ---------------- LEVEL 1: JUNGLE ---------------- */
@@ -11150,7 +10880,7 @@ function enableLevelSelectHardScroll(){
 }
 
 function wireUI(){
-  const TEST_ALL_LEVELS_UNLOCKED=true; save.unlocked=LEVELS.length; persist();
+   save.unlocked=LEVELS.length; persist();
   $('playBtn').onclick=()=>{ Audio2.init(); Game.start(0); };
   $('levelsBtn').onclick=()=>{ buildLevelGrid(); enableLevelSelectHardScroll(); Game.showScreen('levels'); setTimeout(()=>{ const g=$('levelGrid'); if(g) g.scrollTop=0; },0); };
   $('settingsBtn').onclick=()=>Game.showScreen('settings');
@@ -11232,11 +10962,6 @@ function initVfxPanel(){
    scenery/background/side-bank/tree systems and platform texture skins.
    ============================================================================ */
 (function installRR4305PlatformsOnlyPatch(){
-  window.RR_PLATFORMS_ONLY_SAFE = true;
-  window.RR_ASSETS = Object.freeze({});
-  window.RR_ASSET_URL = function(){ return ''; };
-  window.RR_CHECK_HOSTED_ASSETS = async function(){ return {}; };
-  window.loadAztecAssetPack = async function(){ return null; };
 
   function stripMaterial(m){
     if(!m) return;
@@ -11347,20 +11072,7 @@ function initVfxPanel(){
     }
     var grade=document.getElementById('gameGrade'); if(grade) grade.classList.add('hidden');
     var cinema=document.getElementById('cinemaFx'); if(cinema) cinema.style.display='none';
-    window.RR4305_LAST_STRIP_AUDIT = auditPlatformsOnly();
   }
-  function auditPlatformsOnly(){
-    var out={meshes:0,platforms:0,solids:0,crates:0,enemies:0,collectibles:0,decors:0,bgAnims:0,textureMaps:0};
-    try{
-      if(World){
-        out.solids=(World.solids||[]).length; out.crates=(World.crates||[]).length; out.enemies=(World.enemies||[]).length; out.collectibles=(World.collectibles||[]).length;
-        out.decors=(World.decos||[]).length; out.bgAnims=(World.bgAnims||[]).length;
-      }
-      if(scene){ scene.traverse(function(o){ if(o.isMesh){ out.meshes++; if(o.name==='RR4305_FLAT_GAMEPLAY_PLATFORM') out.platforms++; const ms=Array.isArray(o.material)?o.material:[o.material]; ms.forEach(function(m){ if(m&&m.map) out.textureMaps++; }); } }); }
-    }catch(e){}
-    return out;
-  }
-  window.RR4305_AUDIT = auditPlatformsOnly;
 
   if(typeof buildLevel === 'function' && !buildLevel.__rr4305PlatformsOnly){
     const originalBuildLevel = buildLevel;
@@ -11742,15 +11454,6 @@ const glowMatCache={};
 function glowMat(c){ if(glowMatCache[c]) return glowMatCache[c]; const m=new THREE.MeshStandardMaterial({color:0x111111,emissive:new THREE.Color(c).convertSRGBToLinear(),emissiveIntensity:2.2,roughness:.4}); m.userData.rr44=true; return glowMatCache[c]=m; }
 
 // EDGE TRIM: Blender pieces (roots, icicles, moss, rivets...) along the edges of static platforms, purely visual
-function rrTrims(theme){ const NK=window.RR_NKIT, B=window.RR_nkitBuild;
-  const name={jungle:'Trim_Grass',temple:'Trim_Stone',citadel:'Trim_Stone',factory:'Trim_Metal',clock:'Trim_Metal',sky:'Trim_Cloud',core:'Trim_Lava',crystal:'Trim_Crystal',frost:'Trim_Ice',marsh:'Trim_Moss'}[theme];
-  if(!NK||!B||!name||!NK.parts[name]) return 0; const P=[], q=qual(); if(q==='low'&&name==='Trim_Cloud') return 0;
-  const cap=q==='low'?260:q==='med'?900:2400, maxD=q==='low'?10:q==='med'?18:40, seg=q==='low'?2.6:1.9;
-  (World.solids||[]).forEach(s=>{ if(!s||!s.mesh||!s.mesh.userData.rr44Skinned||s.kind==='moving'||s.kind==='falling'||s.kind==='crate') return;
-    const c=s.c||s.mesh.position, hx=s.h.x, hz=s.h.z, top=c.y+s.h.y; if(hx<.6||hz<.6||s.h.y<.2||Math.max(hx,hz)*2>maxD) return;
-    const edge=(x0,z0,dx,dz,L,ry)=>{ const n=Math.max(1,Math.round(L/seg)); for(let i=0;i<n;i++){ const t=(i+.5)/n-.5; P.push([name,x0+dx*t*L,top-.03,z0+dz*t*L,Math.min(1.3,(L/n)/2),ry]); } };
-    edge(c.x+hx,c.z,0,1,hz*2,Math.PI/2); edge(c.x-hx,c.z,0,1,hz*2,-Math.PI/2); edge(c.x,c.z+hz,1,0,hx*2,0); edge(c.x,c.z-hz,1,0,hx*2,Math.PI); });
-  if(P.length>cap) P.length=cap; return B(P); }
 // DISTANT BACKDROPS: Blender skyline silhouettes per world, faded toward the horizon colour, behind the ridges
 const BACK_GEO={};
 function rrBackdrops(theme,grp,th,len){ const NK=window.RR_NKIT, bk=NK&&NK.parts['Back_'+theme]; if(!bk) return;
@@ -12696,7 +12399,6 @@ function dressLevel(idx){
   ['gameGrade','cinemaFx'].forEach(id=>{ const el=document.getElementById(id); if(el) el.style.display='none'; });
   applyQuality();
   applyGrade(th);
-  window.RR44_LAST_DRESS={level:L.name,theme,platforms:(World.solids||[]).filter(s=>s.mesh&&s.mesh.userData.rr44Skinned).length,crates:(World.crates||[]).length,apples:(World.collectibles||[]).length};
 }
 RR.dressLevel=dressLevel;
 console.info('[Rumble Run] 44.00 visual overhaul installed');
@@ -12867,7 +12569,6 @@ A.stopMusic=function(){ if(this.musicTimer){ clearInterval(this.musicTimer); thi
 
 /* ---------------- sound effects ---------------- */
 let comboN=0, comboT=0;
-const PENTA=[0,2,4,7,9,12,14,16,19,21,24];
 A.blip=function(freq,dur,type='square',vol=.5,slide=0){ if(!live()) return; osc(type,freq,now(),dur,this.sfxGain,{vol:vol*.6,slide:slide?Math.max(40,freq+slide)/freq:0}); };
 A.noise=function(dur,vol=.4,f=1200){ if(!live()) return; noise(now(),dur,this.sfxGain,{vol,f}); };
 A.jump=function(){ if(!live()) return; const t=now(), d=this.sfxGain, p=jit(1,.05);
@@ -14477,7 +14178,7 @@ buildLevel_1_1_LumenTrail=function(L){ const len=760;
     apples(-7.6,218,-7.6,223,3.6,2); apples(-9.2,228,-9.2,234,4.4,3);
     campaignRelic(sx,240.2,4.4); elevCrate('basic',sx-1.6,238,4.4); elevCrate('basic',sx+1.6,238,4.4);
     bonusZone(208,244,11.8); }
-  window.L11END=c.d; };
+   };
 
 /* 1-2 TEST — canopy branches, chained vines, high/low split, arena */
 buildLevel_1_2_BouncewoodGrove=function(L){ const len=292;
@@ -15076,7 +14777,6 @@ const DRESS={
       {w:2,m:[['K_ClockFacade',4.6,0,1,.95,1.05],['K_House',4.8,4.8,1,.9,1],['K_PipeStack',2.4,-2.8,0,.85,.95]]},
       {w:2.2,m:[['K_GearSpin',3.6,0,1,.8,1],['K_PipeStack',2.4,3.2,0,.9,1]]} ],
     far:[['K_House',4,1.2,1.7,1],['K_GearWall',1,1.3,1.6,1],['K_RoofRow',3,1.2,1.6,1],['K_WaterTower',1,1.2,1.5],['K_ClockFacade',1,1.2,1.5,1]], land:[['K_ClockTower',1,.95,1.2]] } };
-const SKY_SETS=null;
 function dressPick(list,r){ let t=0; for(const e of list) t+=e[1]; let v=r()*t; for(const e of list){ v-=e[1]; if(v<=0) return e; } return list[list.length-1]; }
 function dressTier(){ const t=(window.GFX&&GFX.tier)||'med'; return {low:.5,med:.8,high:1,ultra:1.2}[t]||.8; }
 const DFOOT={};
@@ -15101,7 +14801,6 @@ function rrDress2(D2,rows,hAt,rnd,kitP,Z,cfg){ const T=DRESS[D2], NK=window.RR_N
     for(const s of solids) if(dHit(b,s,.25)){ rej.solid++; return false; } for(const p of placed) if(dHit(b,p,.1)){ rej.prop++; return false; } return true; };
   const ground=(name,x,d)=>{ let h=hAt(x,d); const row=rowsIn(d-.7,d+.7)[0]; if(row&&!row.gap&&D2!=='swamp'){ const ed=Math.min(Math.abs(x-row.ri.L),Math.abs(x-row.ri.R)); if(ed<2.5&&h<row.ri.top-1.4) return null; }
     if(D2==='swamp'&&cfg&&cfg.water!=null&&h<cfg.water+.15){ if(!/Mangrove|Cattails|Dock/.test(name)) return null; h=Math.max(h,cfg.water-.6); } return h; };
-  const slopeOK=(x,d,w)=>Math.abs(hAt(x+w,d)-hAt(x-w,d))<Math.max(1.2,w*.9)&&Math.abs(hAt(x,d+w)-hAt(x,d-w))<Math.max(1.2,w*.9);
   const faceRy=side=>(side<0?Math.PI/2:-Math.PI/2);
   // try a group of members; all fit or none is placed
   const rej={ground:0,foot:0,slope:0,path:0,solid:0,prop:0,self:0,ok:0};
@@ -15843,117 +15542,13 @@ ARENAS.thornback={ name:'THORNBACK', theme:'jungle',
  reset(){ const b=ARENA.boss; if(!b||b.dead) return; const ph=this.phaseOf(b); b.hp=ph===1?6:ph===2?4:2; b.state='roar'; b.st=1.5; b.pos.set(ARENA.bossX||0,0,ARENA.bossZ!=null?ARENA.bossZ:ARENA.c.z-4); b.mesh.visible=true; b.roots.forEach(r=>r.meshes&&World.root.remove(r.meshes)); b.roots=[];
   const u=b.mesh.userData; u.half1.rotation.z=0; u['half-1'].rotation.z=0; u.core.visible=false; ARENA.started=false; ARENA.cam.init=false; }
 };
-/* ---------- RR72: THORNBACK'S BEETLE RAVINE. The first arena that is not a circle: a winding jungle canyon (~40 m long, 8-24 m wide)
-   between sheer mossy cliffs, entered at its south mouth, left through a ruined arch at the narrow north end. Inside: a low root ledge,
-   a giant fallen log he can ram (and you can stand on), three stumps scattered unevenly, twisted trees leaning over the cliff tops.
-   ARENA.shape replaces the radius everywhere the fight asked "am I inside the arena?". ---------- */
-const rvSS=(a,b,x)=>{ let t=(x-a)/(b-a); t=t<0?0:t>1?1:t; return t*t*(3-2*t); };
-const rvN=(x,y)=>Math.sin(x*1.7+y*2.3)*.5+Math.sin(x*.9-y*1.3+1.7)*.3+Math.sin(x*3.1+y*.7+.5)*.2;
-function ravineShape(o){ const S={dS:o.dS,dN:o.dN,mouth:o.mouth,ledge:o.ledge};
-  const cl=d=>Math.max(o.dS,Math.min(o.dN,d)), tt=d=>(cl(d)-o.dS)/(o.dN-o.dS);
-  S.xc=d=>{ const t=tt(d); return o.bend*Math.sin(Math.PI*t)*Math.sin(TAU*t*.9+.6); };
-  S.w=d=>{ const t=tt(d), body=Math.max(o.wMin,o.w0+o.w1*Math.sin(TAU*t*1.3+.4)+o.w2*Math.sin(TAU*t*2.9+2)); const k=Math.min(rvSS(o.dS,o.dS+6,cl(d)),rvSS(o.dN,o.dN-6,cl(d))); return o.mouth+(body-o.mouth)*k; };
-  S.onLedge=(x,d,m)=>{ const L=o.ledge; if(!L) return false; m=m||0; if(d<L.d0-m||d>L.d1+m) return false; return L.side*(x-S.xc(d))>S.w(d)-L.depth-m; };
-  S.inside=(x,z,m)=>{ const d=-z; if(d<o.dS-m||d>o.dN+m) return false; return Math.abs(x-S.xc(d))<S.w(d)+m; };
-  S.clamp=(p,m)=>{ const d=-p.z, d2=Math.min(Math.max(d,o.dS-m),o.dN+m), lim=Math.max(0,S.w(d2)+m), c=S.xc(d2), x2=Math.min(Math.max(p.x,c-lim),c+lim); const ch=x2!==p.x||d2!==d; p.x=x2; p.z=-d2; return ch; };
-  // camera: may back out into the entry/exit canyons (they are open), but never through a side cliff
-  S.camClamp=p=>{ const d=-p.z, d2=Math.min(Math.max(d,o.dS-16),o.dN+12), inn=d2>=o.dS&&d2<=o.dN, lim=inn?S.w(d2)+.8:o.mouth+.6, c=inn?S.xc(d2):0, x2=Math.min(Math.max(p.x,c-lim),c+lim); const off=Math.abs(x2-p.x)+Math.abs(d2-d); p.x=x2; p.z=-d2; return off; };
-  S.rand=()=>{ for(let k=0;k<40;k++){ const d=o.dS+5+Math.random()*(o.dN-o.dS-10), x=S.xc(d)+(Math.random()*2-1)*(S.w(d)-2.6); if(S.onLedge(x,d,1)) continue; if(Math.hypot(x-Player.pos.x,-d-Player.pos.z)<5) continue; return {x,z:-d}; } return {x:S.xc(o.dS+8),z:-(o.dS+8)}; };
-  S.rim=(t,u)=>{ const side=t<.5?-1:1, f=(t%.5)*2, d=o.dS+3+f*(o.dN-o.dS-6), x=S.xc(d)+side*(S.w(d)+u); return {x,y:S.H?S.H(x,d):0,z:-d}; };
-  return S; }
+/* ---------- arena area helpers: inside / clamp / rim point / random point (circle, or ARENA.shape when an arena sets one) ---------- */
 function arIn(x,z,m){ return ARENA.shape?ARENA.shape.inside(x,z,m):Math.hypot(x-ARENA.c.x,z-ARENA.c.z)<ARENA.R+m; }
 function arClampXZ(p,m){ if(ARENA.shape) return ARENA.shape.clamp(p,m); const dx=p.x-ARENA.c.x, dz=p.z-ARENA.c.z, L=Math.hypot(dx,dz), r=ARENA.R+m; if(L>r){ p.x=ARENA.c.x+dx/L*r; p.z=ARENA.c.z+dz/L*r; return true; } return false; }
 function arRimPt(t,u){ if(ARENA.shape&&ARENA.shape.rim) return ARENA.shape.rim(t,u); const a=t*TAU, r=ARENA.R+u; return {x:ARENA.c.x+Math.cos(a)*r,y:0,z:ARENA.c.z+Math.sin(a)*r}; }
 function arRandPt(r){ if(ARENA.shape) return ARENA.shape.rand(); const a=Math.random()*TAU; return {x:ARENA.c.x+Math.cos(a)*r, z:ARENA.c.z+Math.sin(a)*r}; }
 function rvSegNear(L,x,z){ const ax=L.ax, az=L.az, bx=L.bx, bz=L.bz, vx=bx-ax, vz=bz-az, t=Math.max(0,Math.min(1,((x-ax)*vx+(z-az)*vz)/(vx*vx+vz*vz))), px=ax+vx*t, pz=az+vz*t; return {x:px,z:pz,d:Math.hypot(x-px,z-pz)}; }
 
-/* terrain: one flat-shaded heightfield (faceted rock cliffs, grass tops, a dirt trail on the canyon floor) */
-function ravineTerrain(S){ const dS=S.dS, dN=S.dN, lane=3.8;
-  const Ht=(x,d)=>{ const side=x<S.xc(d)?-1:1; const base=13+2.6*rvN(d*.07+side*3,side)+1.4*rvN(d*.19,x*.05+side); return base*(.55+.45*rvSS(-16,dS,d))*(1-.35*rvSS(dN+4,dN+40,d)); };
-  const outside=(x,d)=>{ const dc=Math.max(dS,Math.min(dN,d)); const e=Math.max(Math.abs(x-S.xc(dc))-S.w(dc),dS-d,d-dN); const ls=Math.max(Math.abs(x)-lane,d-(dS+1)), ln=Math.max(Math.abs(x)-lane,(dN-1)-d); return Math.min(e,ls,ln); };
-  const H=(x,d)=>{ const o=outside(x,d); if(o<=0){ const L=S.ledge; if(L&&d>L.d0-1&&d<L.d1+1){ const k=Math.min(rvSS(L.d0-.6,L.d0+.1,d),rvSS(L.d1+.6,L.d1-.1,d)); const s=L.side*(x-S.xc(d))-(S.w(d)-L.depth); return L.h*k*rvSS(-.25,.05,s); } return 0; }
-    const ht=Ht(x,d), k=rvSS(0,2.8,o), bench=1.4*rvSS(.8,1.2,o)*(1-rvSS(1.6,2.4,o));
-    return Math.max(bench,ht*Math.pow(k,.85))+rvN(x*.35,d*.35)*.75*rvSS(.3,1.6,o)+Math.max(0,o-8)*.12+1.6*rvN(x*.05,d*.05)*rvSS(6,14,o); };
-  S.H=H; S.outside=outside;
-  const x0=-56, x1=56, d0=-16, d1=104, st=.8, nx=Math.round((x1-x0)/st), nd=Math.round((d1-d0)/st);
-  const pos=new Float32Array((nx+1)*(nd+1)*3); for(let j=0;j<=nd;j++) for(let i=0;i<=nx;i++){ const x=x0+i*st, d=d0+j*st, k=(j*(nx+1)+i)*3; pos[k]=x; pos[k+1]=H(x,d); pos[k+2]=Z(d); }
-  const idx=[]; for(let j=0;j<nd;j++) for(let i=0;i<nx;i++){ const a=j*(nx+1)+i, b=a+1, c=a+nx+1, e=c+1; if((i+j)%2){ idx.push(a,b,c, b,e,c); } else { idx.push(a,e,c, a,b,e); } }
-  let g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.BufferAttribute(pos,3)); g.setIndex(idx); g=g.toNonIndexed(); g.computeVertexNormals();
-  const P=g.attributes.position, Nn=g.attributes.normal, col=new Float32Array(P.count*3), LC=h=>new THREE.Color(h).convertSRGBToLinear();
-  const grassA=LC(0x4f8a34), grassB=LC(0x5f9a3a), grassC=LC(0x3f7430), dirt=LC(0x8a6a46), dirtB=LC(0x75583a), moss=LC(0x5a8a34), rockA=LC(0x6e6656), rockB=LC(0x5a5448), rockC=LC(0x80745e), top=LC(0x4a7a2e), topB=LC(0x5a8a36), t=new THREE.Color();
-  for(let f=0;f<P.count;f+=3){ let cx=0,cy=0,cz=0,ny=0; for(let q=0;q<3;q++){ cx+=P.getX(f+q)/3; cy+=P.getY(f+q)/3; cz+=P.getZ(f+q)/3; ny+=Nn.getY(f+q)/3; } const d=-cz;
-    if(cy<.05){ // canyon floor: per-vertex colour (smooth), grass with a winding dirt trail and darker mossy edges
-      for(let q=0;q<3;q++){ const x=P.getX(f+q), dd=-P.getZ(f+q), tr=Math.abs(x-S.xc(dd)-.8*rvN(dd*.2,1))-1.4-.5*rvN(dd*.5,x*.3), n=rvN(x*.6,dd*.6);
-        t.copy(n>.2?grassB:grassA); if(n<-.4) t.copy(grassC); const o=outside(x,dd); if(o>-1.6) t.lerp(grassC,.5); if(tr<0) t.copy(n>0?dirt:dirtB); else if(tr<.6) t.lerp(dirt,.5*(1-tr/.6));
-        col[(f+q)*3]=t.r; col[(f+q)*3+1]=t.g; col[(f+q)*3+2]=t.b; } continue; }
-    if(ny>.78&&cy<2.2&&S.onLedge(cx,d,.6)) t.copy(moss); else if(ny>.72) t.copy(rvN(cx*.3,d*.3)>.1?topB:top);
-    else { const band=Math.sin(cy*1.25+rvN(cx*.2,d*.2)*1.6); t.copy(band>.35?rockC:band<-.4?rockB:rockA); if(ny>.45) t.lerp(moss,.55); const v=.9+.1*rvN(cx*2.3,d*2.3); t.multiplyScalar(v); }
-    for(let q=0;q<3;q++){ col[(f+q)*3]=t.r; col[(f+q)*3+1]=t.g; col[(f+q)*3+2]=t.b; } }
-  g.setAttribute('color',new THREE.BufferAttribute(col,3));
-  const m=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.94,metalness:0,flatShading:true}); m.userData.rr44=true;
-  const mesh=new THREE.Mesh(g,m); mesh.castShadow=true; mesh.receiveShadow=true; mesh.frustumCulled=false; mesh.userData.rr44=true; mesh.userData.rr45=true; World.root.add(mesh); return H; }
-
-/* hanging vines from the cliff lips: chains of thin segments with leaf tufts (instanced) */
-function ravineVines(S,H,n){ const seg=[], leaf=[]; let sd=5; const r=()=>{ sd=(sd*9301+49297)%233280; return sd/233280; };
-  for(let i=0;i<n;i++){ const side=i%2?1:-1, d=S.dS+4+r()*(S.dN-S.dS-8); let x=S.xc(d)+side*(S.w(d)+.9+r()*1.2); let y=H(x,d)-.2, z=Z(d); const len=4+r()*5, k=Math.round(len/.7);
-    for(let s=0;s<k;s++){ const sway=Math.sin(s*.7+i)*.12; x-=side*.06; seg.push([x+sway,y-.35,z,.06,.72,.06,s%3?0x3f6a24:0x4a7a2a,0,0,sway]); if(s%2===0) leaf.push([x+sway+(r()-.5)*.3,y-.3,z+(r()-.5)*.3,.28+r()*.15,.2,.28+r()*.15,r()<.5?0x5aa83a:0x4a9a34]); y-=.7; } }
-  inst(CYL(),gmat(0,{roughness:.9}),seg); inst(geo('blob',()=>new THREE.IcosahedronGeometry(1,1)),gmat(0,{roughness:.8}),leaf); }
-
-/* the stump builder of the old arena, kept as is (it is what you trick him into) */
-function rvStump(x,z,sc){ const g=grp(World.root,[x,0,z]); g.userData.rr44=true; g.scale.setScalar(sc||1);
-  const bark=M(0x6a4a30,{roughness:.9}); P(g,CYL(),bark,[0,1.1,0],[1.35,2.2,1.35]); P(g,CYL(),M(0xc8a46e,{roughness:.8}),[0,2.21,0],[1.25,.04,1.25]); for(let q=0;q<5;q++){ const aa=q/5*TAU; P(g,CYL(),bark,[Math.cos(aa)*1.4,.3,Math.sin(aa)*1.4],[.35,.7,.35],[Math.sin(aa)*.6,0,-Math.cos(aa)*.6]); }
-  for(let q=0;q<3;q++) P(g,SPH(),M(0x5aa83a,{roughness:.9}),[rand(-.8,.8),2.25,rand(-.8,.8)],[.4,.1,.4]);
-  const me=new THREE.Mesh(BOX(),INVIS()); me.scale.set(2.5,2.2,2.5); me.position.set(x,1.1,z); World.root.add(me); me.userData.rr44=true; const s=World.addSolid(me,me.position,{x:1.25,y:1.1,z:1.25},'wall',{}); s.rr45=true;
-  return {g,x,z,s,alive:true,t:0}; }
-
-function buildBeetleRavine(L){ const dS=7, dN=47, cz=Z(27);
-  const S=ravineShape({dS,dN,mouth:3.8,bend:2.6,w0:7.6,w1:1.8,w2:1,wMin:5.8,ledge:{side:1,d0:14,d1:25,depth:3.6,h:1.1}});
-  ARENA.c.set(0,0,cz); ARENA.R=11; ARENA.shape=S; ARENA.gateD=dN+.5; ARENA.bossX=S.xc(39); ARENA.bossZ=Z(39);
-  const floor=(x,y,z,w,h,d)=>{ const me=new THREE.Mesh(BOX(),INVIS()); me.scale.set(w,h,d); me.position.set(x,y,z); World.root.add(me); const s=World.addSolid(me,me.position,{x:w/2,y:h/2,z:d/2},'plat',{}); s.rr45smooth=true; me.userData.rr44=true; me.userData.rr44Skinned=true; return s; };
-  floor(0,-1,Z(0),8,2,16); floor(0,-1,Z((dS+dN)/2),30,2,dN-dS+2); floor(0,-1,Z((dN+97)/2),8,2,97-dN);
-  bonusZone(dS-1,dN+2,16);
-  const H=ravineTerrain(S); ARENA.hAt=(x,z)=>H(x,-z);
-  // root ledge collision: 1 m slices that follow the cliff
-  { const Lg=S.ledge; for(let d=Lg.d0;d<Lg.d1;d+=1){ const dm=d+.5, xa=S.xc(dm)+Lg.side*(S.w(dm)-Lg.depth), xb=S.xc(dm)+Lg.side*(S.w(dm)+1.5), x0=Math.min(xa,xb), x1=Math.max(xa,xb); floor((x0+x1)/2,Lg.h/2-.5,Z(dm),x1-x0,Lg.h+1,1.02); } }
-  // the fallen giant log across the north half: you can stand on it, he can ram it
-  const lax=S.xc(34)-S.w(34)+.6, lg={log:true,ax:lax,az:Z(34),bx:lax+7.7*.87,bz:Z(34+7.7*.49),r:.95,cd:0,x:0,z:0}; lg.alive=true; ARENA.logs=[lg];   // 7.7 m: the kit log at 2.4x is ~1.9 m thick, matching its collision
-  { const dx=lg.bx-lg.ax, dz=lg.bz-lg.az, len=Math.hypot(dx,dz), ry=Math.atan2(-dz,dx); lg.len=len;
-    for(let t=.04;t<1;t+=.8/len){ const x=lg.ax+dx*t, z=lg.az+dz*t; const me=new THREE.Mesh(BOX(),INVIS()); me.scale.set(.95,1.9,.95); me.position.set(x,.95,z); World.root.add(me); me.userData.rr44=true; const s=World.addSolid(me,me.position,{x:.48,y:.95,z:.48},'plat',{}); s.rr45=true; }
-    lg.place=['Log_Mossy',(lg.ax+lg.bx)/2,0,(lg.az+lg.bz)/2,len/3.2*1.06,ry]; lg.thick=len/3.2*1.06*.8; }
-  // stumps, scattered (not a square any more)
-  ARENA.stumps=[[-.55,19],[.35,31],[-.45,42]].map(([f,d])=>{ const x=S.xc(d)+f*(S.w(d)-3); return rvStump(x,Z(d),1); });
-  // the boss must not stand inside the ledge or the log; the burrow mound stays on the canyon floor
-  ARENA.tbLedgeHit=p=>S.onLedge(p.x,-p.z,1.4);
-  ARENA.tbPush=p=>{ const Lg=S.ledge, d=-p.z; if(S.onLedge(p.x,d,1.6)){ const lim=S.w(d)-Lg.depth-1.6; p.x=S.xc(d)+Lg.side*Math.min(Lg.side*(p.x-S.xc(d)),lim); }
-    for(const g of ARENA.logs){ const q=rvSegNear(g,p.x,p.z); const rr=g.r+1.7; if(q.d<rr){ const k=(rr-q.d)/(q.d||1); p.x+=(p.x-q.x)*k; p.z+=(p.z-q.z)*k; } } };
-  ARENA.tbTick=(dt,b)=>{ for(const g of ARENA.logs) g.cd=Math.max(0,g.cd-dt); if(b.mesh.visible&&b.pos.y>-1){ ARENA.tbPush(b.pos); arClampXZ(b.pos,-2.3); } if(b.mound){ arClampXZ(b.mound,-1.2); ARENA.tbPush(b.mound); } };
-  // north gate inside a ruined stone arch, south mouth framed by mossy rocks
-  const gate=grp(World.root,[0,0,Z(dN+.5)]); for(let i=0;i<7;i++) P(gate,CYL(),M(0x4a3e2a,{roughness:.9}),[(i-3)*.95,2,0],[.22,4,.22]); for(const y of[1.2,3]) P(gate,BOX(),M(0x5a3e28,{roughness:.9}),[0,y,0],[6.6,.3,.3]);
-  for(let i=0;i<5;i++) spike(gate,[(i-2)*1.3,4.1,0],.8,.14,0x4a3e2a);
-  const gm=new THREE.Mesh(BOX(),INVIS()); gm.scale.set(7.6,5,1); gm.position.set(0,2.5,Z(dN+.5)); gm.userData.rr44=true; World.root.add(gm); ARENA.gateSolid=World.addSolid(gm,gm.position,{x:3.8,y:2.5,z:.5},'wall',{}); ARENA.gateSolid.rr45=true; ARENA.gate=gate;
-  ARENA.tint=skyTint();
-  addCheckpoint(2,-2.4,0); finish(92,86,0);
-  Game.hintQueue=[[3,'Thornback\'s ravine! Get a stump or the fallen log between you and him — he\'ll ram it.'],[8,'When he\'s stuck, jump on his glowing back (or spin him).']];
-  // dressing: jungle kit on the plateaus, giant twisted trees leaning in, rocks on the cliff benches, ferns at the cliff foot, vines
-  const kit=[], rr=afRng(1977), at=(side,d,u)=>{ const x=S.xc(d)+side*(S.w(d)+u); return [x,H(x,d),Z(d)]; };
-  kit.push(lg.place);
-  const add=(nm,x,y,z,sc,ry)=>kit.push([nm,x,y,z,sc,ry]);
-  for(const side of[-1,1]) for(let d=dS-14;d<dN+30;d+=2.2+rr()*2.6){ const u=3.5+rr()*16; const [x,y,z]=at(side,d,u); if(Math.abs(x)<5&&(d<dS+2||d>dN-2)) continue; add(['CommonTree_1','CommonTree_2','CommonTree_3','CommonTree_4','CommonTree_5','Pine_1','Pine_3'][Math.floor(rr()*7)],x,y-.2,z,1.1+rr()*.6,rr()*TAU); }
-  [[-1,13,4.2,0],[1,31,4.6,.4],[-1,40,4,-.3],[1,10,5,.2]].forEach(([side,d,u,tw],i)=>{ const [x,y,z]=at(side,d,u); add(i%2?'TwistedTree_2':'TwistedTree_1',x,y-.4,z,.95+i*.06,side>0?Math.PI*.5+tw:-Math.PI*.5+tw); });
-  for(const side of[-1,1]) for(let d=dS+1;d<dN;d+=2.4+rr()*2.4){ const lip=rr()<.35, [x,y,z]=at(side,d,lip?3.1+rr()*.8:-.2+rr()*.5); if(!lip&&S.onLedge(x,d,.5)) continue; add(['Rock_Moss_1','Rock_Moss_2','Rock_Moss_3','Rock_Medium_1','Rock_Medium_2'][Math.floor(rr()*5)],x,y-.3,z,.8+rr()*.9,rr()*TAU); }
-  for(const side of[-1,1]) for(let d=dS+1;d<dN;d+=1.1+rr()*1.4){ const [x,,z]=at(side,d,-.6-rr()*.9); if(S.onLedge(x,d,.3)) continue; add(['Fern_1','Bush_Common','Plant_1_Big','Grass_Common_Tall','Flower_3_Group','Bush_Common_Flowers','Mushroom_Common'][Math.floor(rr()*7)],x,0,z,.8+rr()*.5,rr()*TAU); }
-  { const Lg=S.ledge; for(let d=Lg.d0+.5;d<Lg.d1;d+=1.3){ const x=S.xc(d)+Lg.side*(S.w(d)-Lg.depth*.35); add(rr()<.5?'Grass_Wispy_Tall':'Fern_1',x,Lg.h,Z(d),.7+rr()*.4,rr()*TAU); } }
-  for(const s of[-1,1]){ add('Ruin_Column',s*4.6,0,Z(dN+.2),1.5,0); add('Rock_Moss_2',s*4.4,0,Z(dS-.4),1.6,rr()*3); }
-  add('Ruin_Arch',0,0,Z(dN+1.2),1.75,0);
-  try{ if(window.RR_NKIT&&RR_NKIT.world) nkitBuild(kit.filter(p=>dFoot(p[0]))); }catch(e){ console.warn('[ravine kit]',e); }
-  // (vines removed: on the sloped cliff faces their stems sat inside the rock and only the leaves showed)
-  ARENA.forest=null;
-  // the boss
-  const m=thornbackModel(); m.scale.setScalar(1.15); m.position.set(ARENA.bossX,0,ARENA.bossZ); m.rotation.y=0; World.root.add(m); m.userData.rr44=true;
-  const sh=new THREE.Mesh(new THREE.CircleGeometry(3.4,24),new THREE.MeshBasicMaterial({color:0x000000,transparent:true,opacity:.28,depthWrite:false})); sh.rotation.x=-Math.PI/2; sh.position.y=.03; sh.userData.rr44=true; m.add(sh);
-  ARENA.boss={ mesh:m, pos:m.position, hp:6, maxHp:6, phase:1, state:'intro', t:0, st:1.2, dir:new THREE.Vector3(0,0,1), yaw:0, speed:0, hitCD:0, dead:false, hurtFlash:0, burrow:null, roots:[], adds:[], phaseHP:[6,4,2] };
-  ARENA.on=true; ARENA.started=false; ARENA.escape=false; ARENA.fire=[]; ARENA.k=0; }
-// ARENAS.thornback.build=buildBeetleRavine;   // reverted: the ravine layout did not suit the stump-trap mechanics; Thornback uses the classic arena
 // ---------- register boss levels (appended; shown and played after their world) ----------
 const BOSS_LEVELS=[{after:'1-3',key:'1-B',arena:'thornback',name:'1-B Thornback',sub:'World Boss'},
  {after:'2-3',key:'2-B',arena:'colossus',name:'2-B Clay Colossus',sub:'World Boss'},{after:'3-3',key:'3-B',arena:'boltjaw',name:'3-B Foreman Boltjaw',sub:'World Boss'},
@@ -16710,14 +16305,6 @@ const OUTM={}; function outlineMat(w,col){ const k=w+'|'+col; if(OUTM[k]) return
   m.onBeforeCompile=sh=>{ sh.uniforms.uW={value:w}; sh.vertexShader='uniform float uW;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n transformed += normal*uW;'); }; m.customProgramCacheKey=()=>'rrout'+w; return OUTM[k]=m; }
 function addOutline(mesh,w,col){ if(mesh.userData.rr47out) return; mesh.userData.rr47out=true; const o=new THREE.Mesh(mesh.geometry,outlineMat(w,col||0x1a0e0a)); o.userData.rr44=true; o.userData.rr47skip=true; o.castShadow=false; o.renderOrder=-1; mesh.add(o); }
 // ---- shell fur ----
-let STRAND=null; function strandTex(){ if(STRAND) return STRAND; const N=256,c=document.createElement('canvas'); c.width=c.height=N; const x=c.getContext('2d'); x.fillStyle='#000'; x.fillRect(0,0,N,N);
-  const im=x.getImageData(0,0,N,N); for(let i=0;i<N*N;i++){ } x.putImageData(im,0,0); for(let i=0;i<2600;i++){ const v=Math.floor(Math.pow(Math.random(),.7)*255); x.fillStyle='rgb('+v+','+v+','+v+')'; x.beginPath(); x.arc(Math.random()*N,Math.random()*N,1+Math.random()*1.6,0,Math.PI*2); x.fill(); }
-  STRAND=new THREE.CanvasTexture(c); STRAND.wrapS=STRAND.wrapT=THREE.RepeatWrapping; STRAND.repeat.set(7,7); STRAND.magFilter=THREE.NearestFilter; return STRAND; }
-const FURMAT={}; function furLayer(baseHex,k,len){ const key=baseHex+'|'+k; if(FURMAT[key]) return FURMAT[key]; const base=lin(baseHex), tip=base.clone().multiplyScalar(1.06), dark=base.clone().multiplyScalar(.72);
-  const col=dark.lerp(tip,k); const m=new THREE.MeshStandardMaterial({color:col,roughness:.95,alphaMap:strandTex(),alphaTest:.12+.72*k}); m.userData.rr44=true; m.userData.rr47rim=true;
-  m.onBeforeCompile=sh=>{ sh.uniforms.uOff={value:k*len}; sh.vertexShader='uniform float uOff;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n transformed += normal*uOff + vec3(0.,-uOff*.4,0.);'); };
-  m.customProgramCacheKey=()=>'rrfur'; return FURMAT[key]=m; }
-function addFur(mesh,hex,layers,len){ if(mesh.userData.rr47fur) return; mesh.userData.rr47fur=true; for(let i=1;i<=layers;i++){ const s=new THREE.Mesh(mesh.geometry,furLayer(hex,i/layers,len)); s.userData.rr44=true; s.userData.rr47skip=true; s.castShadow=false; mesh.add(s); } }
 // ---- fur tufts: spiky clumps along the surface ----
 const TUFTM={}; function tuftMat(hex){ if(TUFTM[hex]) return TUFTM[hex]; const m=new THREE.MeshStandardMaterial({color:lin(hex).multiplyScalar(.96),roughness:.95}); m.userData.rr44=true; return TUFTM[hex]=m; }
 let TUFTG=null; function tuftGeo(){ if(TUFTG) return TUFTG; TUFTG=new THREE.SphereGeometry(1,9,6,0,Math.PI*2,0,Math.PI*.55); TUFTG.translate(0,-.25,0); return TUFTG; }
