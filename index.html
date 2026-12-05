@@ -13801,7 +13801,9 @@ makeEnemy=function RR45_makeEnemy(o){ o=Object.assign({},o||{});
     if(slot==='fly' && o.type!=='drone' && o.y!=null) o.y+=1.9;
     if(slot==='walk' && o.type==='drone'){ o.y=null; }
     o.type=base; model=r[1]; if(slot==='fly') o.rr45shoot=r[2];
-    if(!custom && window.RR51 && RR51.alt(model) && (n>>1)%2===1) model=RR51.alt(model);
+    // each world keeps its own enemies (a roster enemy without a sculpted GLB keeps its code-built model until one lands).
+    // Jungle and Temple mix in their native boar / sentinel: every other pair of walkers.
+    const MIX={beetle:'boar', clay:'sentinel'}; if(!custom && MIX[model] && (n>>1)%2===1) model=MIX[model];
   }
   const e=_mk.call(this,o); if(!model) return e;
   try{ attachModel(e,model,custom,o); }catch(err){ console.warn('[RR45] model',model,err); }
@@ -14790,7 +14792,7 @@ function kAct(c,i){ const L=c.L, th=(L&&L.theme)||CUR.theme, set=ACTS[th]||ACTS.
    CAMERA VIEWS — side-scroll, run-toward-camera (chases), over-shoulder
    ===================================================================== */
 const CAMS={blend:0,mode:null,pos:new THREE.Vector3(),look:new THREE.Vector3(),told:{}};
-X.cams=CAMS; window.__rrAuthCam=()=>AUTH.cam;
+X.cams=CAMS; window.RR_cams=CAMS; window.__rrAuthCam=()=>AUTH.cam;
 function camZone(){ if(typeof Game==='undefined'||Game.state!=='play'||Player.dead) return null; const d=D(Player.pos.z), ch=World.chase;
   if(ch&&ch.active&&!ch.done&&!ch.caught) return 'front';
   if(SP.ride&&SP.ride.on) return 'shoulder';
@@ -14813,8 +14815,12 @@ const _ucam=updateCamera; updateCamera=function RR45_updateCamera(dt){ _ucam.app
 // camera-relative remap for the side/front views. The mapping is latched while the stick/keys are held and only switches once they are
 // released, so a held direction never flips meaning when the camera swings. Side view: left/right on the stick wins (back/forward),
 // up/down only counts when the stick is mostly vertical, so a diagonal like up-left still walks back instead of cancelling out.
-const _iv=Input.vector; CAMS.inMode=null; Input.vector=function(){ const v0=_iv.call(Input); if(ARENA.on&&arenaInside()) return arenaInput(v0); const v=v0;
-  const cur=(CAMS.mode&&CAMS.blend>=.5)?CAMS.mode:null; if(Math.hypot(v.x,v.z)<.15) CAMS.inMode=cur; const m=CAMS.inMode;
+const _iv=Input.vector; CAMS.inMode=null; CAMS.inV=null; Input.vector=function(){ const v0=_iv.call(Input); if(ARENA.on&&arenaInside()) return arenaInput(v0); const v=v0;
+  const cur=(CAMS.mode&&CAMS.blend>=.5)?CAMS.mode:null, mag=Math.hypot(v.x,v.z);
+  // re-latch on release OR as soon as the held direction changes (e.g. holding up, then pressing right): only an unchanged hold keeps the old mapping
+  const P_=Player.pos, jump_=CAMS.lastP&&Math.abs(P_.z-CAMS.lastP.z)+Math.abs(P_.x-CAMS.lastP.x)>6; CAMS.lastP={x:P_.x,z:P_.z};   // respawn / teleport: drop the old latch
+  if(mag<.15||jump_){ CAMS.inMode=jump_?camZone():cur; CAMS.inV=mag<.15?null:{x:v.x,z:v.z}; } else if(!CAMS.inV||(v.x*CAMS.inV.x+v.z*CAMS.inV.z)/(mag*Math.hypot(CAMS.inV.x,CAMS.inV.z))<.85){ CAMS.inMode=cur; CAMS.inV={x:v.x,z:v.z}; }
+  const m=CAMS.inMode;
   if(m==='side'){ const px=Player.pos.x, cx=Math.abs(px)>.3?clamp(-px*.4,-1,1):0; const z=Math.abs(v.x)>=.35?-v.x:v.z; return {x:(Math.abs(v.x)+Math.abs(v.z)>.15)?cx:0, z:clamp(z,-1,1)}; }
   if(m==='front') return {x:-v.x, z:-v.z}; return v; };
 
