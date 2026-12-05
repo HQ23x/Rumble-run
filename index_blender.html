@@ -536,7 +536,7 @@ if(!window.THREE){
 <script>
 /* Asset cache-busting: every assets/ request gets ?v=ASSET_VER, so a new build never reuses an old cached model.
    Bump ASSET_VER whenever a file in assets/ changes. */
-window.ASSET_VER='2026-12-05t';
+window.ASSET_VER='2026-12-06c';
 // track model downloads so boot can wait for them (no old built-in shapes flashing on the home screen)
 window.ASSETS={done:false,loaded:0,total:0}; THREE.DefaultLoadingManager.onProgress=(u,l,t)=>{ ASSETS.loaded=l; ASSETS.total=t; }; THREE.DefaultLoadingManager.onLoad=()=>{ ASSETS.done=true; };
 THREE.DefaultLoadingManager.setURLModifier(u=>(/^(\.\/)?assets\//.test(u)&&u.indexOf('?')<0)?u+'?v='+window.ASSET_VER:u);
@@ -16734,6 +16734,21 @@ function loadFace(done){
   new THREE.GLTFLoader().load('assets/models/rumble/rumble_face.glb', g=>{ faceScene=g.scene; fin(); }, undefined, e=>{ console.warn('[RR50] face glb',e); fin(); });
   new THREE.TextureLoader().load('assets/models/rumble/rumble_tex.jpg', t=>{ tex=t; fin(); }, undefined, e=>{ console.warn('[RR50] face tex',e); fin(); });
 }
+// rumble.glb ships fully flat-shaded (every triangle has its own normals), which makes him look faceted and blotchy.
+// Rebuild smooth normals: corners at the same position share the normals of all faces within 75 degrees (hard creases stay).
+function smoothNormals(g, deg, degHead, yHead){
+  const p=g.attributes.position, n=g.attributes.normal, idx=g.index?g.index.array:null; if(!n) return;
+  const cnt=idx?idx.length:p.count, T=cnt/3, fn=new Float32Array(T*3), triOf=new Int32Array(p.count).fill(-1), grp=new Map(), cos=Math.cos(deg*Math.PI/180), cosH=Math.cos((degHead||deg)*Math.PI/180);
+  const key=i=>Math.round(p.getX(i)*1e4)+','+Math.round(p.getY(i)*1e4)+','+Math.round(p.getZ(i)*1e4);
+  const a=new THREE.Vector3(), b=new THREE.Vector3(), c=new THREE.Vector3();
+  for(let t=0;t<T;t++){ const i0=idx?idx[3*t]:3*t, i1=idx?idx[3*t+1]:3*t+1, i2=idx?idx[3*t+2]:3*t+2;
+    a.fromBufferAttribute(p,i0); b.fromBufferAttribute(p,i1).sub(a); c.fromBufferAttribute(p,i2).sub(a); b.cross(c); fn[3*t]=b.x; fn[3*t+1]=b.y; fn[3*t+2]=b.z;
+    for(const i of [i0,i1,i2]){ const k=key(i); let l=grp.get(k); if(!l){ l=[]; grp.set(k,l); } if(l[l.length-1]!==t) l.push(t); triOf[i]=t; } }
+  for(let i=0;i<p.count;i++){ const t=triOf[i]; if(t<0) continue; const fx=fn[3*t], fy=fn[3*t+1], fz=fn[3*t+2], fl=Math.hypot(fx,fy,fz)||1; let sx=0, sy=0, sz=0;
+    for(const u of grp.get(key(i))){ const ux=fn[3*u], uy=fn[3*u+1], uz=fn[3*u+2], ul=Math.hypot(ux,uy,uz)||1; if((fx*ux+fy*uy+fz*uz)/(fl*ul)>=(p.getY(i)>yHead?cosH:cos)){ sx+=ux; sy+=uy; sz+=uz; } }
+    const l=Math.hypot(sx,sy,sz)||1; n.setXYZ(i,sx/l,sy/l,sz/l); }
+  n.needsUpdate=true;
+}
 function attachFace(fs_, tex){
   let body=null; SRC.traverse(o=>{ if(o.isSkinnedMesh&&!body) body=o; }); const head=bone('Head'); if(!body||!head) return;
   // texture without the painted brows / mouth
@@ -16743,8 +16758,9 @@ function attachFace(fs_, tex){
   const mouth=fs_.getObjectByName('mouth'), L=(mouth&&mouth.userData&&mouth.userData.rrFill)||[];
   const pos=body.geometry.attributes.position, nor=body.geometry.attributes.normal; let hit=0;
   for(let i=0;i<pos.count;i++){ const x=pos.getX(i), y=pos.getY(i), z=pos.getZ(i);
-    for(let k=0;k<L.length;k+=4) if(Math.abs(x-L[k])<2e-4&&Math.abs(y-L[k+1])<2e-4&&Math.abs(z-L[k+2])<2e-4){ pos.setZ(i,L[k+3]); if(nor) nor.setXYZ(i,0,.24,.97); hit++; break; } }
+    for(let k=0;k<L.length;k+=7) if(Math.abs(x-L[k])<2e-4&&Math.abs(y-L[k+1])<2e-4&&Math.abs(z-L[k+2])<2e-4){ pos.setZ(i,L[k+3]); if(nor) nor.setXYZ(i,L[k+4],L[k+5],L[k+6]); hit++; break; } }
   pos.needsUpdate=true; if(nor) nor.needsUpdate=true;
+  try{ smoothNormals(body.geometry, 75, 120, 1.27); }catch(e){ console.warn('[RR50] smooth',e); }   // head fully soft (the old muzzle folds), clothes keep their creases
   // face parts are in the body's mesh space: parent them there at rest, then re-parent onto the Head bone (keeps the world pose)
   // the face file is in the body geometry space; measure where that space really is (skinned positions of 4 head vertices)
   SRC.updateMatrixWorld(true);
@@ -16758,11 +16774,11 @@ function attachFace(fs_, tex){
   fs_.traverse(o=>{ if(o.isMesh&&/^(brow_|muzzle)/.test(o.name)) o.material.color.convertLinearToSRGB(); });   // glTF colours were linearised twice
   const P=FACE.p; for(const n of ['eye_L','eye_R','lid_L','lid_R','brow_L','brow_R','mouth','shine_L','shine_R','muzzle']){ const o=fs_.getObjectByName(n); if(o){ P[n]=o; o.userData.base={p:o.position.clone(), r:o.rotation.clone()}; } }
   fs_.traverse(o=>{ if(o.isMesh){ o.castShadow=false; o.receiveShadow=true; o.frustumCulled=false; } });
-  FACE.on=!!(P.eye_L&&P.lid_L&&P.mouth); console.log('[RR50] face on', FACE.on, 'mouth fill', hit+'/'+(L.length/4));
+  FACE.on=!!(P.eye_L&&P.lid_L&&P.mouth); console.log('[RR50] face on', FACE.on, 'mouth fill', hit+'/'+(L.length/7));
 }
 const fl=(a,b,k)=>a+(b-a)*k;
 function faceTick(dt){
-  if(!FACE.on) return; if(!FACE.lidCol){ FACE.lidCol=1; for(const n of ["lid_L","lid_R"]) if(FACE.p[n]) FACE.p[n].traverse(m=>{ if(m.isMesh&&!/lash/.test(m.material.name)){ m.material.color.setRGB(.42,.13,.018); m.material.roughness=1; } }); }   // lids matched to the fur in game light (set after the game has processed materials)
+  if(!FACE.on) return; if(!FACE.lidCol){ FACE.lidCol=1; for(const n of ["lid_L","lid_R"]) if(FACE.p[n]) FACE.p[n].traverse(m=>{ if(m.isMesh&&!/lash/.test(m.material.name)){ m.material.color.setRGB(.6,.2,.035); m.material.roughness=1; } }); }   // lids matched to the fur in game light (set after the game has processed materials)
   const P=FACE.p, Pl=Player, v=Pl.vel||{x:0,y:0,z:0}, sp=Math.hypot(v.x,v.z), air=!Pl.grounded, st=(typeof Game!=='undefined'&&Game.state)||'';
   // target expression from what he's doing
   const T={lid:0,wide:0,up:0,ang:0,open:0,O:0,frown:0,grin:0};
@@ -16773,10 +16789,10 @@ function faceTick(dt){
   else if(air&&v.y<-11){ T.O=1; T.up=.75; T.wide=1; }
   else if(air&&v.y>2){ T.open=.55; T.up=.35; T.wide=.5; }
   else if(near){ T.ang=.5*(1-nd/7)+.15; T.grin=.45; T.up=-.1; }
-  else { T.open=Math.min(.22,sp*.02); T.up=.05; }
-  if((Game.lives||3)<=1&&!T.ang&&!T.open) { T.up=Math.max(T.up,.2); T.ang=-.3; }      // last life: a bit worried
+  else { T.open=.6+Math.min(.2,sp*.02); T.up=.05; T.idle=1; }   // resting face: a half-open smile
+  if((Game.lives||3)<=1&&T.idle) { T.up=Math.max(T.up,.2); T.ang=-.3; T.open=.3; }      // last life: a bit worried
   if(FACE.force) Object.assign(T,{lid:0,wide:0,up:0,ang:0,open:0,O:0,frown:0,grin:0},FACE.force);   // testing aid: RR_FACE.force={grin:1,ang:.6}
-  const S=FACE.s, k=Math.min(1,dt*12); for(const n in T) S[n]=fl(S[n],T[n],k);
+  const S=FACE.s, k=Math.min(1,dt*12); delete T.idle; for(const n in T) S[n]=fl(S[n],T[n],k);
   // blinks
   FACE.blink-=dt; if(FACE.blink<=0){ FACE.blinkT=.14; FACE.blink=2.2+Math.random()*3.5; if(Math.random()<.15) FACE.blink=.25; }
   FACE.blinkT-=dt; const bl=FACE.blinkT>0?Math.sin(Math.PI*(1-FACE.blinkT/.14)):0;
@@ -16789,7 +16805,7 @@ function faceTick(dt){
     const e=P['eye_'+t], ld=P['lid_'+t], b=P['brow_'+t];
     if(e){ const B=e.userData.base.r; e.rotation.set(B.x-FACE.look.y, B.y+FACE.look.x, B.z); }
     const sh=P["shine_"+t]; if(sh) sh.visible=lid<.3;      // the eye shine must not float over a closed lid
-    if(ld){ const B=ld.userData.base.r; ld.rotation.x=B.x-.22+lid*2.3-S.wide*.3; }
+    if(ld){ const B=ld.userData.base.r; ld.rotation.x=B.x+lid*1.4-S.wide*.3; }
     if(b){ const B=b.userData.base; b.position.y=B.p.y+S.up*.03; b.rotation.z=B.r.z+s*S.ang*.55; }
   }
   const mo=P.mouth, D=mo&&mo.morphTargetDictionary, I=mo&&mo.morphTargetInfluences;
