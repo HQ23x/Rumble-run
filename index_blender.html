@@ -536,7 +536,7 @@ if(!window.THREE){
 <script>
 /* Asset cache-busting: every assets/ request gets ?v=ASSET_VER, so a new build never reuses an old cached model.
    Bump ASSET_VER whenever a file in assets/ changes. */
-window.ASSET_VER='2026-12-06c';
+window.ASSET_VER='2026-12-07a';
 // track model downloads so boot can wait for them (no old built-in shapes flashing on the home screen)
 window.ASSETS={done:false,loaded:0,total:0}; THREE.DefaultLoadingManager.onProgress=(u,l,t)=>{ ASSETS.loaded=l; ASSETS.total=t; }; THREE.DefaultLoadingManager.onLoad=()=>{ ASSETS.done=true; };
 THREE.DefaultLoadingManager.setURLModifier(u=>(/^(\.\/)?assets\//.test(u)&&u.indexOf('?')<0)?u+'?v='+window.ASSET_VER:u);
@@ -8312,9 +8312,9 @@ const LEVELS=[
 
   {boss:true, world:'Finale', name:'Baron Rustbite', sub:'Final Boss', theme:'factory', sky:['#2a1020','#05070c'], fog:0x170b10, fogN:80, fogF:145, ground:0x4e555f, amb:0.44, sunC:0xff8050, kind:'boss', focus:'boss'},
 
-  {world:'Crystal Caverns', name:'5-1 Glowcap Cavern', sub:'Glowing Cave Intro', theme:'crystal', sky:['#10142c','#050712'], fog:0x0b1020, fogN:80, fogF:130, ground:0x151c31, amb:0.46, sunC:0x76e8ff, kind:'crystal', focus:'glowcap'},
-  {world:'Crystal Caverns', name:'5-2 Minecart Ravine', sub:'Broken Rails', theme:'crystal', sky:['#0c1026','#04060e'], fog:0x091020, fogN:80, fogF:128, ground:0x141b2c, amb:0.44, sunC:0x9b5cff, kind:'crystal', focus:'minecart'},
-  {world:'Crystal Caverns', name:'5-3 Crystal Collapse', sub:'Cave-in Escape', theme:'crystal', sky:['#111332','#050611'], fog:0x0c0e20, fogN:80, fogF:132, ground:0x151c31, amb:0.43, sunC:0xd9fbff, kind:'crystal', focus:'collapse'},
+  {world:'Crystal Caverns', name:'5-1 Glowcap Cavern', sub:'Glowing Cave Intro', theme:'crystal', sky:['#10142c','#050712'], fog:0x141c3e, fogN:80, fogF:140, ground:0x1c2444, amb:0.62, sunC:0x76e8ff, kind:'crystal', focus:'glowcap'},
+  {world:'Crystal Caverns', name:'5-2 Minecart Ravine', sub:'Broken Rails', theme:'crystal', sky:['#0c1026','#04060e'], fog:0x121a3a, fogN:80, fogF:138, ground:0x1a2240, amb:0.6, sunC:0x9b5cff, kind:'crystal', focus:'minecart'},
+  {world:'Crystal Caverns', name:'5-3 Crystal Collapse', sub:'Cave-in Escape', theme:'crystal', sky:['#111332','#050611'], fog:0x16143a, fogN:80, fogF:140, ground:0x1c2444, amb:0.58, sunC:0xd9fbff, kind:'crystal', focus:'collapse'},
 
   {world:'Frostbite Peaks', name:'6-1 Snowstep Cliffs', sub:'Icy Cliff Climb', theme:'frost', sky:['#e8fbff','#7eb6e6'], fog:0xdff6ff, fogN:80, fogF:155, ground:0xdff6ff, amb:0.72, sunC:0xffffff, kind:'frost', focus:'snowstep'},
   {world:'Frostbite Peaks', name:'6-2 Frozen Falls', sub:'Vertical Ice Climb', theme:'frost', sky:['#dff8ff','#6ca6d8'], fog:0xcfefff, fogN:80, fogF:150, ground:0xc7ecff, amb:0.70, sunC:0xe8fbff, kind:'frost', focus:'falls'},
@@ -8324,9 +8324,9 @@ const LEVELS=[
   {world:'Moonlit Marsh', name:'7-2 Rootmaze Hollow', sub:'Branching Root Paths', theme:'marsh', sky:['#1c3c38','#06100d'], fog:0x122a25, fogN:80, fogF:115, ground:0x10231d, amb:0.43, sunC:0xcfff5d, kind:'marsh', focus:'rootmaze'},
   {world:'Moonlit Marsh', name:'7-3 Croaker Chase', sub:'Rising Swamp Water', theme:'marsh', sky:['#173a34','#050c0a'], fog:0x0f2822, fogN:80, fogF:122, ground:0x10231d, amb:0.42, sunC:0x8ff0d8, kind:'marsh', focus:'croaker'},
 
-  {world:'Clockwork City', name:'8-1 Rooftop Run', sub:'Neon Alley Jumps', theme:'clock', sky:['#262844','#070a14'], fog:0x101525, fogN:80, fogF:145, ground:0x171b2a, amb:0.50, sunC:0xffd36b, kind:'clock', focus:'rooftop'},
-  {world:'Clockwork City', name:'8-2 Gear Tower', sub:'Vertical Clock Climb', theme:'clock', sky:['#20243e','#050713'], fog:0x0f1322, fogN:80, fogF:138, ground:0x171b2a, amb:0.48, sunC:0xd9a441, kind:'clock', focus:'gear'},
-  {world:'Clockwork City', name:'8-3 Neon Clockworks', sub:'Mechanical Gauntlet', theme:'clock', sky:['#201a3a','#040611'], fog:0x0d1020, fogN:80, fogF:142, ground:0x171b2a, amb:0.46, sunC:0xff5fd2, kind:'clock', focus:'neon'},
+  {world:'Clockwork City', name:'8-1 Rooftop Run', sub:'Neon Alley Jumps', theme:'clock', sky:['#1a2448','#c06a48'], fog:0x3a2c34, fogN:80, fogF:160, ground:0x2a2c34, amb:0.62, sunC:0xffd36b, kind:'clock', focus:'rooftop'},
+  {world:'Clockwork City', name:'8-2 Gear Tower', sub:'Vertical Clock Climb', theme:'clock', sky:['#141c3e','#a85a48'], fog:0x30283a, fogN:80, fogF:155, ground:0x2a2c34, amb:0.6, sunC:0xd9a441, kind:'clock', focus:'gear'},
+  {world:'Clockwork City', name:'8-3 Neon Clockworks', sub:'Mechanical Gauntlet', theme:'clock', sky:['#121838','#8a4a5a'], fog:0x2a2238, fogN:80, fogF:150, ground:0x2a2c34, amb:0.58, sunC:0xff5fd2, kind:'clock', focus:'neon'},
 
   {boss:true, world:'Rustbite Citadel', name:'9-1 Rustbite Citadel Finale', sub:'Chapter 2 Boss', theme:'citadel', sky:['#2a1020','#040509'], fog:0x14070a, fogN:80, fogF:135, ground:0x18090d, amb:0.42, sunC:0xff5a1f, kind:'citadel', focus:'citadelBoss'}
 ];
@@ -12002,10 +12002,10 @@ const THEMES={
     sky:{top:'#12060a',hor:'#7a2a1a',bot:'#ff5a14',sun:'#ff8040',clouds:.4,stars:0}, sea:'lava', seaCol:0xff5010, seaY:-14,
     ridge:['#2a1210','#40201a','#6a2c1c'], props:['spire','spire','rock','spire'], propCol:{rock:0x3a2420,glow:0xff4a10}, motes:{color:0xff6a20,size:.08,count:200,mode:'rise'}, shafts:false,
     grade:{sat:1.1,con:1.12,lift:[.02,.0,.0],gain:[1.08,.96,.88],vig:.45} },
-  crystal:{ sun:0x9ab8ff, sunI:1.5, hemiSky:0x4a5aa0, hemiGround:0x100a20, hemiI:.6, exp:1.25, fogNear:28, fogFar:140,
-    sky:{top:'#04050c',hor:'#1a2050',bot:'#0a0618',sun:'#80a0ff',clouds:.15,stars:1}, sea:'water', seaCol:0x1a3a70, seaY:-14,
-    ridge:['#161a34','#20264a','#2e3664'], props:['crystal','spire','crystal','crystal'], propCol:{rock:0x262a40,glow:0x5af0ff,glow2:0xb070ff}, motes:{color:0x7ff4ff,size:.07,count:170,mode:'drift'}, shafts:false,
-    grade:{sat:1.15,con:1.1,lift:[.0,.01,.04],gain:[.95,1.0,1.08],vig:.45} },
+  crystal:{ sun:0xa8c8ff, sunI:1.7, hemiSky:0x5a86d8, hemiGround:0x2a1450, hemiI:.9, exp:1.4, fogNear:34, fogFar:150,
+    sky:{top:'#060a1c',hor:'#2a3a7a',bot:'#160a30',sun:'#9ad8ff',clouds:.15,stars:1}, sea:'water', seaCol:0x1a5a8a, seaY:-14,
+    ridge:['#1a2244','#26305e','#36407a'], props:['crystal','spire','crystal','crystal'], propCol:{rock:0x2c3456,glow:0x5af0ff,glow2:0xc080ff}, motes:{color:0x9ff8ff,size:.09,count:260,mode:'drift'}, shafts:false,
+    grade:{sat:1.2,con:1.08,lift:[.01,.02,.05],gain:[.96,1.02,1.08],vig:.38} },
   frost:{ sun:0xffefd8, sunI:1.4, hemiSky:0xb8d4f4, hemiGround:0x4a6a8e, hemiI:.45, exp:.72, fogNear:70, fogFar:230,
     sky:{top:'#4a84d0',hor:'#cfe6fa',bot:'#ffffff',sun:'#ffffff',clouds:.8,stars:0}, sea:'mist', seaCol:0xeef6ff, seaY:-9, ground:{y:-12,surf:'snow',hill:30},
     ridge:['#8aa8c8','#b0c8e0','#d8e8f6'], props:['pine','pine','rock','pine'], propCol:{a:0x1f4a3a,b:0x2f6a4a,snow:0xf4faff,rock:0x6a7a8c}, motes:{color:0xffffff,size:.11,count:260,mode:'snow'}, shafts:false,
@@ -12014,10 +12014,10 @@ const THEMES={
     sky:{top:'#0a1420',hor:'#3a5a56',bot:'#0a1a18',sun:'#f4f0d0',clouds:.3,stars:.6}, sea:'water', seaCol:0x1a3a32, seaY:-6,
     ridge:['#12261e','#1a3a2e','#28503e'], props:['deadtree','deadtree','bush','deadtree'], propCol:{trunk:0x2a2218,a:0x1f3a22,b:0x3a5a2a}, motes:{color:0xd8ff6a,size:.13,count:120,mode:'firefly'}, shafts:false,
     grade:{sat:1.05,con:1.1,lift:[.0,.01,.02],gain:[.98,1.0,.98],vig:.45} },
-  clock:{ sun:0xb8c0ff, sunI:1.5, hemiSky:0x5a5a9a, hemiGround:0x140a20, hemiI:.6, exp:1.2, fogNear:30, fogFar:160,
-    sky:{top:'#060818',hor:'#3a2a6a',bot:'#140a24',sun:'#ff70d0',clouds:.3,stars:.8}, sea:'mist', seaCol:0x3a2a6a, seaY:-17, ground:{y:-20,surf:'darkRock',hill:6},
-    ridge:['#141630','#1c1e40','#282a58'], props:['block','block','clocktower','block'], propCol:{wall:0x2a2c44,glow:0xffc860,glow2:0xff4fd8}, motes:{color:0xff8ae0,size:.06,count:120,mode:'drift'}, shafts:false,
-    grade:{sat:1.12,con:1.1,lift:[.01,.0,.04],gain:[1.02,.98,1.06],vig:.45} },
+  clock:{ sun:0xffc890, sunI:1.75, hemiSky:0x7a8ac0, hemiGround:0x3a2418, hemiI:.85, exp:1.25, fogNear:36, fogFar:170,
+    sky:{top:'#0a1230',hor:'#d0784a',bot:'#3a2030',sun:'#ffb060',clouds:.35,stars:.6}, sea:'mist', seaCol:0x5a3a3a, seaY:-17, ground:{y:-20,surf:'darkRock',hill:6},
+    ridge:['#18203a','#222c48','#34405e'], props:['block','block','clocktower','block'], propCol:{wall:0x34405a,glow:0xffc860,glow2:0x6ad8ff}, motes:{color:0xffd08a,size:.06,count:140,mode:'drift'}, shafts:false,
+    grade:{sat:1.1,con:1.08,lift:[.02,.01,.03],gain:[1.06,1.0,.96],vig:.4} },
   citadel:{ sun:0xff8a60, sunI:1.7, hemiSky:0x6a2a30, hemiGround:0x200404, hemiI:.6, exp:1.15, fogNear:28, fogFar:150,
     sky:{top:'#08040a',hor:'#5a1418',bot:'#ff3a10',sun:'#ff6a3a',clouds:.45,stars:.3}, sea:'lava', seaCol:0xff3a10, seaY:-16,
     ridge:['#1a0a0e','#2a1014','#40181a'], props:['tower','spire','tower','rock'], propCol:{rock:0x2a1a1e,glow:0xff3a10}, motes:{color:0xff5020,size:.08,count:200,mode:'rise'}, shafts:false,
@@ -14292,8 +14292,8 @@ const PLAN={
   '4-1':{clouds:[4.2,1.0,1.6,3]},
   '4-2':{clouds:[2.6,.8,1.5,8]},
   '4-3':{lava:[.32,.46,.6]},
-  '5-1':{dark:[13]},
-  '5-2':{ride:1, arena:3},
+  '5-1':{},
+  '5-2':{arena:3},
   '5-3':{dark:[22]},
   '6-1':{},
   '6-2':{arena:4},
@@ -14344,10 +14344,10 @@ const TH45={
  temple:{top:0xe2c890,dark:0xd4b47c,slope:0xc09060,deep:0x7a5a38,trail:[0xc8a46e,0xe2c890],side:0xa07a48,rise:[3.4,2.4],map:'sandGround',dress:'desert'},
  factory:{top:0x8a939e,dark:0x6a727c,slope:0x5a626c,deep:0x2a2e34,trail:[0x9aa4ae,0x5a636e],side:0x3a424c,rise:[5,3],quant:1.8,map:'panel',dress:'industrial'},
  core:{top:0x3a2e30,dark:0x2a2224,slope:0x5a4038,deep:0x1a1012,trail:[0x6a5450,0x3a2e30],side:0x2e2426,rise:[5,3.5],map:'cliff',dress:'volcanic'},
- crystal:{top:0x2c3450,dark:0x232a42,slope:0x3a4466,deep:0x141a2c,trail:[0x6a78a0,0x2c3450],side:0x232a40,rise:[9,7],map:'cliff',dress:'cave'},
+ crystal:{top:0x262e52,dark:0x1c2242,slope:0x2e3762,deep:0x121830,trail:[0x56679e,0x2a3358],side:0x222a4c,rise:[9,7],map:null,dress:'cave'},
  frost:{top:0xc8d8e6,dark:0xb2c6d8,slope:0x7f9cb8,deep:0x52708e,trail:[0x6f8aa6,0xc8d8e6],side:0x8aa6c0,rise:[4.5,3],map:'snow',dress:'snow'},
  marsh:{top:0x4a6a2e,dark:0x3a5426,slope:0x4a3e2a,deep:0x1e3a2a,trail:[0x7a6a44,0x4a6a2e],side:0x3e3424,rise:[1.6,1.1],map:'grass',dress:'swamp',water:-1.4},
- clock:{top:0x2e2640,dark:0x251f34,slope:0x3a3050,deep:0x14111e,trail:[0x8a7aa0,0x2e2640],side:0x251f34,rise:[6,-2.2],quant:3,map:null,dress:'city'},
+ clock:{top:0x3a4660,dark:0x2c364c,slope:0x6a4034,deep:0x1c1a22,trail:[0xc0a27a,0x3a4660],side:0x5a3c32,rise:[6,-2.2],quant:3,map:null,dress:'city'},
  sky:{trail:[0x9a8a72,0x6aa04e],side:0x6a5a4a},
 };
 X.TH45=TH45;
@@ -14689,15 +14689,90 @@ buildLevel_4_3_CoreAscent=function(L){ const c=K(L,0,[[6,'4-3 Core Ascent — cl
   kRun(c,16); kRun(c,12,{cp:true}); kClimb(c,6,{side:true}); kRun(c,14,{e:1}); kClimb(c,6,{side:true}); kHops(c,4,{gap:2.2,dy:.9,dx:1.6,f:2});
   kRun(c,16,{cp:true}); kClimb(c,7,{side:true}); kNarrow(c,20,{w:3}); kClimb(c,4,{side:true}); kFin(c,18,{e:1}); };
 
-/* ---------- CRYSTAL: cave → ride → collapse in the dark ---------- */
-buildLevel_5_1_GlowcapCavern=function(L){ const c=K(L,0,[[6,'5-1 Glowcap Cavern.']],TEX.cave);
-  kRun(c,16,{e:1}); kHops(c,3,{gap:2.6,dx:1.6}); kRun(c,22,{cp:true,k:2}); kRun(c,26,{e:1,pillars:3,ptex:TEX.crystal}); kHops(c,4,{gap:2.4,dx:2,tex:TEX.crystal}); kRun(c,24,{f:1});
-  kStairs(c,3,1); kRun(c,22,{e:1}); kRun(c,16,{cp:true}); kFin(c,22,{k:2}); };
-buildLevel_5_2_MinecartRavine=function(L){ const c=K(L,0,[[6,'5-2 Minecart Ravine — the cart waits past the checkpoint.']],TEX.cave);
-  kRun(c,16,{e:1}); kHops(c,2,{gap:2.6}); kRun(c,20,{cp:true}); kRun(c,96,{apples:false}); kRun(c,20,{cp:true}); kRun(c,32,{w:13}); kFin(c,20,{e:1}); };
-buildLevel_5_3_CrystalCollapse=function(L){ const c=K(L,0,[[6,'5-3 Crystal Collapse — dark, and the floor is going.']],TEX.cave);
-  kRun(c,14); kRun(c,16,{cp:true}); kHops(c,3,{type:'falling',gap:2.2,dx:1.6}); kRun(c,18,{e:1}); kNarrow(c,24,{wave:1,tex:TEX.crystal}); kHops(c,4,{type:'falling',gap:2.2}); kRun(c,20,{f:1});
-  kStairs(c,3,1); kRun(c,18,{cp:true}); kHops(c,3,{gap:2.6,dx:2}); kFin(c,22,{e:1}); };
+/* ---------- RR70: Crystal Caverns + Clockwork City set pieces ----------
+   Crystal: glowcap bounce crossings, broken mine rails, minecart shuttles, shattering crystal bridges, crystal stalactite crushers.
+   Clock:   rooftop runs between buildings, spinning brass gear platforms, brass clock hammers.
+   Each level (5-1..5-3, 8-1..8-3) gets its own act set below so the three stages of a world play differently. */
+const RR70={ brass:()=>M(0xd9a441,{metalness:.55,roughness:.34}), brassD:()=>M(0x8a6428,{metalness:.5,roughness:.45}), copper:()=>M(0xb8643a,{metalness:.5,roughness:.4}),
+  iron:()=>M(0x3a3a44,{metalness:.7,roughness:.35}), wood:()=>M(0x6a4a2a,{roughness:.8}), rail:()=>M(0xb8c0c8,{metalness:.85,roughness:.3}),
+  crys:()=>M(0x7ae8ff,{emissive:0x2a9acc,roughness:.08}), crysV:()=>M(0xc89aff,{emissive:0x6a2acc,roughness:.08}), rock:()=>M(0x2e3658,{roughness:.9}) };
+RR70.q=[]; function rr70Apply(){ const q=RR70.q.splice(0); q.forEach(fn=>{ try{ fn(); }catch(e){ console.warn('[RR70]',e); } }); return q.length; }
+function rr70Later(fn){ RR70.q.push(fn); }
+function rr70Last(){ return World.solids[World.solids.length-1]; }
+function rr70Hide(m){ m.children.forEach(o=>{ o.visible=false; }); if(m.isMesh){ if(!RR70.inv){ RR70.inv=new THREE.MeshStandardMaterial({visible:false}); RR70.inv.userData.rr44=true; } m.material=RR70.inv; } m.userData.rr44Skinned=true; m.userData.rr70=true; }   // keep the later RR44 platform skin pass off our models
+function rr70Spin(o,k,axis){ World.decos.push({mesh:o,fx:dt=>{ o.rotation[axis||'y']+=(dt||.016)*k; }}); }
+// brass gear disc over a square platform (visual only; the collision box stays)
+function rr70Gear(s,spin){ rr70Later(()=>rr70GearNow(s,spin)); }
+function rr70GearNow(s,spin){ const m=s.mesh, w=s.h.x*2, dep=s.h.z*2, R=Math.max(w,dep)*.58, H=s.h.y*2; rr70Hide(m);
+  const g=grp(m,[0,0,0]); g.userData.rr45=true; const br=RR70.brass(), dk=RR70.brassD();
+  P(g,CYL(),br,[0,-.04,0],[R*.9,H-.08,R*.9]); const n=14;
+  for(let i=0;i<n;i++){ const a=i/n*TAU; P(g,BOX(),br,[Math.cos(a)*R*.93,-.04,Math.sin(a)*R*.93],[.5,H-.16,.46],[0,-a,0]); }
+  P(g,CYL(),dk,[0,H/2+.005,0],[R*.66,.03,R*.66]);
+  for(let i=0;i<4;i++) P(g,BOX(),br,[0,H/2+.03,0],[R*1.3,.07,.34],[0,i*Math.PI/4,0]);
+  P(g,CYL(),RR70.copper(),[0,H/2+.06,0],[R*.24,.12,R*.24]);
+  for(let i=0;i<8;i++){ const a=i/8*TAU+.2; P(g,SPHL(),dk,[Math.cos(a)*R*.78,H/2+.01,Math.sin(a)*R*.78],.08); }
+  rr70Spin(g,spin||.5); return g; }
+// minecart riding on a moving platform
+function rr70Cart(s){ rr70Later(()=>rr70CartNow(s)); }
+function rr70CartNow(s){ const m=s.mesh; rr70Hide(m); const c=cartModel(); c.scale.set(s.h.x*2/1.75,1,s.h.z*2/2.25); c.position.y=s.h.y-1.11; m.add(c); return c; }
+function rr70Rails(a,b,top,x){ const L=b-a, g=grp(World.root,[x,top,Z((a+b)/2)]); g.userData.rr45=true; g.userData.rr44=true;
+  for(const sx of[-1,1]) P(g,BOX(),RR70.rail(),[sx*.55,.09,0],[.12,.14,L]);
+  const n=Math.max(1,Math.floor(L/1.1)), im=new THREE.InstancedMesh(BOX(),RR70.wood(),n), o=new THREE.Object3D();
+  for(let i=0;i<n;i++){ o.position.set(0,.03,-L/2+(i+.5)*L/n); o.scale.set(1.6,.1,.32); o.rotation.y=((i*37)%7-3)*.02; o.updateMatrix(); im.setMatrixAt(i,o.matrix); }
+  im.castShadow=im.receiveShadow=true; im.userData.rr45=true; g.add(im); return g; }
+// crystal stalactite over a crusher head
+function rr70Stal(hz){ rr70Later(()=>rr70StalNow(hz)); }
+function rr70StalNow(hz){ const h=hz.head; if(!RR70.inv){ RR70.inv=new THREE.MeshStandardMaterial({visible:false}); RR70.inv.userData.rr44=true; } h.material=RR70.inv; rr70Hide(h); const g=grp(h,[0,0,0]); const w=hz.w, dep=hz.dep;
+  P(g,BOX(),RR70.rock(),[0,.45,0],[w*1.05,.9,dep*.75]);
+  P(g,CONE5(),RR70.crys(),[0,-.35,0],[w*.26,1.4,w*.26],[Math.PI,0,0]);
+  [[-.3,.2],[.32,-.15],[-.05,-.3],[.2,.28]].forEach(([fx,fz],i)=>P(g,CONE5(),i%2?RR70.crysV():RR70.crys(),[fx*w,-.15,fz*dep*.6],[w*.13,.9+i%2*.25,w*.13],[Math.PI+fz*.3,0,fx*.3]));
+  return g; }
+// brass clock hammer over a crusher head
+function rr70Hammer(hz){ rr70Later(()=>rr70HammerNow(hz)); }
+function rr70HammerNow(hz){ const h=hz.head; const w=hz.w, dep=hz.dep; h.material=RR70.brass(); h.children.forEach((o,i)=>{ if(i===1) o.material=RR70.iron(); });
+  const g=grp(h,[0,0,0]); for(const y of[-.45,.45]) P(g,BOX(),RR70.brassD(),[0,y,0],[w*1.02,.12,dep*.62]);
+  const gr=P(g,CYL(),RR70.copper(),[0,0,dep*.31+.04],[.5,.08,.5],[Math.PI/2,0,0]); rr70Spin(gr,2.4,'y');
+  P(g,CYL(),RR70.iron(),[0,2.8,0],[.32,4.2,.32]); return g; }
+
+function kCaps(c,n,o){ o=o||{}; const t0=c.top;
+  for(let i=0;i<n;i++){ c.d+=3.2; const d=c.d+1.5, x=(i%2?1:-1)*(o.dx||1.2); smallPlat(d,x,c.top,3,3,TEX.crystal,0xffffff); elevCrate('bounce',x,d,c.top); arc(x,c.d-3.2,c.d,c.top,c.top,1); c.d+=3; }
+  c.d+=2.4; c.top=t0+(o.up||0)+.6; arc(0,c.d-2.4,c.d,t0+2,c.top,2); kRun(c,12,{apples:true}); return c; }
+function kRails(c,l,o){ o=o||{}; const a=c.d; let d=a, i=0;
+  while(d<a+l-4){ const sl=Math.min(7+((i*5)%4),a+l-d); const e=d+sl;
+    if(o.fall&&i%3===2){ smallPlat((d+e)/2,c.x,c.top,2.8,sl,TEX.wood,0xffffff,'falling'); }
+    else { run(d,e,c.top,2.8,c.x,TEX.wood); if(sl>=9&&o.e) walker(c.x,(d+e)/2,c.top,.4); }
+    rr70Rails(d,e,c.top,c.x); apples(c.x,d+1,c.x,e-1,c.top,2); d=e+2.4+(i%3===1?.5:0); i++; }
+  c.d=d-2.4; c.d+=2.6; return c; }
+function kCarts(c,n){ const A=2.2;
+  for(let i=0;i<n;i++){ smallPlat(c.d+1.5,0,c.top,3.2,3,TEX.crystal,0xffffff); c.d+=3+1;
+    const c0=c.d+A+1.4; smallPlat(c0,0,c.top,2.4,2.8,TEX.wood,0xffffff,'moving',{axis:'z',amp:A,spd:.75,ph:i*1.9}); rr70Cart(rr70Last());
+    rr70Rails(c.d-1,c0+A+2.4,c.top-1.2,0); placeLumen({x:0,d:c0,y:c.top+1.4}); c.d=c0+A+1.4+1; }
+  smallPlat(c.d+1.5,0,c.top,3.2,3,TEX.crystal,0xffffff); c.d+=3+2.4; return c; }
+function kShatter(c,n,o){ o=o||{}; return kHops(c,n,{type:'falling',gap:1.7,w:3.4,dep:3.2,tex:TEX.crystal,dx:o.dx||0,tail:2.4}); }
+function kStalac(c,l,n){ const w=7; kRun(c,l,{w,apples:false,noSnake:true}); const a=c.d-l;
+  for(let i=0;i<n;i++){ const d=a+5+(l-10)*(n>1?i/(n-1):.5); const hz=makeHazard({type:'crusher',x:c.x,d,w:3.8,dep:3,low:c.top+1.0,top:c.top+7,spd:1.15+i*.15,ph:i*1.7}); rr70Stal(hz); placeLumen({x:c.x,d:d+3,y:c.top+1.25}); }
+  for(let d=a+2; d<a+l; d+=7) pillar(c.x-(w/2+.5),d,c.top,TEX.crystal,3.4); return c; }
+function kRoofs(c,n,o){ o=o||{};
+  for(let i=0;i<n;i++){ const L=12+(i%2)*4; if(i>0) kGap(c,2.8,i%2?1.1:-.9); kRun(c,L,{w:6.5,apples:true,noSnake:true,e:i===1?1:0});
+    if(o.chim) stump(c.x+(i%2?1.7:-1.7),c.d-L*.45,c.top,TEX.city); }
+  return c; }
+function kGears(c,n,o){ o=o||{}; const ax=o.axis||'y';
+  for(let i=0;i<n;i++){ c.d+=2.4; const t0=c.top; c.top+=(o.dy||0); const x=ax==='x'?0:(i%2?1:-1)*1.3, d=c.d+2;
+    smallPlat(d,x,c.top,4,4,TEX.brass,0xffffff,'moving',{axis:ax,amp:ax==='x'?1.8:.6,spd:.85,ph:ax==='x'?i*1.5:i*.6}); rr70Gear(rr70Last(),i%2?-.5:.5);
+    arc(x,c.d-2.4,c.d,t0,c.top,1); c.d+=4; }
+  c.d+=2.6; return c; }
+function kHammers(c,l,n){ const w=7; kRun(c,l,{w,apples:false,noSnake:true}); const a=c.d-l;
+  for(let i=0;i<n;i++){ const d=a+5+(l-10)*(n>1?i/(n-1):.5); const hz=makeHazard({type:'crusher',x:c.x,d,w:3.8,dep:3,low:c.top+1.0,top:c.top+7,spd:1.3+i*.15,ph:i*1.5}); rr70Hammer(hz); placeLumen({x:c.x,d:d+3,y:c.top+1.25}); }
+  for(let d=a+2; d<a+l; d+=7) pillar(c.x-(w/2+.5),d,c.top,TEX.brass,3.4); return c; }
+/* ---------- CRYSTAL: glowcaps → broken rails → collapse in the dark (RR70 kit) ---------- */
+buildLevel_5_1_GlowcapCavern=function(L){ const c=K(L,0,[[6,'5-1 Glowcap Cavern — bounce on the glowcaps!']],TEX.cave);
+  kRun(c,16,{e:1}); kCaps(c,2); kRun(c,20,{cp:true,k:2}); kHops(c,3,{gap:2.4,dx:1.8,tex:TEX.crystal}); kRun(c,22,{e:1,pillars:2,ptex:TEX.crystal});
+  kCaps(c,3,{up:1}); kRun(c,18,{f:1}); kStairs(c,3,1); kRun(c,16,{cp:true}); kFin(c,22,{k:2}); };
+buildLevel_5_2_MinecartRavine=function(L){ const c=K(L,0,[[6,'5-2 Minecart Ravine — the rails are broken. Ride the carts across!']],TEX.cave);
+  kRun(c,16,{e:1}); kRails(c,30); kRun(c,18,{cp:true}); kCarts(c,2); kRun(c,20,{e:1,k:2}); kRails(c,36,{fall:1,e:1}); kRun(c,16,{cp:true}); kCarts(c,3); kFin(c,20,{e:1}); };
+buildLevel_5_3_CrystalCollapse=function(L){ const c=K(L,0,[[6,'5-3 Crystal Collapse — the crystal floor shatters. Keep moving!']],TEX.cave);
+  kRun(c,14); kRun(c,16,{cp:true}); kShatter(c,5); kRun(c,18,{e:1}); kStalac(c,26,3); kRun(c,14,{cp:true}); kNarrow(c,24,{wave:1,tex:TEX.crystal});
+  kShatter(c,6,{dx:1.4}); kRun(c,18,{f:1}); kStairs(c,3,1); kRun(c,18,{cp:true}); kFin(c,22,{e:1}); };
 
 /* ---------- FROST: slopes → ledges → avalanche ---------- */
 buildLevel_6_1_SnowstepCliffs=function(L){ const c=K(L,0,[[6,'6-1 Snowstep Cliffs — ice is slippery, ease off early.'],[40,'Slide down the slopes.']],TEX.snow);
@@ -14723,16 +14798,15 @@ buildLevel_7_3_CroakerChase=function(L){ const c=K(L,0,[[6,'7-3 Croaker Chase �
   kRun(c,22); kPads(c,18,{lanes:[0],sp:6}); kRun(c,20,{k:2}); kNarrow(c,18,{wave:1}); kPads(c,18,{lanes:[-1.6,1.6]}); kRun(c,22);
   chaseAt(d0,c.d-4,0x4e5a3a,21); kRun(c,16,{cp:true}); kFin(c,20,{e:1}); };
 
-/* ---------- CLOCK: beat stairs → gear tower → everything ---------- */
-buildLevel_8_1_RooftopRun=function(L){ const c=K(L,0,[[6,'8-1 Rooftop Run — platforms flip on the beat.']],TEX.rooftop);
-  kRun(c,16,{e:1}); kGap(c,3); kRun(c,14); kStairs(c,4,.9,{tex:TEX.brass,gap:2.2}); kRun(c,18,{cp:true,f:1}); kHops(c,4,{tex:TEX.brass,gap:2.4,dx:1.6}); kRun(c,20,{e:1,pillars:2,ptex:TEX.brass});
-  kStairs(c,3,-.9,{tex:TEX.brass}); kRun(c,16,{cp:true}); kFin(c,22); };
-buildLevel_8_2_GearTower=function(L){ const c=K(L,0,[[6,'8-2 Gear Tower — up and up.']],TEX.city);
-  kRun(c,14); kClimb(c,5,{tex:TEX.brass}); kRun(c,14,{cp:true}); kHops(c,4,{tex:TEX.brass,gap:2.2,dy:.6}); kLifts(c,3,TEX.brass);
-  kRun(c,12,{cp:true}); kRun(c,32,{w:13}); kHops(c,4,{tex:TEX.brass,gap:2.3,dx:1.8}); kClimb(c,4,{tex:TEX.brass,type:'moving'}); kFin(c,18,{f:1}); };
-buildLevel_8_3_NeonClockworks=function(L){ const c=K(L,0,[[6,'8-3 Neon Clockworks — the fastest beat.']],TEX.city);
-  kRun(c,12); kHops(c,4,{tex:TEX.brass,gap:2.3,dx:1.6}); kRun(c,18,{conv:2.6,w:8,cp:true}); kHops(c,4,{tex:TEX.brass,gap:2.2}); kHops(c,3,{type:'moving',amp:1.6,gap:2.4,tex:TEX.brass});
-  kRun(c,16,{cp:true,f:1}); kStairs(c,4,.9,{tex:TEX.brass}); kRun(c,22,{conv:3,w:8,f:1}); kHops(c,4,{tex:TEX.brass,gap:2.4,dx:1.8}); kFin(c,20,{e:1}); };
+/* ---------- CLOCK: rooftops → gear tower → hammers (RR70 kit) ---------- */
+buildLevel_8_1_RooftopRun=function(L){ const c=K(L,0,[[6,'8-1 Rooftop Run — leap from roof to roof.']],TEX.rooftop);
+  kRun(c,16,{e:1}); kRoofs(c,3); kRun(c,18,{cp:true,f:1}); kStairs(c,4,.9,{tex:TEX.brass,gap:2.2}); kRoofs(c,3,{chim:1}); kRun(c,16,{cp:true}); kHops(c,4,{tex:TEX.brass,gap:2.4,dx:1.6}); kFin(c,22); };
+buildLevel_8_2_GearTower=function(L){ const c=K(L,0,[[6,'8-2 Gear Tower — ride the turning gears up.']],TEX.city);
+  kRun(c,14); kGears(c,4,{axis:'y',dy:.5}); kRun(c,14,{cp:true}); kClimb(c,5,{tex:TEX.brass}); kRun(c,12,{e:1}); kGears(c,4,{axis:'x'}); kRun(c,14,{cp:true});
+  kLifts(c,3,TEX.brass); kRun(c,30,{w:13}); kGears(c,3,{axis:'y'}); kFin(c,18,{f:1}); };
+buildLevel_8_3_NeonClockworks=function(L){ const c=K(L,0,[[6,'8-3 Neon Clockworks — mind the hammers.']],TEX.city);
+  kRun(c,12); kHammers(c,26,3); kRun(c,16,{cp:true}); kRun(c,20,{conv:2.6,w:8}); kGears(c,4,{axis:'x'}); kRun(c,16,{cp:true,f:1}); kRoofs(c,3,{chim:1}); kHammers(c,22,3);
+  kHops(c,4,{tex:TEX.brass,gap:2.4,dx:1.8}); kFin(c,20,{e:1}); };
 
 
 /* =====================================================================
@@ -14781,10 +14855,10 @@ const GPAL={
   factory:{body:0x4a525c,band:0xd8a32a,lip:0x6a737e,wallA:0x3a424c,wallB:0x5a636e,low:0x4a525c},
   sky:{body:0x8a7a6a,band:0x6a5a4a,lip:0x6aa84a,wallA:0x9a8a7a,wallB:0x7a6a5a,low:0x8a7a6a},
   core:{body:0x2e2426,band:0xff5a1a,lip:0x3e3234,wallA:0x261e20,wallB:0x3a2e30,low:0x2e2426},
-  crystal:{body:0x2c3248,band:0x4ad0ff,lip:0x3a4260,wallA:0x232a40,wallB:0x343c58,low:0x2c3248},
+  crystal:{body:0x323a5c,band:0x4ad0ff,lip:0x46507e,wallA:0x2a3256,wallB:0x3c4670,low:0x323a5c},
   frost:{body:0xcfe2f2,band:0x9ec8e8,lip:0xffffff,wallA:0xe2eef8,wallB:0xb8d4ea,low:0xdae8f4},
   marsh:{body:0x3e3424,band:0x2e2618,lip:0x4a6a2e,wallA:0x3a4a28,wallB:0x4a3e2a,low:0x3a4a28},
-  clock:{body:0x4a3e52,band:0xffd27a,lip:0x5a4e62,wallA:0x3a3048,wallB:0x564a66,low:0x4a3e52},
+  clock:{body:0x6a4a3c,band:0xd9a441,lip:0x7a5a48,wallA:0x6a3e34,wallB:0x8a5a44,low:0x5a4a44},
   citadel:{body:0x3a2a2c,band:0xff5a1f,lip:0x4a3436,wallA:0x2e2224,wallB:0x44302f,low:0x3a2a2c},
 };
 X.GPAL=GPAL;
@@ -14909,12 +14983,16 @@ const DRESS={
       {w:3,m:[['V_Basalt',4.4,0,0,.9,1.1],['V_Basalt',7.2,3.8,0,.6,.75],['V_DeadTree',3.2,-3.6,0,.9,1.1]]},
       {w:2,m:[['V_DeadTree',3.4,0,0,1,1.15],['V_DeadTree',5.6,3.2,0,.75,.85],['V_Obsidian',2.4,1.6,0,.7,.9]]} ],
     far:[['V_Basalt',3,1.5,2.3],['V_DeadTree',1,1.4,1.8],['V_Vent',1.4,1.6,2.2],['V_Obsidian',1.4,1.8,2.6]], land:[['V_Volcano',1,.7,.9]] },
-  cave:{ beat:null, edge:[['C_Mushrooms',2.4,.35,.55],['C_CrystalsA',2,.25,.4],['C_CrystalsB',2,.25,.4]],
+  cave:{ beat:['C_Lantern',18,.9,1,1], edge:[['C_Mushrooms',2.4,.35,.55],['C_CrystalsA',2,.25,.4],['C_CrystalsB',2,.25,.4],['C_Glowcap',1.2,.45,.7]],
     sets:[ {w:3,m:[['C_CrystalsA',3.8,0,0,.9,1.1],['C_CrystalsA',2.2,2.4,0,.4,.5],['C_Mushrooms',2.4,-2.4,0,.7,.85],['C_Stalagmites',6,1.4,0,.9,1.1]]},
       {w:3,m:[['C_CrystalsB',3.8,0,0,.9,1.1],['C_CrystalsB',2.2,-2.2,0,.4,.5],['C_Mushrooms',4.8,2.8,0,.9,1]]},
       {w:2,m:[['C_MineFrame',4.4,0,1,.95,1],['C_MineCart',4.4,4.8,1,.95,1],['C_CrystalsA',2.6,-3.4,0,.5,.6]]},
-      {w:2,m:[['C_Stalagmites',3.4,0,0,1,1.2],['C_Stalagmites',5,2.6,0,.65,.8],['C_Geode',2.8,-2.4,0,.8,.9]]} ],
-    far:[['C_CrystalsA',2,1.7,2.6],['C_CrystalsB',2,1.7,2.6],['C_Stalagmites',3,2,3.4],['C_Mushrooms',1.2,2,2.8]], land:[['C_CrystalsA',1,4.5,6],['C_CrystalsB',1,4.5,6]] },
+      {w:2,m:[['C_Stalagmites',3.4,0,0,1,1.2],['C_Stalagmites',5,2.6,0,.65,.8],['C_Geode',2.8,-2.4,0,.8,.9]]},
+      {w:3.4,m:[['C_CrystalWall',5.2,0,1,.9,1.1],['C_CrystalsB',2.4,3.4,0,.45,.55],['C_Mushrooms',2.6,-3.2,0,.7,.85]]},
+      {w:2.4,m:[['C_GlowPool',3.8,0,0,.9,1.1],['C_Glowcap',5.6,2.6,0,.8,1],['C_CrystalsA',2.2,-2.6,0,.35,.45]]},
+      {w:2.4,m:[['C_CrystalWall',6.4,0,1,1,1.2],['C_Glowcap',3,4.2,0,.6,.8],['C_CrystalsA',2.4,-3,0,.4,.5]]},
+      {w:1.4,m:[['C_Rails',3.6,0,1,.9,1],['C_MineCart',3.8,4.6,1,.95,1],['C_Lantern',2.2,-2.6,0,.9,1]]} ],
+    far:[['C_CrystalsA',2,1.7,2.6],['C_CrystalsB',2,1.7,2.6],['C_Stalagmites',3,2,3.4],['C_Mushrooms',1.2,2,2.8],['C_CrystalWall',2.5,1.4,2.2,1],['C_Glowcap',1,1.4,2]], land:[['C_GiantSpire',2.2,1,1.4],['C_CrystalsA',1,4.5,6],['C_CrystalsB',1,4.5,6]] },
   snow:{ beat:['S_Lantern',24,.95,1,1], edge:[['S_Drift',3,.5,.85],['S_IceSpikes',1,.28,.4]],
     sets:[ {w:2.4,m:[['S_Cabin',6.4,0,1,.9,1],['S_Snowman',3,4,0,.95,1],['S_Log',3.4,-4.6,1,.9,1],['S_Drift',2.4,-1.4,0,.8,1]]},
       {w:3,m:[['S_IceSpikes',4.2,0,0,.85,1],['S_IceSpikes',2.6,2.6,0,.45,.55],['S_Drift',2.2,-2.2,0,.9,1.1]]},
@@ -14925,10 +15003,13 @@ const DRESS={
       {w:1.6,m:[['M_Dock',3.6,0,1,.95,1],['M_Cattails',2.4,3.4,0,1,1.2],['M_Cattails',2.6,-3.2,0,.9,1.1]]},
       {w:2,m:[['M_Toadstools',2.6,0,0,1.1,1.3],['M_Toadstools',3.6,1.4,0,.6,.75],['M_Toadstools',3.4,-1.5,0,.55,.7]]} ],
     far:[['M_Mangrove',4,1.05,1.5]], land:[] },
-  city:{ beat:['K_Lamp',16,.95,1.05,1], edge:[],
+  city:{ beat:['K_Lamp',16,.95,1.05,1], edge:[['K_PipeStack',1,.6,.8]],
     sets:[ {w:4,m:[['K_House',5.2,0,1,.95,1.05],['K_House',5.2,4.6,1,.9,1.1],['K_House',5.2,-4.6,1,.9,1.1],['K_Neon',2.6,2.3,1,.95,1]]},
-      {w:2,m:[['K_GearWall',4.4,0,1,.95,1],['K_House',5.2,5.6,1,.95,1.05],['K_Chimneys',2.6,-3.4,0,.7,.8]]} ],
-    far:[['K_House',4,1.2,1.7,1],['K_GearWall',1,1.3,1.6,1]], land:[['K_ClockTower',1,.95,1.2]] } };
+      {w:2,m:[['K_GearWall',4.4,0,1,.95,1],['K_House',5.2,5.6,1,.95,1.05],['K_Chimneys',2.6,-3.4,0,.7,.8]]},
+      {w:3,m:[['K_RoofRow',6.6,0,1,.95,1.05],['K_WaterTower',6.4,7.6,0,.85,.95]]},
+      {w:2,m:[['K_ClockFacade',4.6,0,1,.95,1.05],['K_House',4.8,4.8,1,.9,1],['K_PipeStack',2.4,-2.8,0,.85,.95]]},
+      {w:2.2,m:[['K_GearSpin',3.6,0,1,.8,1],['K_PipeStack',2.4,3.2,0,.9,1]]} ],
+    far:[['K_House',4,1.2,1.7,1],['K_GearWall',1,1.3,1.6,1],['K_RoofRow',3,1.2,1.6,1],['K_WaterTower',1,1.2,1.5],['K_ClockFacade',1,1.2,1.5,1]], land:[['K_ClockTower',1,.95,1.2]] } };
 const SKY_SETS=null;
 function dressPick(list,r){ let t=0; for(const e of list) t+=e[1]; let v=r()*t; for(const e of list){ v-=e[1]; if(v<=0) return e; } return list[list.length-1]; }
 function dressTier(){ const t=(window.GFX&&GFX.tier)||'med'; return {low:.5,med:.8,high:1,ultra:1.2}[t]||.8; }
@@ -15062,6 +15143,10 @@ function nkitBuild(place){   // place: [[name,x,y,z,scale,rotY], ...] -> one Ins
   const by={}; place.forEach(p=>{ (by[p[0]]=by[p[0]]||[]).push(p); });
   const M4=new THREE.Matrix4(), Q=new THREE.Quaternion(), S=new THREE.Vector3(), Pp=new THREE.Vector3(), UP=new THREE.Vector3(0,1,0); let n=0;
   for(const name in by){ const parts=NKIT.parts[name.replace(/_lo$/,'')]; if(!parts) continue; const arr=by[name];   // '_lo' = far copy: same model, no shadow
+    if(/Spin$/.test(name)){ const bb=new THREE.Box3(); parts.forEach(pt=>{ if(!pt.geo.boundingBox) pt.geo.computeBoundingBox(); bb.union(pt.geo.boundingBox); }); const lift=-bb.min.y*.65;
+      arr.forEach((p,i)=>{ const g=new THREE.Group(); g.userData.rr44=true; g.userData.rr45=true; g.position.set(p[1],p[2]+lift*p[4],p[3]); g.rotation.y=p[5]||0; g.scale.setScalar(p[4]);
+        const sp=new THREE.Group(); g.add(sp); parts.forEach(pt=>{ const m=new THREE.Mesh(pt.geo,pt.mat); m.castShadow=true; m.receiveShadow=true; sp.add(m); }); World.root.add(g);
+        const k=(i%2?-1:1)*(.35+((i*37)%5)*.06); World.decos.push({mesh:sp,fx:dt=>{ sp.rotation.z+=(dt||.016)*k; }}); n++; }); continue; }
     for(const pt of parts){ const im=new THREE.InstancedMesh(pt.geo,pt.mat,arr.length); im.userData.rr44=true; im.userData.rr45=true; im.userData.nkit=name;
       im.castShadow=(/Tree|Pine|Rock_|Ruin|Spire|Tank|Chimney|Building|Crystal|IceShards/.test(name)||(/^(D|F|V|C|S|M|K|SK|CT)_/.test(name)&&!/Tuft|Rubble|Drift|Lily|Cattails|Toadstools|_Pyramid|_Cooling|_Volcano|_Mountain|_Crane|ClockTower|SK_Cloud|SK_Island[AB]|SK_Debris/.test(name)))&&!/_(lo|bb)$/.test(name); const leafy=pt.mat&&(pt.mat.alphaTest>0||pt.mat.transparent||/leaf|leaves|grass|canopy|flower|fern|plant|clover/i.test((pt.mat.name||'')+name)); im.receiveShadow=!/_bb$/.test(name)&&!leafy; im.frustumCulled=false;   /* foliage self-shadowing = dark blotches */
       const tree=/^(CommonTree|Pine)/.test(name);   // kit trees only: squatter, rounder to match the chunky look
@@ -15712,10 +15797,10 @@ const AR_PAL={
  temple:{top:0xc8a46e,dark:0xb48a58,path:0xa07a48,slope:0x9a7444,rise:6,map:'cliff',floor:'stone',ring:'desert',tint:0xff8a3a},
  factory:{top:0x5a636e,dark:0x4a525c,path:0x8a949e,slope:0x3a424c,rise:6,map:null,floor:'metal',ring:'industrial',tint:0xff5a1a},
  core:{top:0x3a2e30,dark:0x2a2224,path:0x5a4038,slope:0x4a3a38,rise:5,map:'cliff',floor:'stone',ring:'volcanic',tint:0xff3a10},
- crystal:{top:0x2c3450,dark:0x232a42,path:0x4a5880,slope:0x3a4466,rise:9,map:'cliff',floor:'cave',ring:'cave',tint:0x6a3aff},
+ crystal:{top:0x34406c,dark:0x283056,path:0x5a6aa0,slope:0x48548a,rise:9,map:'cliff',floor:'cave',ring:'cave',tint:0x6a3aff},
  frost:{top:0xb4c8dc,dark:0x9eb6cc,path:0x7fa8cc,slope:0x6f8ca8,rise:6,map:null,floor:'ice',ring:'snow',tint:0x5aa0ff},
  marsh:{top:0x4a6a2e,dark:0x3a5426,path:0x6a5a3a,slope:0x4a3e2a,rise:2.5,map:'grass',floor:'root',ring:'swamp',tint:0x3aff8a},
- clock:{top:0x2e2640,dark:0x251f34,path:0x8a7aa0,slope:0x3a3050,rise:7,map:null,floor:'city',ring:'city',tint:0xb04aff},
+ clock:{top:0x3a4660,dark:0x2c364c,path:0xc0a27a,slope:0x6a4034,rise:7,map:null,floor:'city',ring:'city',tint:0xffa040},
  citadel:{top:0x3a2a2c,dark:0x2a1e20,path:0x5a3a34,slope:0x4a3436,rise:7,map:'cliff',floor:'fortress',ring:'volcanic',tint:0xff2a10},
 };
 function ringDress(kind,cx,cz,R,hAt,gapFn){ let sd=23; const rnd=()=>{ sd=(sd*9301+49297)%233280; return sd/233280; }; const pal=a=>a[Math.floor(rnd()*a.length)];
@@ -16105,10 +16190,10 @@ const BD_TH={
  factory:{shape:'stacks',cols:[0x2a2e36,0x4a4e5a,0x7a6a6a],haze:0xd8906a,clouds:0x8a7a7a,cl:.7},
  sky:{shape:'isles',cols:[0x8aa0c8,0xa8bce0,0xcfdcf4],haze:0xe8f2ff,clouds:0xffffff,cl:1},
  core:{shape:'peaks',cols:[0x1a1012,0x3a1e1a,0x6a3020],haze:0xff6a3a,clouds:0x3a2a2a,cl:.8},
- crystal:{shape:'spires',cols:[0x141a34,0x2a2a5a,0x4a3a8a],haze:0x6a5ad8,clouds:0x5a5a9a,cl:.3},
+ crystal:{shape:'spires',cols:[0x182040,0x2c3468,0x4a4a9a],haze:0x5a8ae8,clouds:0x5a6aaa,cl:.3},
  frost:{shape:'peaks',cols:[0x7a96b8,0xa8c0dc,0xdce8f6],haze:0xeaf4ff,clouds:0xffffff,cl:.7},
  marsh:{shape:'swamp',cols:[0x14261c,0x24402e,0x40604a],haze:0x6a9a7a,clouds:0x8aaa9a,cl:.5},
- clock:{shape:'city',cols:[0x14101e,0x2a2040,0x4a3a6a],haze:0xb06ad8,clouds:0x6a4a8a,cl:.4},
+ clock:{shape:'city',cols:[0x141a2c,0x222c46,0x3a4462],haze:0xe0905a,clouds:0x9a6a6a,cl:.4},
  citadel:{shape:'peaks',cols:[0x140a0c,0x2e1414,0x5a2018],haze:0xff4a2a,clouds:0x2a1a1a,cl:.7},
 };
 function bdNoise(a,seed){ return Math.sin(a*3+seed)*.5+Math.sin(a*7.3+seed*1.7)*.3+Math.sin(a*17.1+seed*2.3)*.15+Math.sin(a*41+seed)*.06; }
@@ -16258,7 +16343,7 @@ window.GATE=GATE;
 const _bl=buildLevel;
 buildLevel=function RR45_buildLevel(idx){ const L=(typeof LEVELS!=='undefined'&&LEVELS[idx])||null;
   resetState(); CUR.idx=idx; CUR.L=L; CUR.theme=themeOfL(L); CUR.key=keyOf(L); CUR.n=0;
-  const r=_bl.apply(this,arguments); try{ setup(idx); }catch(e){ console.error('[RR45] setup failed',e); } try{ if(L&&!L.boss&&!L.arena&&(CUR.theme==='factory'||CUR.theme==='clock')&&typeof RR_gearCols==='function') RR_gearCols(); }catch(e){ console.warn('[gears]',e); } try{ buildBackdrop(); }catch(e){ console.warn('[RR45] backdrop',e); } return r; };
+  const r=_bl.apply(this,arguments); try{ setup(idx); }catch(e){ console.error('[RR45] setup failed',e); } try{ if(L&&!L.boss&&!L.arena&&(CUR.theme==='factory'||CUR.theme==='clock')&&typeof RR_gearCols==='function') RR_gearCols(); }catch(e){ console.warn('[gears]',e); } try{ rr70Apply(); }catch(e){ console.warn('[RR70]',e); } try{ buildBackdrop(); }catch(e){ console.warn('[RR45] backdrop',e); } return r; };
 const _uh=updateHazards;
 updateHazards=function RR45_updateHazards(dt){ const r=_uh.apply(this,arguments);
   try{ updateClouds(dt); updateBeats(dt); updatePistons(dt); updateVines(dt); }catch(e){ console.warn('[RR45] pre',e); } return r; };
