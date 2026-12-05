@@ -536,7 +536,7 @@ if(!window.THREE){
 <script>
 /* Asset cache-busting: every assets/ request gets ?v=ASSET_VER, so a new build never reuses an old cached model.
    Bump ASSET_VER whenever a file in assets/ changes. */
-window.ASSET_VER='2026-12-07a';
+window.ASSET_VER='2026-12-07b';
 // track model downloads so boot can wait for them (no old built-in shapes flashing on the home screen)
 window.ASSETS={done:false,loaded:0,total:0}; THREE.DefaultLoadingManager.onProgress=(u,l,t)=>{ ASSETS.loaded=l; ASSETS.total=t; }; THREE.DefaultLoadingManager.onLoad=()=>{ ASSETS.done=true; };
 THREE.DefaultLoadingManager.setURLModifier(u=>(/^(\.\/)?assets\//.test(u)&&u.indexOf('?')<0)?u+'?v='+window.ASSET_VER:u);
@@ -10688,15 +10688,19 @@ function updateFalling(dt){ for(let i=World.solids.length-1;i>=0;i--){ const s=W
     if(s.kind!=='falling'||!s.data.fall) continue; s.data.vy-=TUNE.gravity*dt; const dy=s.data.vy*dt;
     s.mesh.position.y+=dy; s.c.y+=dy; if(Player.standingOn===s) Player.pos.y+=dy;
     if(s.mesh.position.y<-10){ s.mesh.visible=false; World.solids.splice(i,1); } } }
-function updateHazards(dt){ const P=Player; const py=P.pos.y+0.85;
+function updateHazards(dt){ const P=Player; const py=P.pos.y+0.85; if(window.fireInstTick) fireInstTick(dt);
   for(const h of World.hazards){
     if(h.type==='crusher'){ h.t0+=dt*h.spd; const ph=(Math.sin(h.t0)+1)/2;
       const y=lerp(h.top,h.low,Math.pow(ph,0.6)); h.head.position.y=y;
       const dx=Math.abs(P.pos.x-h.x), dz=Math.abs(P.pos.z-h.z);
       // hurt exactly where the visible head is: box w x 1.4 x dep*.6 centred on y, spikes down to y-1.2; player body ~1.9 tall
       if(dx<h.w/2+P.radius*.6 && dz<h.dep*.3+P.radius*.6 && py<y+.7 && py+1.9>y-1.2 && P.invuln<=0) Player.hurt({x:(P.pos.x-h.x)||1,z:0});
-    } else if(h.type==='fire'){ h.t0+=dt; const cyc=h.onT+h.offT; const on=(h.t0%cyc)<h.onT; h.flame.visible=on;
-      if(on){ h.flame.scale.y=0.7+0.3*Math.sin(h.t0*20);
+    } else if(h.type==='fire'){ h.t0+=dt; const cyc=h.onT+h.offT, ph=h.t0%cyc; const on=ph<h.onT;
+      if(h.rrFire){ const k=on?Math.min(1,ph/.12)*Math.min(1,Math.max(.05,(h.onT-ph)/.18)):0, warn=!on&&ph>cyc-.45;
+        h.flame.visible=k>0; h.flame.scale.y=Math.max(.01,k); h.mixer.update(dt); h.pmixer.update(dt);
+        h.pilot.scale.setScalar(on?.12:warn?.34+.08*Math.sin(h.t0*45):.2); h.light.intensity=on?2.2*k:warn?.8:.25; }
+      else { h.flame.visible=on; if(on) h.flame.scale.y=0.7+0.3*Math.sin(h.t0*20); }
+      if(on){
         const dx=Math.abs(P.pos.x-h.x), dz=Math.abs(P.pos.z-h.z);
         if(dx<h.w/2 && dz<h.dep/2 && P.pos.y<h.h && P.invuln<=0) Player.hurt({x:(P.pos.x-h.x)||1,z:0}); }
     } else if(h.type==='spikes'){ const dx=Math.abs(P.pos.x-h.x), dz=Math.abs(P.pos.z-h.z);
@@ -12682,7 +12686,7 @@ function dressLevel(idx){
   (World.solids||[]).forEach(s=>{ if(s&&s.mesh&&s.mesh.userData.rr44src&&!s.mesh.userData.rr44Skinned){ buildPlatformSkin(s,theme); s.mesh.userData.rr44Skinned=true; } });
   flushTufts(World.root);
   try{ rrTrims(theme); }catch(e){ console.warn('[trim]',e); }
-  (World.crates||[]).forEach(skinCrate);
+  (World.crates||[]).forEach(skinCrate); (World.hazards||[]).forEach(h=>window.skinFire&&skinFire(h));
   (World.collectibles||[]).forEach(c=>{ if(c&&c.mesh&&(c.kind==='lumen'||c.kind==='relic')) skinApple(c.mesh,c.kind); });
   const sh=qual()!=='low';
   upgradeTree(World.root,sh);
@@ -14309,7 +14313,7 @@ const PLAN={
 };
 X.PLAN=PLAN;
 function resetState(){ MECH.clouds=[]; MECH.beats=null; MECH.darts=[]; MECH.dartWalls=[]; MECH.pistons=[]; SP.lava=null; SP.ride=null; SP.vines=[]; SP.vine=null;
-  if(SP.dark){ restoreExposure(); } SP.dark=null; B6.arena=null; B6.trial=null; RES.length=0; AUTH.vines=[]; AUTH.cam=[]; RCAPS.length=0; AUTH.ditch=null; pill(''); ARENA.on=false; ARENA.boss=null; ARENA.escape=false; ARENA.flames=null; try{ bossBar('',0,false); }catch(_){} }
+  if(SP.dark){ restoreExposure(); } SP.dark=null; B6.arena=null; B6.trial=null; RES.length=0; AUTH.vines=[]; AUTH.cam=[]; RCAPS.length=0; AUTH.ditch=null; pill(''); ARENA.on=false; ARENA.boss=null; ARENA.escape=false; ARENA.flames=null; ARENA.shape=null; ARENA.logs=null; ARENA.tbTick=ARENA.tbPush=ARENA.tbLedgeHit=null; ARENA.gateD=ARENA.bossX=ARENA.bossZ=null; ARENA.hAt=null; try{ bossBar('',0,false); }catch(_){} }
 function setup(idx){ const L=CUR.L; if(!L) return; if(L.arena){ try{ (RR.ENV&&RR.ENV.group?RR.ENV.group.children:[]).forEach(o=>{ if(o.renderOrder>=0&&!o.isLight&&o!==RR.ENV.sky) o.visible=false; }); }catch(_){} X.last={key:keyOf(L),arena:L.arena}; X.log.push(X.last); try{ bendSetup(); }catch(_){} return X.last; }
   const key=keyOf(L), pl=PLAN[key]||{}; const out={key,theme:CUR.theme};
   const c=cps(), len=World.length||300; const after=c[0]||25;
@@ -14573,7 +14577,8 @@ function themedProp(r,d,h,rad,kind){ try{
   } else return;
   box.traverse(o=>{ if(o.isMesh) o.visible=false; });
   g.userData.rr44=true; g.userData.rrProp=th; g.position.copy(box.position); g.rotation.y=(d*1.7)%6.283; box.parent.add(g);
-  if(g.userData.spin) World.decos.push({mesh:g,fx:(dt)=>{ g.userData.spin.rotation.y+=(dt||.016)*.6; }});
+  // spin from the gear itself: World.decos is emptied after the build (stripVisualSceneAfterBuild), which used to delete these props and leave invisible posts
+  if(g.userData.spin){ const sp=g.userData.spin; let t0=performance.now(); sp.children[0].onBeforeRender=()=>{ const t=performance.now(); sp.rotation.y+=Math.min(.05,(t-t0)/1000)*.6; t0=t; }; }
 }catch(e){ console.warn('[prop]',e); } }
 // gear columns along the edges of wide straight sections in the factory and Clockwork City (their levels are hand-built, no breather pillars)
 window.RR_gearCols=function(){ const list=(World.solids||[]).filter(q=>q&&q.kind==='plat'&&q.h&&q.h.x>=3.6&&q.h.z>=7&&q.mesh&&q.mesh.visible).slice(); let last=-1e9, n=0, side=1;
@@ -15140,6 +15145,7 @@ try{ if(THREE.GLTFLoader) new THREE.GLTFLoader().load('assets/models/nature/cart
   NKIT[{world_kit:'world',polish_kit:'polish',world_dress:'dress'}[kf]]=true; }, undefined, e=>console.warn('[kit '+kf+']',e)); }catch(e){} });
 X.nkit=NKIT; window.RR_NKIT=NKIT; window.RR_nkitBuild=nkitBuild;
 function nkitBuild(place){   // place: [[name,x,y,z,scale,rotY], ...] -> one InstancedMesh per model part
+  let bfire=false; try{ bfire=!!(window.rrBrazierFire&&rrBrazierFire(place)); }catch(e){ console.warn('[fire]',e); }
   const by={}; place.forEach(p=>{ (by[p[0]]=by[p[0]]||[]).push(p); });
   const M4=new THREE.Matrix4(), Q=new THREE.Quaternion(), S=new THREE.Vector3(), Pp=new THREE.Vector3(), UP=new THREE.Vector3(0,1,0); let n=0;
   for(const name in by){ const parts=NKIT.parts[name.replace(/_lo$/,'')]; if(!parts) continue; const arr=by[name];   // '_lo' = far copy: same model, no shadow
@@ -15147,7 +15153,7 @@ function nkitBuild(place){   // place: [[name,x,y,z,scale,rotY], ...] -> one Ins
       arr.forEach((p,i)=>{ const g=new THREE.Group(); g.userData.rr44=true; g.userData.rr45=true; g.position.set(p[1],p[2]+lift*p[4],p[3]); g.rotation.y=p[5]||0; g.scale.setScalar(p[4]);
         const sp=new THREE.Group(); g.add(sp); parts.forEach(pt=>{ const m=new THREE.Mesh(pt.geo,pt.mat); m.castShadow=true; m.receiveShadow=true; sp.add(m); }); World.root.add(g);
         const k=(i%2?-1:1)*(.35+((i*37)%5)*.06); World.decos.push({mesh:sp,fx:dt=>{ sp.rotation.z+=(dt||.016)*k; }}); n++; }); continue; }
-    for(const pt of parts){ const im=new THREE.InstancedMesh(pt.geo,pt.mat,arr.length); im.userData.rr44=true; im.userData.rr45=true; im.userData.nkit=name;
+    for(const pt of parts){ if(bfire&&/^(D|CT)_Brazier$/.test(name)&&pt.mat&&pt.mat.isMeshBasicMaterial) continue; const im=new THREE.InstancedMesh(pt.geo,pt.mat,arr.length); im.userData.rr44=true; im.userData.rr45=true; im.userData.nkit=name;
       im.castShadow=(/Tree|Pine|Rock_|Ruin|Spire|Tank|Chimney|Building|Crystal|IceShards/.test(name)||(/^(D|F|V|C|S|M|K|SK|CT)_/.test(name)&&!/Tuft|Rubble|Drift|Lily|Cattails|Toadstools|_Pyramid|_Cooling|_Volcano|_Mountain|_Crane|ClockTower|SK_Cloud|SK_Island[AB]|SK_Debris/.test(name)))&&!/_(lo|bb)$/.test(name); const leafy=pt.mat&&(pt.mat.alphaTest>0||pt.mat.transparent||/leaf|leaves|grass|canopy|flower|fern|plant|clover/i.test((pt.mat.name||'')+name)); im.receiveShadow=!/_bb$/.test(name)&&!leafy; im.frustumCulled=false;   /* foliage self-shadowing = dark blotches */
       const tree=/^(CommonTree|Pine)/.test(name);   // kit trees only: squatter, rounder to match the chunky look
       arr.forEach((p,i)=>{ Q.setFromAxisAngle(UP,p[5]||0); S.set(p[4]*(tree?1.3:1),p[4]*(tree?.78:1),p[4]*(tree?1.3:1)); Pp.set(p[1],p[2],p[3]); M4.compose(Pp,Q,S); im.setMatrixAt(i,M4); });
@@ -15549,24 +15555,32 @@ function terrainLevel(){ const cfg=TERRAIN.levels[CUR.key]; if(!cfg) return fals
    per-boss logic. First boss: THORNBACK (Jungle).
    ===================================================================== */
 const ARENA={ on:false, cfg:null, boss:null, c:new THREE.Vector3(), R:15, cam:{pos:new THREE.Vector3(),look:new THREE.Vector3(),init:false}, fx:{} };
-X.arena=ARENA; const ARENAS={}; window.RR_arenaBlocks=()=>!!(ARENA.on&&ARENA.boss&&!ARENA.boss.dead);
-function arenaInside(){ const P0=Player.pos; return ARENA.on && Math.hypot(P0.x-ARENA.c.x,P0.z-ARENA.c.z)<ARENA.R+3 && !ARENA.escape; }
+X.arena=ARENA; const ARENAS={}; X.arenas=ARENAS; window.RR_arenaBlocks=()=>!!(ARENA.on&&ARENA.boss&&!ARENA.boss.dead);
+function arenaInside(){ const P0=Player.pos; return ARENA.on && (ARENA.shape?ARENA.shape.inside(P0.x,P0.z,6):Math.hypot(P0.x-ARENA.c.x,P0.z-ARENA.c.z)<ARENA.R+3) && !ARENA.escape; }
 // bar
 function bossBar(name,frac,show){ const bar=$('bossbar'); if(!bar) return; bar.style.display=show?'block':'none'; if(!show) return;
   const lab=bar.firstElementChild; if(lab&&lab.textContent!==name) lab.textContent=name; const f=$('bossfill'); if(f) f.style.width=Math.max(0,frac*100)+'%'; }
 // camera: behind the player on the boss→player line, framing both
 function arenaCamera(dt){ if(!arenaInside()||!ARENA.boss) { ARENA.cam.init=false; return false; }
-  const P0=Player.pos, B=ARENA.boss.pos; const dx=P0.x-B.x, dz=P0.z-B.z, L=Math.hypot(dx,dz)||1; const nx=dx/L, nz=dz/L;
-  const dist=11+Math.min(6,L*.25), want=new THREE.Vector3(P0.x+nx*dist, P0.y+6.2+L*.08, P0.z+nz*dist);
-  const cr=Math.hypot(want.x-ARENA.c.x,want.z-ARENA.c.z), lim=ARENA.R+3; if(cr>lim){ const k=lim/cr; want.x=ARENA.c.x+(want.x-ARENA.c.x)*k; want.z=ARENA.c.z+(want.z-ARENA.c.z)*k; want.y+=(cr-lim)*.55; }
-  const look=new THREE.Vector3(lerp(P0.x,B.x,.35), P0.y+1.4, lerp(P0.z,B.z,.35));
+  // boss beaten: the camera settles behind Rumble facing the north gate. Framing the dead boss made the view swing 180° as you walked past
+  // where it fell, which flipped 'forward' and walked you back again - you could never reach the exit.
+  const won=!!ARENA.boss.dead, P0=Player.pos, B=won?{x:P0.x,z:P0.z-1}:ARENA.boss.pos; const dx=P0.x-B.x, dz=P0.z-B.z, L=won?0:(Math.hypot(dx,dz)||1); const nx=won?0:dx/L, nz=won?1:dz/L;
+  const sh=!!ARENA.shape, dist=sh?7.8+Math.min(3.5,L*.18):11+Math.min(6,L*.25), want=new THREE.Vector3(P0.x+nx*dist, P0.y+(sh?4.6+L*.06:6.2+L*.08), P0.z+nz*dist);   // the canyon is narrow: sit closer and lower so its cliffs frame the fight
+  if(ARENA.shape){ const off=ARENA.shape.camClamp(want); want.y+=off*.6; }   // shaped arenas: keep the camera inside the canyon, rising instead of going through the cliff
+  else { const cr=Math.hypot(want.x-ARENA.c.x,want.z-ARENA.c.z), lim=ARENA.R+3; if(cr>lim){ const k=lim/cr; want.x=ARENA.c.x+(want.x-ARENA.c.x)*k; want.z=ARENA.c.z+(want.z-ARENA.c.z)*k; want.y+=(cr-lim)*.55; } }
+  const look=won?new THREE.Vector3(P0.x,P0.y+1.4,P0.z-7):new THREE.Vector3(lerp(P0.x,B.x,.35), P0.y+1.4, lerp(P0.z,B.z,.35));
   if(!ARENA.cam.init){ ARENA.cam.pos.copy(camera.position); const f=new THREE.Vector3(); camera.getWorldDirection(f); ARENA.cam.look.copy(camera.position).addScaledVector(f,10); ARENA.cam.init=true; }
   ARENA.cam.pos.lerp(want,1-Math.exp(-dt*3.2)); ARENA.cam.look.lerp(look,1-Math.exp(-dt*5));
   camera.position.copy(ARENA.cam.pos); if(Game.shake>0){ const s=Game.shake*.45; camera.position.x+=rand(-s,s); camera.position.y+=rand(-s,s); } camera.lookAt(ARENA.cam.look); return true; }
 function arenaInput(v){ if(!arenaInside()||!ARENA.cam.init) return v; const f=new THREE.Vector3(); camera.getWorldDirection(f); f.y=0; f.normalize(); const r=new THREE.Vector3(-f.z,0,f.x);
   const x=r.x*v.x+f.x*(-v.z), z=r.z*v.x+f.z*(-v.z); return {x,z}; }
 function arenaClamp(){ if(!arenaInside()) return; const P0=Player.pos, c=ARENA.c, dx=P0.x-c.x, dz=P0.z-c.z, L=Math.hypot(dx,dz), R=ARENA.R-.6;
-  const gateOpen=ARENA.boss&&ARENA.boss.dead; if(gateOpen && Math.abs(P0.x-c.x)<3.2 && P0.z<c.z) return; // north exit
+  if(ARENA.shape){ const S=ARENA.shape, d=-P0.z, open=ARENA.boss&&ARENA.boss.dead;   // shaped arena: the south mouth is open until the fight starts, the north one once he is beaten
+    if((d<S.dS+.8&&!ARENA.started)||(d>S.dN-.8&&open)){ P0.x=Math.max(-S.mouth+.4,Math.min(S.mouth-.4,P0.x)); return; }
+    const ox=P0.x, oz=P0.z; if(S.clamp(P0,-.6)){ const nx=P0.x-ox, nz=P0.z-oz, nl=Math.hypot(nx,nz)||1, vn=-(Player.vel.x*nx+Player.vel.z*nz)/nl; if(vn>0){ Player.vel.x+=vn*nx/nl; Player.vel.z+=vn*nz/nl; } } return; }
+  const gateOpen=ARENA.boss&&ARENA.boss.dead; if(gateOpen && Math.abs(P0.x-c.x)<3.7 && P0.z<c.z) return; // north exit (the exit floor is 8 wide)
+  // pressing into the north rim beside the open gate slides you into the gap (it used to pin you on the wall)
+  if(gateOpen && P0.z<c.z-R+4.5 && Math.abs(P0.x-c.x)<8 && L>R-1.2) P0.x-=Math.sign(P0.x-c.x)*Math.min(Math.abs(P0.x-c.x),.16);
   if(!ARENA.started && P0.z>c.z) return; // still in the entry lane
   if(L>R){ P0.x=c.x+dx/L*R; P0.z=c.z+dz/L*R; const vn=(Player.vel.x*dx+Player.vel.z*dz)/L; if(vn>0){ Player.vel.x-=vn*dx/L; Player.vel.z-=vn*dz/L; } } }
 
@@ -15607,8 +15621,8 @@ const BOSSRIG={}; (function(){ const L=THREE.GLTFLoader?new THREE.GLTFLoader():n
 function bSkClone(src){ const c=src.clone(), sm=new Map(), cm=new Map(); const pt=(a,b)=>{ sm.set(b,a); cm.set(a,b); for(let i=0;i<a.children.length;i++) pt(a.children[i],b.children[i]); }; pt(src,c);
   c.traverse(o=>{ if(!o.isSkinnedMesh) return; const s0=sm.get(o); o.skeleton=s0.skeleton.clone(); o.bindMatrix.copy(s0.bindMatrix); o.skeleton.bones=s0.skeleton.bones.map(b=>cm.get(b)); o.bind(o.skeleton,o.bindMatrix); }); return c; }
 function bossRigBody(g,name){ const R=BOSSRIG[name]; if(!R) return null; const wrap=new THREE.Group(), inner=bSkClone(R.scene); inner.scale.setScalar(1/R.h); inner.position.set(-R.cx/R.h,-R.y/R.h,-R.cz/R.h); wrap.add(inner);
-  const mx=new THREE.AnimationMixer(inner), act={}, bones={}; R.clips.forEach(c=>act[c.name]=mx.clipAction(c)); inner.traverse(o=>{ if(o.isBone) bones[o.name]=o; });
-  const A=g.userData.bAnim={mx,act,bones,cur:null,name}; bossPlay(g,'Idle',0); return wrap; }
+  const mx=new THREE.AnimationMixer(inner), act={}, bones={}; R.clips.forEach(c=>act[c.name]=mx.clipAction(c)); inner.traverse(o=>{ if(o.isBone) bones[o.name]=o; }); const rest={}; Object.keys(bones).forEach(k=>rest[k]=bones[k].quaternion.clone());
+  const A=g.userData.bAnim={mx,act,bones,rest,cur:null,name}; bossPlay(g,'Idle',0); return wrap; }
 const BOSS_ONCE={Defeat:1,Hurt:1,Windup:0,Roots:1,Roar:0};
 function bossPlay(g,clip,fade){ const A=g.userData.bAnim; if(!A) return; const a=A.act[clip]||A.act.Idle; if(!a||A.cur===a) return;
   a.reset(); if(BOSS_ONCE[clip]){ a.setLoop(THREE.LoopOnce,1); a.clampWhenFinished=true; } a.setEffectiveWeight(1).fadeIn(fade==null?.2:fade).play(); if(A.cur) A.cur.fadeOut(fade==null?.2:fade); A.cur=a; }
@@ -15618,6 +15632,8 @@ const BOSS_CLIP={
 const _qx=new THREE.Quaternion(), _ex=new THREE.Euler();
 function bossAnimTick(b,dt){ if(!b||!b.mesh) return; window.RR_BOSS=b; const g=b.mesh, A=g.userData.bAnim; if(!A) return;
   bossPlay(g, b.dead?'Defeat':((BOSS_CLIP[A.name]||{})[b.state]||'Idle'));
+  // the arm offset below is multiplied onto the bone, so start each frame from the rest pose; clips without arm keys (or a finished one-shot) would otherwise let it pile up and spin the arms
+  if(A.rest) ['armL','armR'].forEach(k=>{ if(A.bones[k]&&A.rest[k]) A.bones[k].quaternion.copy(A.rest[k]); });
   A.mx.update(dt);
   if(A.name==='clay_colossus'&&g.userData.arms){ g.userData.arms.forEach(fa=>{ const bn=A.bones[fa.userData.s<0?'armL':'armR']; if(!bn) return;
       if(!fa.userData.hid){ fa.userData.hid=1; fa.traverse(o=>{ if(o.isMesh) o.visible=false; }); }
@@ -15682,14 +15698,15 @@ ARENAS.thornback={ name:'THORNBACK', theme:'jungle',
  phaseOf(b){ return b.hp>4?1:b.hp>2?2:3; },
  update(dt){ const b=ARENA.boss, P0=Player, m=b.mesh, u=m.userData; if(!b) return; b.t+=dt; b.st-=dt; b.hitCD=Math.max(0,b.hitCD-dt);
   const pd=new THREE.Vector3(P0.pos.x-b.pos.x,0,P0.pos.z-b.pos.z), dist=pd.length(); const ph=this.phaseOf(b);
-  if(!ARENA.started){ if(Math.hypot(P0.pos.x,P0.pos.z-ARENA.c.z)<ARENA.R-1.5){ ARENA.started=true; Game.toast('THORNBACK'); sfx('boom'); Game.camShake(.6); b.state='roar'; b.st=1.4; } else { bossBar('',0,false); this.anim(dt,0); return; } }
+  if(!ARENA.started){ if(arIn(P0.pos.x,P0.pos.z,-1.5)){ ARENA.started=true; Game.toast('THORNBACK'); sfx('boom'); Game.camShake(.6); b.state='roar'; b.st=1.4; } else { bossBar('',0,false); this.anim(dt,0); return; } }
   if(b.dead){ this.deadUpdate(dt); return; }
   bossBar('THORNBACK — '+['','STUMP TRAP','BURROW','INFERNO'][ph],b.hp/b.maxHp,true);
   // world-ending atmosphere ramps with phase
   ARENA.k=lerp(ARENA.k,ph===1?.0:ph===2?.22:.45,dt*.6); ARENA.tint.material.opacity=ARENA.k;
-  if(ph>=2&&Math.random()<dt*(ph===3?18:6)){ const a=Math.random()*TAU, r=ARENA.R+3+Math.random()*10; try{ Particles.spawn(Math.cos(a)*r,1+Math.random()*4,ARENA.c.z+Math.sin(a)*r,ph===3?0xff7a2a:0xffd08a,1,{spd:1.2,size:.08,life:2.2,grav:-1.5}); }catch(_){} }
+  if(ph>=2&&Math.random()<dt*(ph===3?18:6)){ const q=arRimPt(Math.random(),3+Math.random()*10); try{ Particles.spawn(q.x,q.y+1+Math.random()*4,q.z,ph===3?0xff7a2a:0xffd08a,1,{spd:1.2,size:.08,life:2.2,grav:-1.5}); }catch(_){} }
   if(ph===3) this.fireUpdate(dt);
   const face=(tx,tz,k)=>{ const want=Math.atan2(tx-b.pos.x,tz-b.pos.z); let d=want-m.rotation.y; while(d>Math.PI) d-=TAU; while(d<-Math.PI) d+=TAU; m.rotation.y+=d*Math.min(1,dt*k); };
+  if(ARENA.tbTick) ARENA.tbTick(dt,b);
   const S=b.state;
   if(S==='roar'){ face(P0.pos.x,P0.pos.z,4); if(b.st<=0){ b.state='stalk'; b.st=ph===1?1.6:1.1; } }
   else if(S==='stalk'){ face(P0.pos.x,P0.pos.z,3); const sp=ph===3?3.2:2.4; if(dist>4){ b.pos.x+=Math.sin(m.rotation.y)*sp*dt; b.pos.z+=Math.cos(m.rotation.y)*sp*dt; }
@@ -15700,7 +15717,8 @@ ARENAS.thornback={ name:'THORNBACK', theme:'jungle',
   else if(S==='charge'){ b.speed=Math.min(ph===3?17:14.5,b.speed+dt*40); b.pos.addScaledVector(b.dir,b.speed*dt); Game.camShake(.05);
     if(Math.random()<dt*30) try{ Particles.spawn(b.pos.x,.2,b.pos.z,0x9a7a52,2,{spd:3,size:.14,life:.5,grav:-5}); }catch(_){}
     for(const s of ARENA.stumps){ if(!s.alive) continue; if(Math.hypot(b.pos.x+b.dir.x*2.6-s.x,b.pos.z+b.dir.z*2.6-s.z)<2.2){ this.stun(s); return; } }
-    const rr=Math.hypot(b.pos.x,b.pos.z-ARENA.c.z); if(rr>ARENA.R-2.2||b.st<=0){ b.pos.x*=(ARENA.R-2.3)/Math.max(rr,ARENA.R-2.3); b.pos.z=ARENA.c.z+(b.pos.z-ARENA.c.z)*(ARENA.R-2.3)/Math.max(rr,ARENA.R-2.3); Game.camShake(.35); sfx('thud');
+    for(const lg of (ARENA.logs||[])){ const q=rvSegNear(lg,b.pos.x+b.dir.x*2.4,b.pos.z+b.dir.z*2.4); if(q.d<lg.r+1.2){ if(lg.cd<=0){ lg.x=q.x; lg.z=q.z; this.stun(lg); return; } ARENA.tbPush(b.pos); b.state='stalk'; b.st=1; Game.camShake(.35); sfx('thud'); return; } }
+    const wallHit=!arIn(b.pos.x,b.pos.z,-2.2)||!!(ARENA.tbLedgeHit&&ARENA.tbLedgeHit(b.pos)); if(wallHit||b.st<=0){ arClampXZ(b.pos,-2.3); if(ARENA.tbPush) ARENA.tbPush(b.pos); if(wallHit){ Game.camShake(.35); sfx('thud'); }
       if(b.combo>1){ b.combo--; b.state='windup'; b.st=.45; } else { b.state='stalk'; b.st=1.0; } } }
   else if(S==='stunned'){ const op=Math.min(1,(2.9-b.st)*4); u.half1.rotation.z=-op*.75; u['half-1'].rotation.z=op*.75; u.core.visible=op>.3; u.core.scale.set(.85*(1+Math.sin(b.t*14)*.08),.5,1.3); u.marker.visible=op>.3; u.marker.position.y=4.4+Math.abs(Math.sin(b.t*6))*.5; u.marker.rotation.y+=dt*3; u.ring.scale.setScalar(1+Math.sin(b.t*8)*.1);
     if(b.st<=0){ u.half1.rotation.z=0; u['half-1'].rotation.z=0; u.core.visible=false; u.marker.visible=false; b.state='stalk'; b.st=1.2; this.shake(); } }
@@ -15723,22 +15741,22 @@ ARENAS.thornback={ name:'THORNBACK', theme:'jungle',
   // stumps regrow so the fight can't soft-lock
   for(const s of ARENA.stumps){ if(!s.alive){ s.t+=dt; if(s.t>9){ s.alive=true; s.g.visible=true; s.g.scale.setScalar(.01); solidOn(s.s); } } else if(s.g.scale.x<1) s.g.scale.setScalar(Math.min(1,s.g.scale.x+dt*2)); } },
  stun(s){ const b=ARENA.boss; b.state='stunned'; b.st=2.9; sfx('boom'); Game.camShake(.9); Game.hitStop&&Game.hitStop(.08);
-  s.alive=false; s.t=0; s.g.visible=false; solidOff(s.s); try{ Particles.spawn(s.x,1.2,s.z,0x8a6a44,36,{spd:9,size:.22,life:.9}); Particles.spawn(s.x,1.6,s.z,0xc8a46e,14,{spd:6,size:.14,life:.6}); }catch(_){} Game.toast('STUCK! Jump on his back!'); },
+  if(s.log){ s.cd=9; } else { s.alive=false; s.t=0; s.g.visible=false; solidOff(s.s); } try{ Particles.spawn(s.x,1.2,s.z,0x8a6a44,36,{spd:9,size:.22,life:.9}); Particles.spawn(s.x,1.6,s.z,0xc8a46e,14,{spd:6,size:.14,life:.6}); }catch(_){} Game.toast('STUCK! Jump on his back!'); },
  hit(){ const b=ARENA.boss, P0=Player; b.hp--; b.hitCD=1; b.state='hurt'; b.st=1.0; P0.vel.y=13; P0.vel.x+=Math.sin(b.mesh.rotation.y)*-4; P0.vel.z+=Math.cos(b.mesh.rotation.y)*-4; P0.invuln=Math.max(P0.invuln,.8);
   sfx('boom'); Game.camShake(.8); Game.hitStop&&Game.hitStop(.12); Game.addScore(1000); try{ Particles.spawn(b.pos.x,2.6,b.pos.z,0xffb02a,40,{spd:9,size:.18,life:.8}); Audio2.stomp&&Audio2.stomp(); }catch(_){}
   const ph=this.phaseOf(b);
   if(b.hp<=0){ this.die(); return; }
   if(b.hp===4){ Game.toast('Phase 2 — he burrows!'); this.adds(1); }
   if(b.hp===2){ Game.toast('Phase 3 — the forest burns!'); this.adds(2); this.ignite(); } },
- adds(n){ for(let i=0;i<n;i++){ const a=Math.random()*TAU, x=Math.cos(a)*11, d=-ARENA.c.z+Math.sin(a)*11; const e=makeEnemy({type:'boar',x,d,y:.8,range:3,rr45slot:'walk'}); ARENA.boss.adds.push(e); try{ Particles.spawn(x,.5,Z(d),0x7a5a3e,16,{spd:5,size:.16,life:.5}); }catch(_){} } },
- ignite(){ const fl=[]; for(let i=0;i<60;i++){ const a=i/60*TAU, r=ARENA.R+2+Math.random()*7; fl.push([Math.cos(a)*r,1.5+Math.random()*3,ARENA.c.z+Math.sin(a)*r,.9+Math.random(),2.4+Math.random()*2.6,.9+Math.random(),Math.random()<.5?0xff7a1a:0xffc02a]); }
-  const mm=new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.85,depthWrite:false}); mm.userData.rr44=true; ARENA.flames=inst(geo('flame',()=>new THREE.ConeGeometry(1,1,7)),mm,fl); ARENA.flameData=fl;
+ adds(n){ for(let i=0;i<n;i++){ const q=arRandPt(11), x=q.x, d=-q.z; const e=makeEnemy({type:'boar',x,d,y:.8,range:3,rr45slot:'walk'}); ARENA.boss.adds.push(e); try{ Particles.spawn(x,.5,Z(d),0x7a5a3e,16,{spd:5,size:.16,life:.5}); }catch(_){} } },
+ ignite(){ const fl=[]; for(let i=0;i<60;i++){ const q=arRimPt(i/60,2+Math.random()*7); fl.push([q.x,q.y+1.5+Math.random()*3,q.z,.9+Math.random(),2.4+Math.random()*2.6,.9+Math.random(),Math.random()<.5?0xff7a1a:0xffc02a]); }
+  const mm=new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.85,depthWrite:false}); mm.userData.rr44=true; if(!(window.rrFireRing&&rrFireRing(fl))) ARENA.flames=inst(geo('flame',()=>new THREE.ConeGeometry(1,1,7)),mm,fl); ARENA.flameData=fl;
   if(ARENA.forest&&ARENA.forest.BLm){ ARENA.forest.BLm.color.setHex(0x8a5a2a); ARENA.forest.BLm.emissive=new THREE.Color(0x401000); } },
  fireUpdate(dt){ const f=ARENA.flames; if(!f) return; const o=new THREE.Object3D(), t=performance.now()*.006; ARENA.flameData.forEach((it,i)=>{ o.position.set(it[0],it[1]+Math.sin(t+i)*.2,it[2]); o.scale.set(it[3]*(1+Math.sin(t*1.7+i)*.12),it[4]*(1+Math.sin(t*2.3+i*1.3)*.2),it[5]); o.updateMatrix(); f.setMatrixAt(i,o.matrix); }); f.instanceMatrix.needsUpdate=true;
   if(Math.random()<dt*10){ const it=ARENA.flameData[Math.floor(Math.random()*ARENA.flameData.length)]; try{ Particles.spawn(it[0],it[1]+2,it[2],0x555555,1,{spd:1,size:.3,life:1.8,grav:-2}); }catch(_){} } },
  rootsUpdate(dt){ const b=ARENA.boss, P0=Player; for(let i=b.roots.length-1;i>=0;i--){ const r=b.roots[i]; r.t+=dt;
     if(!r.meshes){ const g=grp(World.root); g.userData.rr44=true; r.meshes=g; r.segs=[]; for(let k=0;k<14;k++){ const s=P(g,CONE(),M(0x4a3420,{roughness:.9}),[0,0,0],[.35,.01,.35]); const tip=P(s,CONE(),M(ACCENT,{emissive:0x5a1200}),[0,.62,0],[.45,.3,.45]); const warn=new THREE.Mesh(BOX(),new THREE.MeshBasicMaterial({color:0xff6a2a,transparent:true,opacity:.0,depthWrite:false})); g.add(warn); r.segs.push({s,warn}); } }
-    const n=r.segs.length; r.segs.forEach((q,k)=>{ const d=2+k*(r.len/n), x=r.x+Math.sin(r.a)*d, z=r.z+Math.cos(r.a)*d; const out=Math.hypot(x,z-ARENA.c.z)>ARENA.R-.5;
+    const n=r.segs.length; r.segs.forEach((q,k)=>{ const d=2+k*(r.len/n), x=r.x+Math.sin(r.a)*d, z=r.z+Math.cos(r.a)*d; const out=!arIn(x,z,-.5)||!!(ARENA.shape&&ARENA.shape.onLedge(x,-z,.2));
       q.warn.position.set(x,.03,z); q.warn.scale.set(.9,.02,r.len/n); q.warn.rotation.y=r.a; q.warn.material.opacity=out?0:(r.t<r.warn?.25+.35*(Math.sin(r.t*30)>0?1:0):0);
       const pop=r.t<r.warn?0:Math.min(1,(r.t-r.warn-k*.035)*9); const life=r.t>r.warn+1.3?Math.max(0,1-(r.t-r.warn-1.3)*4):1; const h=out?0:pop*life*1.6;
       q.s.position.set(x,h*.5,z); q.s.scale.set(.35,Math.max(.01,h),.35);
@@ -15753,17 +15771,128 @@ ARENAS.thornback={ name:'THORNBACK', theme:'jungle',
  die(){ const b=ARENA.boss; b.dead=true; b.state='dead'; b.st=2.4; Game.toast('THORNBACK DEFEATED!'); sfx('boom'); Game.camShake(1.2); bossBar('',0,false); Game.addScore(5000);
   b.adds.forEach(e=>{ if(!e.dead) killEnemy(e); }); b.roots.forEach(r=>r.meshes&&World.root.remove(r.meshes)); b.roots=[];
   solidOff(ARENA.gateSolid); ARENA.gateOpen=true;
-  // the forest collapses: a wall of fire chases you out the north gate
-  try{ setupChase(44,84,36,8.8,0xff5a1a); const ch=World.chase; ch.mesh.children.forEach(o=>o.visible=false);
+  // the old fire-wall chase out of the gate is off (no chases for now; its reverse camera also flipped the view at the gate). ARENA.chaseOut=true brings it back.
+  if(ARENA.chaseOut) try{ setupChase(44,84,36,8.8,0xff5a1a); const ch=World.chase; ch.mesh.children.forEach(o=>o.visible=false);
     const mm=new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.9,depthWrite:false}); mm.userData.rr44=true; const fl=[]; for(let i=0;i<40;i++) fl.push([(Math.random()-.5)*14,-2+Math.random()*4,(Math.random()-.5)*2,1+Math.random()*1.2,3+Math.random()*4,1+Math.random()*1.2,Math.random()<.5?0xff6a1a:0xffc02a]);
-    const wall=new THREE.InstancedMesh(geo('flame',()=>new THREE.ConeGeometry(1,1,7)),mm,fl.length); const o=new THREE.Object3D(), c=new THREE.Color(); fl.forEach((it,i)=>{ o.position.set(it[0],it[1],it[2]); o.scale.set(it[3],it[4],it[5]); o.updateMatrix(); wall.setMatrixAt(i,o.matrix); c.setHex(it[6]); wall.setColorAt(i,c); }); ch.mesh.add(wall); }catch(e){ console.warn('[RR45] escape',e); } },
+    const wall=new THREE.InstancedMesh(geo('flame',()=>new THREE.ConeGeometry(1,1,7)),mm,fl.length); const o=new THREE.Object3D(), c=new THREE.Color(); fl.forEach((it,i)=>{ o.position.set(it[0],it[1],it[2]); o.scale.set(it[3],it[4],it[5]); o.updateMatrix(); wall.setMatrixAt(i,o.matrix); c.setHex(it[6]); wall.setColorAt(i,c); }); if(!(window.rrFireRing&&rrFireRing(fl,ch.mesh))) ch.mesh.add(wall); }catch(e){ console.warn('[RR45] escape',e); } },
  deadUpdate(dt){ const b=ARENA.boss, u=b.mesh.userData; b.st-=dt; if(b.st>0){ b.mesh.rotation.z=lerp(b.mesh.rotation.z,Math.PI,dt*3); b.pos.y=lerp(b.pos.y,.6,dt*3); if(Math.random()<dt*30) try{ Particles.spawn(b.pos.x+rand(-2,2),1+rand(0,2),b.pos.z+rand(-2,2),0xffb02a,2,{spd:4,life:.6}); }catch(_){} }
-  else if(!b.gone){ b.gone=true; try{ Particles.spawn(b.pos.x,1.5,b.pos.z,0x5aa83a,50,{spd:10,size:.25,life:1}); }catch(_){} b.mesh.visible=false; Game.hint('The forest is burning — RUN for the north gate!'); }
+  else if(!b.gone){ b.gone=true; try{ Particles.spawn(b.pos.x,1.5,b.pos.z,0x5aa83a,50,{spd:10,size:.25,life:1}); }catch(_){} b.mesh.visible=false; Game.hint(ARENA.chaseOut?'The forest is burning — RUN for the north gate!':'Victory! The north gate is open.'); }
   ARENA.k=lerp(ARENA.k,.55,dt); ARENA.tint.material.opacity=ARENA.k; this.fireUpdate(dt);
-  if(ARENA.gate) ARENA.gate.position.y=lerp(ARENA.gate.position.y,-5.5,dt*1.5); if(-Player.pos.z>43) ARENA.escape=true; },
- reset(){ const b=ARENA.boss; if(!b||b.dead) return; const ph=this.phaseOf(b); b.hp=ph===1?6:ph===2?4:2; b.state='roar'; b.st=1.5; b.pos.set(0,0,ARENA.c.z-4); b.mesh.visible=true; b.roots.forEach(r=>r.meshes&&World.root.remove(r.meshes)); b.roots=[];
+  if(ARENA.gate) ARENA.gate.position.y=lerp(ARENA.gate.position.y,-5.5,dt*1.5); if(-Player.pos.z>(ARENA.gateD||42)+1) ARENA.escape=true; },
+ reset(){ const b=ARENA.boss; if(!b||b.dead) return; const ph=this.phaseOf(b); b.hp=ph===1?6:ph===2?4:2; b.state='roar'; b.st=1.5; b.pos.set(ARENA.bossX||0,0,ARENA.bossZ!=null?ARENA.bossZ:ARENA.c.z-4); b.mesh.visible=true; b.roots.forEach(r=>r.meshes&&World.root.remove(r.meshes)); b.roots=[];
   const u=b.mesh.userData; u.half1.rotation.z=0; u['half-1'].rotation.z=0; u.core.visible=false; ARENA.started=false; ARENA.cam.init=false; }
 };
+/* ---------- RR72: THORNBACK'S BEETLE RAVINE. The first arena that is not a circle: a winding jungle canyon (~40 m long, 8-24 m wide)
+   between sheer mossy cliffs, entered at its south mouth, left through a ruined arch at the narrow north end. Inside: a low root ledge,
+   a giant fallen log he can ram (and you can stand on), three stumps scattered unevenly, twisted trees leaning over the cliff tops.
+   ARENA.shape replaces the radius everywhere the fight asked "am I inside the arena?". ---------- */
+const rvSS=(a,b,x)=>{ let t=(x-a)/(b-a); t=t<0?0:t>1?1:t; return t*t*(3-2*t); };
+const rvN=(x,y)=>Math.sin(x*1.7+y*2.3)*.5+Math.sin(x*.9-y*1.3+1.7)*.3+Math.sin(x*3.1+y*.7+.5)*.2;
+function ravineShape(o){ const S={dS:o.dS,dN:o.dN,mouth:o.mouth,ledge:o.ledge};
+  const cl=d=>Math.max(o.dS,Math.min(o.dN,d)), tt=d=>(cl(d)-o.dS)/(o.dN-o.dS);
+  S.xc=d=>{ const t=tt(d); return o.bend*Math.sin(Math.PI*t)*Math.sin(TAU*t*.9+.6); };
+  S.w=d=>{ const t=tt(d), body=Math.max(o.wMin,o.w0+o.w1*Math.sin(TAU*t*1.3+.4)+o.w2*Math.sin(TAU*t*2.9+2)); const k=Math.min(rvSS(o.dS,o.dS+6,cl(d)),rvSS(o.dN,o.dN-6,cl(d))); return o.mouth+(body-o.mouth)*k; };
+  S.onLedge=(x,d,m)=>{ const L=o.ledge; if(!L) return false; m=m||0; if(d<L.d0-m||d>L.d1+m) return false; return L.side*(x-S.xc(d))>S.w(d)-L.depth-m; };
+  S.inside=(x,z,m)=>{ const d=-z; if(d<o.dS-m||d>o.dN+m) return false; return Math.abs(x-S.xc(d))<S.w(d)+m; };
+  S.clamp=(p,m)=>{ const d=-p.z, d2=Math.min(Math.max(d,o.dS-m),o.dN+m), lim=Math.max(0,S.w(d2)+m), c=S.xc(d2), x2=Math.min(Math.max(p.x,c-lim),c+lim); const ch=x2!==p.x||d2!==d; p.x=x2; p.z=-d2; return ch; };
+  // camera: may back out into the entry/exit canyons (they are open), but never through a side cliff
+  S.camClamp=p=>{ const d=-p.z, d2=Math.min(Math.max(d,o.dS-16),o.dN+12), inn=d2>=o.dS&&d2<=o.dN, lim=inn?S.w(d2)+.8:o.mouth+.6, c=inn?S.xc(d2):0, x2=Math.min(Math.max(p.x,c-lim),c+lim); const off=Math.abs(x2-p.x)+Math.abs(d2-d); p.x=x2; p.z=-d2; return off; };
+  S.rand=()=>{ for(let k=0;k<40;k++){ const d=o.dS+5+Math.random()*(o.dN-o.dS-10), x=S.xc(d)+(Math.random()*2-1)*(S.w(d)-2.6); if(S.onLedge(x,d,1)) continue; if(Math.hypot(x-Player.pos.x,-d-Player.pos.z)<5) continue; return {x,z:-d}; } return {x:S.xc(o.dS+8),z:-(o.dS+8)}; };
+  S.rim=(t,u)=>{ const side=t<.5?-1:1, f=(t%.5)*2, d=o.dS+3+f*(o.dN-o.dS-6), x=S.xc(d)+side*(S.w(d)+u); return {x,y:S.H?S.H(x,d):0,z:-d}; };
+  return S; }
+function arIn(x,z,m){ return ARENA.shape?ARENA.shape.inside(x,z,m):Math.hypot(x-ARENA.c.x,z-ARENA.c.z)<ARENA.R+m; }
+function arClampXZ(p,m){ if(ARENA.shape) return ARENA.shape.clamp(p,m); const dx=p.x-ARENA.c.x, dz=p.z-ARENA.c.z, L=Math.hypot(dx,dz), r=ARENA.R+m; if(L>r){ p.x=ARENA.c.x+dx/L*r; p.z=ARENA.c.z+dz/L*r; return true; } return false; }
+function arRimPt(t,u){ if(ARENA.shape&&ARENA.shape.rim) return ARENA.shape.rim(t,u); const a=t*TAU, r=ARENA.R+u; return {x:ARENA.c.x+Math.cos(a)*r,y:0,z:ARENA.c.z+Math.sin(a)*r}; }
+function arRandPt(r){ if(ARENA.shape) return ARENA.shape.rand(); const a=Math.random()*TAU; return {x:ARENA.c.x+Math.cos(a)*r, z:ARENA.c.z+Math.sin(a)*r}; }
+function rvSegNear(L,x,z){ const ax=L.ax, az=L.az, bx=L.bx, bz=L.bz, vx=bx-ax, vz=bz-az, t=Math.max(0,Math.min(1,((x-ax)*vx+(z-az)*vz)/(vx*vx+vz*vz))), px=ax+vx*t, pz=az+vz*t; return {x:px,z:pz,d:Math.hypot(x-px,z-pz)}; }
+
+/* terrain: one flat-shaded heightfield (faceted rock cliffs, grass tops, a dirt trail on the canyon floor) */
+function ravineTerrain(S){ const dS=S.dS, dN=S.dN, lane=3.8;
+  const Ht=(x,d)=>{ const side=x<S.xc(d)?-1:1; const base=13+2.6*rvN(d*.07+side*3,side)+1.4*rvN(d*.19,x*.05+side); return base*(.55+.45*rvSS(-16,dS,d))*(1-.35*rvSS(dN+4,dN+40,d)); };
+  const outside=(x,d)=>{ const dc=Math.max(dS,Math.min(dN,d)); const e=Math.max(Math.abs(x-S.xc(dc))-S.w(dc),dS-d,d-dN); const ls=Math.max(Math.abs(x)-lane,d-(dS+1)), ln=Math.max(Math.abs(x)-lane,(dN-1)-d); return Math.min(e,ls,ln); };
+  const H=(x,d)=>{ const o=outside(x,d); if(o<=0){ const L=S.ledge; if(L&&d>L.d0-1&&d<L.d1+1){ const k=Math.min(rvSS(L.d0-.6,L.d0+.1,d),rvSS(L.d1+.6,L.d1-.1,d)); const s=L.side*(x-S.xc(d))-(S.w(d)-L.depth); return L.h*k*rvSS(-.25,.05,s); } return 0; }
+    const ht=Ht(x,d), k=rvSS(0,2.8,o), bench=1.4*rvSS(.8,1.2,o)*(1-rvSS(1.6,2.4,o));
+    return Math.max(bench,ht*Math.pow(k,.85))+rvN(x*.35,d*.35)*.75*rvSS(.3,1.6,o)+Math.max(0,o-8)*.12+1.6*rvN(x*.05,d*.05)*rvSS(6,14,o); };
+  S.H=H; S.outside=outside;
+  const x0=-56, x1=56, d0=-16, d1=104, st=.8, nx=Math.round((x1-x0)/st), nd=Math.round((d1-d0)/st);
+  const pos=new Float32Array((nx+1)*(nd+1)*3); for(let j=0;j<=nd;j++) for(let i=0;i<=nx;i++){ const x=x0+i*st, d=d0+j*st, k=(j*(nx+1)+i)*3; pos[k]=x; pos[k+1]=H(x,d); pos[k+2]=Z(d); }
+  const idx=[]; for(let j=0;j<nd;j++) for(let i=0;i<nx;i++){ const a=j*(nx+1)+i, b=a+1, c=a+nx+1, e=c+1; if((i+j)%2){ idx.push(a,b,c, b,e,c); } else { idx.push(a,e,c, a,b,e); } }
+  let g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.BufferAttribute(pos,3)); g.setIndex(idx); g=g.toNonIndexed(); g.computeVertexNormals();
+  const P=g.attributes.position, Nn=g.attributes.normal, col=new Float32Array(P.count*3), LC=h=>new THREE.Color(h).convertSRGBToLinear();
+  const grassA=LC(0x4f8a34), grassB=LC(0x5f9a3a), grassC=LC(0x3f7430), dirt=LC(0x8a6a46), dirtB=LC(0x75583a), moss=LC(0x5a8a34), rockA=LC(0x6e6656), rockB=LC(0x5a5448), rockC=LC(0x80745e), top=LC(0x4a7a2e), topB=LC(0x5a8a36), t=new THREE.Color();
+  for(let f=0;f<P.count;f+=3){ let cx=0,cy=0,cz=0,ny=0; for(let q=0;q<3;q++){ cx+=P.getX(f+q)/3; cy+=P.getY(f+q)/3; cz+=P.getZ(f+q)/3; ny+=Nn.getY(f+q)/3; } const d=-cz;
+    if(cy<.05){ // canyon floor: per-vertex colour (smooth), grass with a winding dirt trail and darker mossy edges
+      for(let q=0;q<3;q++){ const x=P.getX(f+q), dd=-P.getZ(f+q), tr=Math.abs(x-S.xc(dd)-.8*rvN(dd*.2,1))-1.4-.5*rvN(dd*.5,x*.3), n=rvN(x*.6,dd*.6);
+        t.copy(n>.2?grassB:grassA); if(n<-.4) t.copy(grassC); const o=outside(x,dd); if(o>-1.6) t.lerp(grassC,.5); if(tr<0) t.copy(n>0?dirt:dirtB); else if(tr<.6) t.lerp(dirt,.5*(1-tr/.6));
+        col[(f+q)*3]=t.r; col[(f+q)*3+1]=t.g; col[(f+q)*3+2]=t.b; } continue; }
+    if(ny>.78&&cy<2.2&&S.onLedge(cx,d,.6)) t.copy(moss); else if(ny>.72) t.copy(rvN(cx*.3,d*.3)>.1?topB:top);
+    else { const band=Math.sin(cy*1.25+rvN(cx*.2,d*.2)*1.6); t.copy(band>.35?rockC:band<-.4?rockB:rockA); if(ny>.45) t.lerp(moss,.55); const v=.9+.1*rvN(cx*2.3,d*2.3); t.multiplyScalar(v); }
+    for(let q=0;q<3;q++){ col[(f+q)*3]=t.r; col[(f+q)*3+1]=t.g; col[(f+q)*3+2]=t.b; } }
+  g.setAttribute('color',new THREE.BufferAttribute(col,3));
+  const m=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.94,metalness:0,flatShading:true}); m.userData.rr44=true;
+  const mesh=new THREE.Mesh(g,m); mesh.castShadow=true; mesh.receiveShadow=true; mesh.frustumCulled=false; mesh.userData.rr44=true; mesh.userData.rr45=true; World.root.add(mesh); return H; }
+
+/* hanging vines from the cliff lips: chains of thin segments with leaf tufts (instanced) */
+function ravineVines(S,H,n){ const seg=[], leaf=[]; let sd=5; const r=()=>{ sd=(sd*9301+49297)%233280; return sd/233280; };
+  for(let i=0;i<n;i++){ const side=i%2?1:-1, d=S.dS+4+r()*(S.dN-S.dS-8); let x=S.xc(d)+side*(S.w(d)+.9+r()*1.2); let y=H(x,d)-.2, z=Z(d); const len=4+r()*5, k=Math.round(len/.7);
+    for(let s=0;s<k;s++){ const sway=Math.sin(s*.7+i)*.12; x-=side*.06; seg.push([x+sway,y-.35,z,.06,.72,.06,s%3?0x3f6a24:0x4a7a2a,0,0,sway]); if(s%2===0) leaf.push([x+sway+(r()-.5)*.3,y-.3,z+(r()-.5)*.3,.28+r()*.15,.2,.28+r()*.15,r()<.5?0x5aa83a:0x4a9a34]); y-=.7; } }
+  inst(CYL(),gmat(0,{roughness:.9}),seg); inst(geo('blob',()=>new THREE.IcosahedronGeometry(1,1)),gmat(0,{roughness:.8}),leaf); }
+
+/* the stump builder of the old arena, kept as is (it is what you trick him into) */
+function rvStump(x,z,sc){ const g=grp(World.root,[x,0,z]); g.userData.rr44=true; g.scale.setScalar(sc||1);
+  const bark=M(0x6a4a30,{roughness:.9}); P(g,CYL(),bark,[0,1.1,0],[1.35,2.2,1.35]); P(g,CYL(),M(0xc8a46e,{roughness:.8}),[0,2.21,0],[1.25,.04,1.25]); for(let q=0;q<5;q++){ const aa=q/5*TAU; P(g,CYL(),bark,[Math.cos(aa)*1.4,.3,Math.sin(aa)*1.4],[.35,.7,.35],[Math.sin(aa)*.6,0,-Math.cos(aa)*.6]); }
+  for(let q=0;q<3;q++) P(g,SPH(),M(0x5aa83a,{roughness:.9}),[rand(-.8,.8),2.25,rand(-.8,.8)],[.4,.1,.4]);
+  const me=new THREE.Mesh(BOX(),INVIS()); me.scale.set(2.5,2.2,2.5); me.position.set(x,1.1,z); World.root.add(me); me.userData.rr44=true; const s=World.addSolid(me,me.position,{x:1.25,y:1.1,z:1.25},'wall',{}); s.rr45=true;
+  return {g,x,z,s,alive:true,t:0}; }
+
+function buildBeetleRavine(L){ const dS=7, dN=47, cz=Z(27);
+  const S=ravineShape({dS,dN,mouth:3.8,bend:2.6,w0:7.6,w1:1.8,w2:1,wMin:5.8,ledge:{side:1,d0:14,d1:25,depth:3.6,h:1.1}});
+  ARENA.c.set(0,0,cz); ARENA.R=11; ARENA.shape=S; ARENA.gateD=dN+.5; ARENA.bossX=S.xc(39); ARENA.bossZ=Z(39);
+  const floor=(x,y,z,w,h,d)=>{ const me=new THREE.Mesh(BOX(),INVIS()); me.scale.set(w,h,d); me.position.set(x,y,z); World.root.add(me); const s=World.addSolid(me,me.position,{x:w/2,y:h/2,z:d/2},'plat',{}); s.rr45smooth=true; me.userData.rr44=true; me.userData.rr44Skinned=true; return s; };
+  floor(0,-1,Z(0),8,2,16); floor(0,-1,Z((dS+dN)/2),30,2,dN-dS+2); floor(0,-1,Z((dN+97)/2),8,2,97-dN);
+  bonusZone(dS-1,dN+2,16);
+  const H=ravineTerrain(S); ARENA.hAt=(x,z)=>H(x,-z);
+  // root ledge collision: 1 m slices that follow the cliff
+  { const Lg=S.ledge; for(let d=Lg.d0;d<Lg.d1;d+=1){ const dm=d+.5, xa=S.xc(dm)+Lg.side*(S.w(dm)-Lg.depth), xb=S.xc(dm)+Lg.side*(S.w(dm)+1.5), x0=Math.min(xa,xb), x1=Math.max(xa,xb); floor((x0+x1)/2,Lg.h/2-.5,Z(dm),x1-x0,Lg.h+1,1.02); } }
+  // the fallen giant log across the north half: you can stand on it, he can ram it
+  const lax=S.xc(34)-S.w(34)+.6, lg={log:true,ax:lax,az:Z(34),bx:lax+7.7*.87,bz:Z(34+7.7*.49),r:.95,cd:0,x:0,z:0}; lg.alive=true; ARENA.logs=[lg];   // 7.7 m: the kit log at 2.4x is ~1.9 m thick, matching its collision
+  { const dx=lg.bx-lg.ax, dz=lg.bz-lg.az, len=Math.hypot(dx,dz), ry=Math.atan2(-dz,dx); lg.len=len;
+    for(let t=.04;t<1;t+=.8/len){ const x=lg.ax+dx*t, z=lg.az+dz*t; const me=new THREE.Mesh(BOX(),INVIS()); me.scale.set(.95,1.9,.95); me.position.set(x,.95,z); World.root.add(me); me.userData.rr44=true; const s=World.addSolid(me,me.position,{x:.48,y:.95,z:.48},'plat',{}); s.rr45=true; }
+    lg.place=['Log_Mossy',(lg.ax+lg.bx)/2,0,(lg.az+lg.bz)/2,len/3.2*1.06,ry]; lg.thick=len/3.2*1.06*.8; }
+  // stumps, scattered (not a square any more)
+  ARENA.stumps=[[-.55,19],[.35,31],[-.45,42]].map(([f,d])=>{ const x=S.xc(d)+f*(S.w(d)-3); return rvStump(x,Z(d),1); });
+  // the boss must not stand inside the ledge or the log; the burrow mound stays on the canyon floor
+  ARENA.tbLedgeHit=p=>S.onLedge(p.x,-p.z,1.4);
+  ARENA.tbPush=p=>{ const Lg=S.ledge, d=-p.z; if(S.onLedge(p.x,d,1.6)){ const lim=S.w(d)-Lg.depth-1.6; p.x=S.xc(d)+Lg.side*Math.min(Lg.side*(p.x-S.xc(d)),lim); }
+    for(const g of ARENA.logs){ const q=rvSegNear(g,p.x,p.z); const rr=g.r+1.7; if(q.d<rr){ const k=(rr-q.d)/(q.d||1); p.x+=(p.x-q.x)*k; p.z+=(p.z-q.z)*k; } } };
+  ARENA.tbTick=(dt,b)=>{ for(const g of ARENA.logs) g.cd=Math.max(0,g.cd-dt); if(b.mesh.visible&&b.pos.y>-1){ ARENA.tbPush(b.pos); arClampXZ(b.pos,-2.3); } if(b.mound){ arClampXZ(b.mound,-1.2); ARENA.tbPush(b.mound); } };
+  // north gate inside a ruined stone arch, south mouth framed by mossy rocks
+  const gate=grp(World.root,[0,0,Z(dN+.5)]); for(let i=0;i<7;i++) P(gate,CYL(),M(0x4a3e2a,{roughness:.9}),[(i-3)*.95,2,0],[.22,4,.22]); for(const y of[1.2,3]) P(gate,BOX(),M(0x5a3e28,{roughness:.9}),[0,y,0],[6.6,.3,.3]);
+  for(let i=0;i<5;i++) spike(gate,[(i-2)*1.3,4.1,0],.8,.14,0x4a3e2a);
+  const gm=new THREE.Mesh(BOX(),INVIS()); gm.scale.set(7.6,5,1); gm.position.set(0,2.5,Z(dN+.5)); gm.userData.rr44=true; World.root.add(gm); ARENA.gateSolid=World.addSolid(gm,gm.position,{x:3.8,y:2.5,z:.5},'wall',{}); ARENA.gateSolid.rr45=true; ARENA.gate=gate;
+  ARENA.tint=skyTint();
+  addCheckpoint(2,-2.4,0); finish(92,86,0);
+  Game.hintQueue=[[3,'Thornback\'s ravine! Get a stump or the fallen log between you and him — he\'ll ram it.'],[8,'When he\'s stuck, jump on his glowing back (or spin him).']];
+  // dressing: jungle kit on the plateaus, giant twisted trees leaning in, rocks on the cliff benches, ferns at the cliff foot, vines
+  const kit=[], rr=afRng(1977), at=(side,d,u)=>{ const x=S.xc(d)+side*(S.w(d)+u); return [x,H(x,d),Z(d)]; };
+  kit.push(lg.place);
+  const add=(nm,x,y,z,sc,ry)=>kit.push([nm,x,y,z,sc,ry]);
+  for(const side of[-1,1]) for(let d=dS-14;d<dN+30;d+=2.2+rr()*2.6){ const u=3.5+rr()*16; const [x,y,z]=at(side,d,u); if(Math.abs(x)<5&&(d<dS+2||d>dN-2)) continue; add(['CommonTree_1','CommonTree_2','CommonTree_3','CommonTree_4','CommonTree_5','Pine_1','Pine_3'][Math.floor(rr()*7)],x,y-.2,z,1.1+rr()*.6,rr()*TAU); }
+  [[-1,13,4.2,0],[1,31,4.6,.4],[-1,40,4,-.3],[1,10,5,.2]].forEach(([side,d,u,tw],i)=>{ const [x,y,z]=at(side,d,u); add(i%2?'TwistedTree_2':'TwistedTree_1',x,y-.4,z,.95+i*.06,side>0?Math.PI*.5+tw:-Math.PI*.5+tw); });
+  for(const side of[-1,1]) for(let d=dS+1;d<dN;d+=2.4+rr()*2.4){ const lip=rr()<.35, [x,y,z]=at(side,d,lip?3.1+rr()*.8:-.2+rr()*.5); if(!lip&&S.onLedge(x,d,.5)) continue; add(['Rock_Moss_1','Rock_Moss_2','Rock_Moss_3','Rock_Medium_1','Rock_Medium_2'][Math.floor(rr()*5)],x,y-.3,z,.8+rr()*.9,rr()*TAU); }
+  for(const side of[-1,1]) for(let d=dS+1;d<dN;d+=1.1+rr()*1.4){ const [x,,z]=at(side,d,-.6-rr()*.9); if(S.onLedge(x,d,.3)) continue; add(['Fern_1','Bush_Common','Plant_1_Big','Grass_Common_Tall','Flower_3_Group','Bush_Common_Flowers','Mushroom_Common'][Math.floor(rr()*7)],x,0,z,.8+rr()*.5,rr()*TAU); }
+  { const Lg=S.ledge; for(let d=Lg.d0+.5;d<Lg.d1;d+=1.3){ const x=S.xc(d)+Lg.side*(S.w(d)-Lg.depth*.35); add(rr()<.5?'Grass_Wispy_Tall':'Fern_1',x,Lg.h,Z(d),.7+rr()*.4,rr()*TAU); } }
+  for(const s of[-1,1]){ add('Ruin_Column',s*4.6,0,Z(dN+.2),1.5,0); add('Rock_Moss_2',s*4.4,0,Z(dS-.4),1.6,rr()*3); }
+  add('Ruin_Arch',0,0,Z(dN+1.2),1.75,0);
+  try{ if(window.RR_NKIT&&RR_NKIT.world) nkitBuild(kit.filter(p=>dFoot(p[0]))); }catch(e){ console.warn('[ravine kit]',e); }
+  // (vines removed: on the sloped cliff faces their stems sat inside the rock and only the leaves showed)
+  ARENA.forest=null;
+  // the boss
+  const m=thornbackModel(); m.scale.setScalar(1.15); m.position.set(ARENA.bossX,0,ARENA.bossZ); m.rotation.y=0; World.root.add(m); m.userData.rr44=true;
+  const sh=new THREE.Mesh(new THREE.CircleGeometry(3.4,24),new THREE.MeshBasicMaterial({color:0x000000,transparent:true,opacity:.28,depthWrite:false})); sh.rotation.x=-Math.PI/2; sh.position.y=.03; sh.userData.rr44=true; m.add(sh);
+  ARENA.boss={ mesh:m, pos:m.position, hp:6, maxHp:6, phase:1, state:'intro', t:0, st:1.2, dir:new THREE.Vector3(0,0,1), yaw:0, speed:0, hitCD:0, dead:false, hurtFlash:0, burrow:null, roots:[], adds:[], phaseHP:[6,4,2] };
+  ARENA.on=true; ARENA.started=false; ARENA.escape=false; ARENA.fire=[]; ARENA.k=0; }
+ARENAS.thornback.build=buildBeetleRavine;
 // ---------- register boss levels (appended; shown and played after their world) ----------
 const BOSS_LEVELS=[{after:'1-3',key:'1-B',arena:'thornback',name:'1-B Thornback',sub:'World Boss'},
  {after:'2-3',key:'2-B',arena:'colossus',name:'2-B Clay Colossus',sub:'World Boss'},{after:'3-3',key:'3-B',arena:'boltjaw',name:'3-B Foreman Boltjaw',sub:'World Boss'},
@@ -15773,7 +15902,7 @@ const BOSS_LEVELS=[{after:'1-3',key:'1-B',arena:'thornback',name:'1-B Thornback'
   const F=LEVELS.find(L=>L.name.startsWith('9-1')); if(F){ Object.assign(F,{arena:'rustfinal',kind:'arena',boss:false,sub:'Final Boss'}); AUTHORED['9-1']=1; } })();
 X.BOSS_LEVELS=BOSS_LEVELS;
 BOSS_LEVELS.forEach(B=>{ const src=LEVELS.find(L=>L.name.startsWith(B.after)); if(!src||LEVELS.some(L=>L.name===B.name)) return; const L=Object.assign({},src,{name:B.name,sub:B.sub,arena:B.arena,kind:'arena',focus:'arena'}); LEVELS.push(L); B.idx=LEVELS.length-1; AUTHORED[B.key]=1; });
-const _bcl=buildCampaignLevel; buildCampaignLevel=function(idx,L){ if(L&&L.arena&&ARENAS[L.arena]){ ARENAS[L.arena].build(L); World.length=Math.max(World.length||0,95); return; } return _bcl.apply(this,arguments); };
+const _bcl=buildCampaignLevel; buildCampaignLevel=function(idx,L){ if(L&&L.arena&&ARENAS[L.arena]){ ARENAS[L.arena].build(L); try{ if(window.rrArenaDecor) rrArenaDecor(L.arena); }catch(e){ console.warn('[arena decor]',e); } World.length=Math.max(World.length||0,95); return; } return _bcl.apply(this,arguments); };
 // level select: move each boss card right after its world's last level; Next goes world → boss → next world
 if(typeof buildLevelGrid==='function'){ const _blg=buildLevelGrid; buildLevelGrid=function(){ const r=_blg.apply(this,arguments); try{ const grid=$('levelGrid'); const cards=[...grid.querySelectorAll('button,.lvl,.levelCard,[data-idx]')];
   BOSS_LEVELS.forEach(B=>{ const bc=cards.find(c=>c.textContent.includes(B.name)), ac=cards.find(c=>c.textContent.includes(B.after)); if(bc&&ac&&ac.parentNode){ ac.parentNode.insertBefore(bc,ac.nextSibling); } });
@@ -15845,17 +15974,17 @@ function fxUpdate(dt){ const P0=Player; for(let i=BK.fx.length-1;i>=0;i--){ cons
   else if(f.kind==='proj'){ o.t+=dt; o.update(o,dt); if(o.dead){ if(o.mesh) World.root.remove(o.mesh); BK.fx.splice(i,1); } } } }
 function bkProj(o){ BK.fx.push({kind:'proj',o:Object.assign({t:0,dead:false},o)}); return o; }
 function bkFlames(n,col1,col2,R0,R1,cz){ const fl=[]; for(let i=0;i<n;i++){ const a=i/n*TAU, r=R0+Math.random()*(R1-R0); fl.push([Math.cos(a)*r,1.5+Math.random()*3,cz+Math.sin(a)*r,.9+Math.random(),2.4+Math.random()*2.6,.9+Math.random(),Math.random()<.5?col1:col2]); }
-  const mm=new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.85,depthWrite:false}); mm.userData.rr44=true; ARENA.flames=inst(geo('flame',()=>new THREE.ConeGeometry(1,1,7)),mm,fl); ARENA.flameData=fl; }
-function bkEscape(c1,c2,hint){ try{ setupChase(44,84,36,8.8,c1); const ch=World.chase; ch.mesh.children.forEach(o=>o.visible=false);
+  const mm=new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.85,depthWrite:false}); mm.userData.rr44=true; if(!(window.rrFireRing&&rrFireRing(fl))) ARENA.flames=inst(geo('flame',()=>new THREE.ConeGeometry(1,1,7)),mm,fl); ARENA.flameData=fl; }
+function bkEscape(c1,c2,hint){ if(ARENA.chaseOut) try{ setupChase(44,84,36,8.8,c1); const ch=World.chase; ch.mesh.children.forEach(o=>o.visible=false);
     const mm=new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.92,depthWrite:false}); mm.userData.rr44=true; const fl=[]; for(let i=0;i<44;i++) fl.push([(Math.random()-.5)*14,-2+Math.random()*4,(Math.random()-.5)*2,1+Math.random()*1.2,3+Math.random()*4,1+Math.random()*1.2,Math.random()<.5?c1:c2]);
-    const wall=new THREE.InstancedMesh(geo('flame',()=>new THREE.ConeGeometry(1,1,7)),mm,fl.length); const ob=new THREE.Object3D(), c=new THREE.Color(); fl.forEach((it,i)=>{ ob.position.set(it[0],it[1],it[2]); ob.scale.set(it[3],it[4],it[5]); ob.updateMatrix(); wall.setMatrixAt(i,ob.matrix); c.setHex(it[6]); wall.setColorAt(i,c); }); ch.mesh.add(wall); }catch(e){ console.warn('[RR45] escape',e); }
-  solidOff(ARENA.gateSolid); ARENA.gateOpen=true; if(hint) Game.hint(hint); }
+    const wall=new THREE.InstancedMesh(geo('flame',()=>new THREE.ConeGeometry(1,1,7)),mm,fl.length); const ob=new THREE.Object3D(), c=new THREE.Color(); fl.forEach((it,i)=>{ ob.position.set(it[0],it[1],it[2]); ob.scale.set(it[3],it[4],it[5]); ob.updateMatrix(); wall.setMatrixAt(i,ob.matrix); c.setHex(it[6]); wall.setColorAt(i,c); }); if(!(window.rrFireRing&&rrFireRing(fl,ch.mesh))) ch.mesh.add(wall); }catch(e){ console.warn('[RR45] escape',e); }
+  solidOff(ARENA.gateSolid); ARENA.gateOpen=true; Game.hint(ARENA.chaseOut&&hint?hint:'Victory! The north gate is open.'); }
 // common boss plumbing
 const BCOM={
-  start(b,name){ const P0=Player; if(ARENA.started) return true; if(Math.hypot(P0.pos.x,P0.pos.z-ARENA.c.z)<ARENA.R-1.5){ ARENA.started=true; Game.toast(name); sfx('boom'); Game.camShake(.6); b.state='roar'; b.st=1.3; return true; } bossBar('',0,false); return false; },
+  start(b,name){ const P0=Player; if(ARENA.started) return true; if(arIn(P0.pos.x,P0.pos.z,-1.5)){ ARENA.started=true; Game.toast(name); sfx('boom'); Game.camShake(.6); b.state='roar'; b.st=1.3; return true; } bossBar('',0,false); return false; },
   frame(b,dt,name,phaseNames){ b.t+=dt; b.st-=dt; b.hitCD=Math.max(0,b.hitCD-dt); fxUpdate(dt); const ph=b.hp>b.maxHp*2/3?1:b.hp>b.maxHp/3?2:3; b.phase=ph;
     bossBar(name+' — '+phaseNames[ph-1],b.hp/b.maxHp,true); ARENA.k=lerp(ARENA.k,ph===1?0:ph===2?.2:.4,dt*.6); ARENA.tint.material.opacity=ARENA.k;
-    if(ph>=2&&Math.random()<dt*(ph===3?16:6)){ const a=Math.random()*TAU, r=ARENA.R+3+Math.random()*10; try{ Particles.spawn(Math.cos(a)*r,1+Math.random()*4,ARENA.c.z+Math.sin(a)*r,ARENA.tint.material.color.getHex(),1,{spd:1.2,size:.08,life:2.2,grav:-1.5}); }catch(_){} }
+    if(ph>=2&&Math.random()<dt*(ph===3?16:6)){ const q=arRimPt(Math.random(),3+Math.random()*10); try{ Particles.spawn(q.x,q.y+1+Math.random()*4,q.z,ARENA.tint.material.color.getHex(),1,{spd:1.2,size:.08,life:2.2,grav:-1.5}); }catch(_){} }
     if(ARENA.flames) BCOM.flick(dt); return ph; },
   flick(dt){ const f=ARENA.flames; const ob=new THREE.Object3D(), t=performance.now()*.006; ARENA.flameData.forEach((it,i)=>{ ob.position.set(it[0],it[1]+Math.sin(t+i)*.2,it[2]); ob.scale.set(it[3],it[4]*(1+Math.sin(t*2.3+i*1.3)*.2),it[5]); ob.updateMatrix(); f.setMatrixAt(i,ob.matrix); }); f.instanceMatrix.needsUpdate=true; },
   face(b,tx,tz,k,dt){ const want=Math.atan2(tx-b.pos.x,tz-b.pos.z); let d=want-b.mesh.rotation.y; while(d>Math.PI) d-=TAU; while(d<-Math.PI) d+=TAU; b.mesh.rotation.y+=d*Math.min(1,dt*k); },
@@ -15864,7 +15993,7 @@ const BCOM={
   die(b,name,c1,c2,hint){ b.dead=true; b.state='dead'; b.st=2.4; Game.toast(name+' DEFEATED!'); sfx('boom'); Game.camShake(1.2); bossBar('',0,false); Game.addScore(5000); b.adds.forEach(e=>{ if(!e.dead) killEnemy(e); }); BK.fx.forEach(f=>{ if(f.o.g) World.root.remove(f.o.g); if(f.o.mesh) World.root.remove(f.o.mesh); }); BK.fx=[]; bkEscape(c1,c2,hint); },
   dead(b,dt){ b.st-=dt; if(b.st>0){ b.mesh.rotation.z=lerp(b.mesh.rotation.z,.9,dt*2); if(Math.random()<dt*30) try{ Particles.spawn(b.pos.x+rand(-2,2),1+rand(0,3),b.pos.z+rand(-2,2),0xffb02a,2,{spd:4,life:.6}); }catch(_){} }
     else if(!b.gone){ b.gone=true; try{ Particles.spawn(b.pos.x,2,b.pos.z,0xffffff,60,{spd:11,size:.25,life:1}); }catch(_){} b.mesh.visible=false; }
-    ARENA.k=lerp(ARENA.k,.5,dt); ARENA.tint.material.opacity=ARENA.k; if(ARENA.flames) BCOM.flick(dt); if(ARENA.gate) ARENA.gate.position.y=lerp(ARENA.gate.position.y,-5.5,dt*1.5); if(-Player.pos.z>43) ARENA.escape=true; },
+    ARENA.k=lerp(ARENA.k,.5,dt); ARENA.tint.material.opacity=ARENA.k; if(ARENA.flames) BCOM.flick(dt); if(ARENA.gate) ARENA.gate.position.y=lerp(ARENA.gate.position.y,-5.5,dt*1.5); if(-Player.pos.z>(ARENA.gateD||42)+1) ARENA.escape=true; },
   contact(b,r,hgt){ const P0=Player, dx=P0.pos.x-b.pos.x, dz=P0.pos.z-b.pos.z, d=Math.hypot(dx,dz); if(d<r&&P0.pos.y<hgt&&P0.invuln<=0){ Player.hurt({x:dx/(d||1),z:dz/(d||1)}); P0.vel.x+=dx/(d||1)*8; P0.vel.z+=dz/(d||1)*8; } return d; },
   resetPhase(b){ const ph=b.hp>b.maxHp*2/3?1:b.hp>b.maxHp/3?2:3; b.hp=ph===1?b.maxHp:ph===2?Math.round(b.maxHp*2/3):Math.round(b.maxHp/3); b.state='roar'; b.st=1.5; BK.fx.forEach(f=>{ if(f.o.g) World.root.remove(f.o.g); if(f.o.mesh) World.root.remove(f.o.mesh); }); BK.fx=[]; ARENA.started=false; ARENA.cam.init=false; },
 };
@@ -16238,6 +16367,133 @@ function backdropTick(){ if(!BD.group) return; BD.group.position.set(camera.posi
 if(Game.win&&!Game.win.__rr45){ const _w=Game.win; Game.win=function(){ const r=_w.apply(this,arguments); try{ const h=document.getElementById('rrClearTitle'); const L=LEVELS[Game.levelIdx]||{}; if(h) h.innerHTML=RR_isFinal(Game.levelIdx)?'GAME <br>COMPLETE!':L.arena?'BOSS <br>DEFEATED!':'TRAIL <br>CLEARED!'; const nb=document.getElementById('nextBtn'); if(nb){ const n=X.nextOf(Game.levelIdx); nb.style.display=n<LEVELS.length?'':'none'; nb.textContent=(LEVELS[n]&&LEVELS[n].arena)?'Face the Boss ▶':'Next Level ▶'; } }catch(_){} return r; }; Game.win.__rr45=true; }
 if(Game.gameOver&&!Game.gameOver.__rr45){ const _go=Game.gameOver; Game.gameOver=function(){ const r=_go.apply(this,arguments); try{ const t=document.querySelector('#gameover .tagline'); const L=LEVELS[Game.levelIdx]||{}; const boss=ARENA.boss&&ARENA.on?(L.name||'').replace(/^\S+\s/,''):null;
   if(t) t.textContent=boss?(boss+' wins this round. Try again!'):('The trail goes cold in '+(L.name||'this level')+'… try again!'); }catch(_){} return r; }; Game.gameOver.__rr45=true; }
+/* ---------- FIRE HAZARD (tools/blender/build_fire.py): themed vent + animated flame; the old box/cylinder is the fallback ---------- */
+const FIRE={ready:false};
+(function(){ const L=THREE.GLTFLoader?new THREE.GLTFLoader():null; if(!L) return;
+  L.load('assets/models/props/fire.glb',g=>{ FIRE.clips=g.animations||[];
+    g.scene.traverse(o=>{ if(/^fire_(vent_temple|vent_factory|flame)$/.test(o.name)) FIRE[o.name]=o; });
+    if(!FIRE.fire_flame||!FIRE.fire_vent_temple||!FIRE.fire_vent_factory) return;
+    const fm=new THREE.MeshBasicMaterial({vertexColors:true,transparent:true,opacity:.94,toneMapped:false});
+    FIRE.fire_flame.traverse(m=>{ if(m.isMesh){ m.material=fm; m.castShadow=false; m.receiveShadow=false; m.renderOrder=3; m.frustumCulled=false; } });
+    ['fire_vent_temple','fire_vent_factory'].forEach(n=>FIRE[n].traverse(m=>{ if(m.isMesh){ m.castShadow=true; m.receiveShadow=true; m.material.vertexColors=true; m.material.userData.rr44=true; } }));
+    FIRE.ready=true; (World.hazards||[]).forEach(skinFire); }, undefined, e=>console.warn('[fire]',e));
+})();
+function fireFlame(sc){ const f=FIRE.fire_flame.clone(true); f.position.set(0,0,0); f.rotation.set(0,0,0); f.scale.setScalar(1);
+  const w=new THREE.Group(); w.add(f); if(sc) w.scale.setScalar(sc);
+  const mx=new THREE.AnimationMixer(f); FIRE.clips.forEach(c=>{ const a=mx.clipAction(c); a.play(); a.time=Math.random()*c.duration; });
+  return {g:w,mx}; }
+function skinFire(h){ if(!h||h.type!=='fire'||h.rrFire||!FIRE.ready||!h.mesh) return;
+  const th=(typeof CUR!=='undefined'&&CUR&&CUR.theme)||'', stone=th==='temple'||th==='sky'||th==='jungle';
+  h.mesh.children.forEach(c=>c.visible=false);
+  const v=FIRE[stone?'fire_vent_temple':'fire_vent_factory'].clone(true); v.position.set(0,0,0); v.scale.set((h.w||2.5)/2.5,1,(h.dep||2.5)/2.5); h.mesh.add(v);
+  const fl=fireFlame(); fl.g.scale.set((h.w||2.5)/2.5,1,(h.dep||2.5)/2.5); fl.g.visible=false; h.mesh.add(fl.g);
+  const pl=fireFlame(.2); pl.g.position.y=.3; h.mesh.add(pl.g);   // pilot light: always burning, flares just before an eruption
+  const lt=new THREE.PointLight(0xff8a30,0,7,2); lt.position.y=1.6; h.mesh.add(lt);
+  h.flame=fl.g; h.mixer=fl.mx; h.pilot=pl.g; h.pmixer=pl.mx; h.light=lt; h.rrFire=true; }
+window.skinFire=skinFire;
+/* instanced Blender flames for many fires at once (braziers, burning arena rims, escape walls): one animated template per phase group,
+   every fire in the group copies its part transforms, so 40 braziers cost ~40 draw calls, not 800 */
+const FIREI={sets:[]};
+// magic-coloured flames (crystal, frost, marsh, clockwork arenas): the same animated flame, its orange vertex colours remapped by brightness
+// onto the arena's two colours (dim edge = deep colour, bright core = light colour, hottest core toward white). One copy per colour pair.
+const FIRETINT={};
+function fireTintGeo(geo,tint){ const key=tint.a+'_'+tint.b+'_'+geo.uuid; if(FIRETINT[key]) return FIRETINT[key]; const g=geo.clone(), c=g.attributes.color; if(!c){ FIRETINT[key]=g; return g; }
+  const A=new THREE.Color(tint.a).convertSRGBToLinear().multiplyScalar(.7), B=new THREE.Color(tint.b).convertSRGBToLinear(), W=new THREE.Color(1,1,1), t=new THREE.Color(); const arr=new Float32Array(c.count*c.itemSize);
+  const k=c.array instanceof Uint16Array?1/65535:c.array instanceof Uint8Array?1/255:1;   // glTF stores the flame's colours as normalised 16-bit ints
+  for(let i=0;i<c.count;i++){ const L=Math.max(c.getX(i),c.getY(i),c.getZ(i))*k; t.copy(A).lerp(B,Math.min(1,L*1.15)).lerp(W,Math.max(0,L-.82)*2.2); arr[i*c.itemSize]=t.r; arr[i*c.itemSize+1]=t.g; arr[i*c.itemSize+2]=t.b; if(c.itemSize===4) arr[i*4+3]=c.getW(i)*k; }
+  g.setAttribute('color',new THREE.BufferAttribute(arr,c.itemSize)); FIRETINT[key]=g; return g; }
+function fireInstances(list,parent,tint){ if(!FIRE.ready||!list||!list.length) return null; const root=parent||World.root, K=Math.min(3,list.length), set={groups:[],root,world:World.root};
+  for(let k=0;k<K;k++){ const mine=list.filter((_,i)=>i%K===k); if(!mine.length) continue;
+    const tpl=FIRE.fire_flame.clone(true); tpl.position.set(0,0,0); tpl.rotation.set(0,0,0); tpl.scale.setScalar(1);
+    const mx=new THREE.AnimationMixer(tpl); FIRE.clips.forEach(c=>{ const a=mx.clipAction(c); a.play(); a.time=(k/K+.13)*c.duration; });
+    const parts=[]; tpl.traverse(m=>{ if(m.isMesh) parts.push(m); });
+    const ims=parts.map(p=>{ const im=new THREE.InstancedMesh(tint?fireTintGeo(p.geometry,tint):p.geometry,p.material,mine.length); im.frustumCulled=false; im.renderOrder=3; im.userData.rr44=true; root.add(im); return im; });
+    set.groups.push({tpl,mx,parts,ims,mine}); }
+  FIREI.sets.push(set); fireInstUpdate(set,.01); return set; }
+const _fiB=new THREE.Matrix4(), _fiM=new THREE.Matrix4();
+function fireInstUpdate(set,dt){ set.groups.forEach(g=>{ g.mx.update(dt); g.tpl.updateMatrixWorld(true);
+  g.parts.forEach((p,j)=>{ const im=g.ims[j]; g.mine.forEach((it,i)=>{ _fiB.makeScale(it[3],it[3],it[3]).setPosition(it[0],it[1],it[2]); _fiM.multiplyMatrices(_fiB,p.matrixWorld); im.setMatrixAt(i,_fiM); }); im.instanceMatrix.needsUpdate=true; }); }); }
+function fireInstTick(dt){ for(let i=FIREI.sets.length-1;i>=0;i--){ const s=FIREI.sets[i]; if(s.world!==World.root||!s.groups[0]||!s.groups[0].ims[0].parent){ FIREI.sets.splice(i,1); continue; } fireInstUpdate(s,dt); } }
+window.fireInstTick=fireInstTick;
+// old cone-fire lists ([x,yCentre,z,sx,height,sz,colour]) -> Blender flames. Warm fires keep the flame's own colours; any other colour
+// (cyan crystal fire, white frost fire, green bog fire, violet clockwork fire) is the same flame recoloured.
+function rrFireRing(fl,parent){ if(!FIRE.ready||!fl||!fl.length) return false; const warm=c=>((c>>16)&255)>(c&255)+60;
+  let tint=null; if(!fl.every(it=>warm(it[6]))){ const cols=[...new Set(fl.map(it=>it[6]))], lum=h=>((h>>16)&255)*.3+((h>>8)&255)*.59+(h&255)*.11; cols.sort((p,q)=>lum(p)-lum(q)); tint={a:cols[0],b:cols[cols.length-1]}; }
+  const s=fireInstances(fl.map(it=>[it[0],it[1]-it[4]/2,it[2],it[4]/3.1]),parent,tint); if(s&&!parent) ARENA.fireSet=s; return !!s; }
+window.rrFireRing=rrFireRing;
+// braziers of the world kit: their static flame part gives way to the animated flame, sized to the bowl
+const BRAZIER_FIRE={D_Brazier:{y:1.45,s:.42},CT_Brazier:{y:1.42,s:.55}};
+window.rrBrazierFire=function(place){ if(!FIRE.ready) return false; const L=[]; place.forEach(p=>{ const b=BRAZIER_FIRE[p[0]]; if(b) L.push([p[1],p[2]+b.y*p[4],p[3],b.s*p[4]]); }); if(L.length) fireInstances(L); return L.length>0; };
+/* ---------- RR71: boss arena decor. Every arena gets its own painted floor (a canvas-drawn disc laid over the bowl floor) and its own
+   set of Blender props (assets/models/nature/arena_kit_*.glb): a ring of fire-bowl beats on the rim, hero landmarks above the rim,
+   themed sets facing the fight, clutter, and the world's far props behind. Runs once the arena is built (buildCampaignLevel). ---------- */
+const AFLOOR={};
+function afCanvas(n){ const c=document.createElement('canvas'); c.width=c.height=n; return c; }
+function afRng(seed){ let s=seed; return ()=>{ s=(s*9301+49297)%233280; return s/233280; }; }
+// draws a whole arena floor: ctx space is metres, origin at the arena centre, +y = north (toward the exit gate)
+const AF_ART={
+  thornback(g,e,R,r){   // mossy flagstone ring, carved beetle sigil in the middle, leaf litter
+    for(let i=0;i<340;i++){ const a=r()*TAU, d=Math.sqrt(r())*(R-3.8); g.save(); g.translate(Math.cos(a)*d,Math.sin(a)*d); g.rotate(r()*TAU); g.fillStyle=['#4e7a2c','#5e7e2e','#6a5430','#566a26'][Math.floor(r()*4)]; g.globalAlpha=.3+r()*.25; g.beginPath(); g.ellipse(0,0,.32+r()*.25,.12+r()*.08,0,0,TAU); g.fill(); g.restore(); }
+    g.globalAlpha=1; const ring=(r0,r1,n,off)=>{ for(let i=0;i<n;i++){ const a0=(i+off)/n*TAU, a1=(i+off+.92)/n*TAU, j=(r()-.5)*.25; g.fillStyle=['#86806c','#78725f','#8e8672','#6c685a'][Math.floor(r()*4)];
+        g.beginPath(); g.arc(0,0,r1+j,a0,a1); g.arc(0,0,r0+j,a1,a0,true); g.closePath(); g.fill(); g.strokeStyle='#4a4636'; g.lineWidth=.09; g.stroke(); } };
+    ring(R-3.2,R-1.9,38,0); ring(R-1.9,R-.5,44,.5);
+    for(let i=0;i<70;i++){ const a=r()*TAU, d=R-3.2+r()*2.7; g.fillStyle=r()<.5?'#5a8a2e':'#4a7a28'; g.globalAlpha=.55; g.beginPath(); g.ellipse(Math.cos(a)*d,Math.sin(a)*d,.3+r()*.5,.2+r()*.3,r()*3,0,TAU); g.fill(); } g.globalAlpha=1;
+    g.fillStyle='#9a9278'; g.beginPath(); g.arc(0,0,3.3,0,TAU); g.fill(); g.strokeStyle='#5a5444'; g.lineWidth=.16; g.stroke(); g.beginPath(); g.arc(0,0,2.9,0,TAU); g.lineWidth=.07; g.stroke();
+    g.fillStyle='#6e6852'; g.beginPath(); g.ellipse(0,-.2,1.05,1.6,0,0,TAU); g.fill(); g.beginPath(); g.ellipse(0,1.65,.6,.45,0,0,TAU); g.fill(); g.strokeStyle='#4a4636'; g.lineWidth=.08; g.beginPath(); g.moveTo(0,1.4); g.lineTo(0,-1.8); g.stroke();
+    for(const s of[-1,1]) for(let k=0;k<3;k++){ g.beginPath(); g.moveTo(s*.85,.7-k*.75); g.lineTo(s*1.75,1.1-k*.95); g.lineTo(s*2.05,.4-k*.95); g.lineWidth=.14; g.strokeStyle='#5e5844'; g.stroke(); }
+    for(const s of[-1,1]){ g.beginPath(); g.moveTo(s*.3,2.05); g.quadraticCurveTo(s*.7,2.7,s*.25,2.85); g.lineWidth=.12; g.stroke(); }
+    e.fillStyle='#ffb02a'; for(const s of[-1,1]){ e.beginPath(); e.arc(s*.3,1.75,.12,0,TAU); e.fill(); } },
+  colossus(g,e,R,r){   // sandstone sun mosaic around the pit: terracotta glyph band, gold rays, turquoise inlay, outer block ring
+    g.fillStyle='#d4b07a'; g.beginPath(); g.arc(0,0,R-.4,0,TAU); g.arc(0,0,5.2,0,TAU,true); g.fill();
+    g.fillStyle='#b0603a'; g.beginPath(); g.arc(0,0,7.1,0,TAU); g.arc(0,0,5.2,0,TAU,true); g.fill();
+    for(let i=0;i<24;i++){ const a=i/24*TAU; g.save(); g.rotate(a); g.fillStyle='#e8c890'; g.fillRect(5.6,-.28,1.1,.56); g.fillStyle='#7a3a22'; const k=i%3; if(k===0){ g.beginPath(); g.arc(6.15,0,.18,0,TAU); g.fill(); } else if(k===1){ g.fillRect(5.85,-.05,.6,.1); g.fillRect(6.1,-.2,.1,.4); } else { g.beginPath(); g.moveTo(5.85,.18); g.lineTo(6.15,-.18); g.lineTo(6.45,.18); g.closePath(); g.fill(); } g.restore(); }
+    for(let i=0;i<16;i++){ const a=i/16*TAU; g.save(); g.rotate(a); g.fillStyle=i%2?'#c8964e':'#dcae62'; g.beginPath(); g.moveTo(7.3,-.55); g.lineTo(11.2,0); g.lineTo(7.3,.55); g.closePath(); g.fill(); g.restore(); }
+    g.strokeStyle='#3aa8a0'; g.lineWidth=.5; g.beginPath(); g.arc(0,0,11.9,0,TAU); g.stroke(); g.fillStyle='#e8c24a'; for(let i=0;i<40;i++){ const a=i/40*TAU; g.beginPath(); g.arc(Math.cos(a)*11.9,Math.sin(a)*11.9,.13,0,TAU); g.fill(); }
+    for(let i=0;i<36;i++){ const a0=i/36*TAU, a1=(i+.94)/36*TAU; g.fillStyle=['#c09a64','#b48e5a','#caa66e'][i%3]; g.beginPath(); g.arc(0,0,R-.5,a0,a1); g.arc(0,0,12.6,a1,a0,true); g.closePath(); g.fill(); g.strokeStyle='#8a6a3e'; g.lineWidth=.08; g.stroke(); }
+    g.strokeStyle='#8a5a32'; g.lineWidth=.12; [5.2,7.1,11.25,12.55].forEach(q=>{ g.beginPath(); g.arc(0,0,q,0,TAU); g.stroke(); });
+    for(let i=0;i<60;i++){ const a=r()*TAU, d=5.5+r()*(R-6); g.strokeStyle='rgba(90,60,30,.35)'; g.lineWidth=.05; g.beginPath(); g.moveTo(Math.cos(a)*d,Math.sin(a)*d); g.lineTo(Math.cos(a+.05)*(d+.8),Math.sin(a+.05)*(d+.8)); g.stroke(); } },
+  boltjaw(g,e,R,r){   // riveted steel deck, hazard ring where the conveyor runs, a gear emblem in the middle
+    g.save(); g.beginPath(); g.arc(0,0,R-.3,0,TAU); g.clip();
+    for(let x=-R;x<R;x+=2.5) for(let y=-R;y<R;y+=2.5){ const v=Math.floor(r()*3); g.fillStyle=['#5c646e','#646c76','#565e68'][v]; g.fillRect(x+.04,y+.04,2.42,2.42); g.fillStyle='#3a4048'; for(const [px,py] of [[.25,.25],[2.25,.25],[.25,2.25],[2.25,2.25]]){ g.beginPath(); g.arc(x+px,y+py,.07,0,TAU); g.fill(); }
+      if(r()<.18){ g.fillStyle='rgba(138,74,34,.35)'; g.beginPath(); g.ellipse(x+1.25+(r()-.5),y+1.25+(r()-.5),.5+r()*.6,.3+r()*.4,r()*3,0,TAU); g.fill(); } }
+    g.restore(); g.save(); g.beginPath(); g.arc(0,0,R-.3,0,TAU); g.arc(0,0,R-2.1,0,TAU,true); g.clip(); g.fillStyle='#e8b520'; g.fillRect(-R,-R,2*R,2*R); g.fillStyle='#1e2228';
+    for(let i=0;i<64;i++){ const a=i/64*TAU; g.save(); g.rotate(a); g.beginPath(); g.moveTo(R-2.2,0); g.lineTo(R,.55); g.lineTo(R,1.15); g.lineTo(R-2.2,.6); g.closePath(); g.fill(); g.restore(); } g.restore();
+    g.strokeStyle='#2a2e34'; g.lineWidth=.14; [R-.3,R-2.1].forEach(q=>{ g.beginPath(); g.arc(0,0,q,0,TAU); g.stroke(); });
+    g.fillStyle='#d8a32a'; g.beginPath(); for(let i=0;i<24;i++){ const a=i/24*TAU, rr=i%2?2.6:2.15; g.lineTo(Math.cos(a)*rr,Math.sin(a)*rr); } g.closePath(); g.fill(); g.fillStyle='#5c646e'; g.beginPath(); g.arc(0,0,1.25,0,TAU); g.fill(); g.fillStyle='#d8a32a'; g.beginPath(); g.arc(0,0,.45,0,TAU); g.fill(); },
+  prism(g,e,R,r){   // faceted crystal tiles with glowing seams
+    const rings=[0,2.4,4.9,7.4,9.9,12.4,R-.3], pts=[]; rings.forEach((q,j)=>{ const n=j?Math.max(6,Math.round(q*1.6)):1; const row=[]; for(let i=0;i<=n;i++){ const a=i/n*TAU+(j%2)*.2, jr=j&&j<rings.length-1?(r()-.5)*.7:0, ja=j?(r()-.5)*.12:0; row.push([Math.cos(a+ja)*(q+jr),Math.sin(a+ja)*(q+jr),a]); } pts.push(row); });
+    for(let j=1;j<pts.length;j++){ const A=pts[j-1], B=pts[j]; for(let i=0;i<B.length-1;i++){ const a0=B[i][2], a1=B[i+1][2]; const pa=A.length===1?A[0]:A[Math.min(A.length-1,Math.floor(i/(B.length-1)*(A.length-1)))], pb=A.length===1?A[0]:A[Math.min(A.length-1,Math.ceil((i+1)/(B.length-1)*(A.length-1)))];
+        const cols=['#1c2650','#24306a','#2c2460','#1a3058','#30286e']; g.fillStyle=cols[Math.floor(r()*cols.length)]; g.beginPath(); g.moveTo(pa[0],pa[1]); g.lineTo(B[i][0],B[i][1]); g.lineTo(B[i+1][0],B[i+1][1]); g.lineTo(pb[0],pb[1]); g.closePath(); g.fill();
+        const gr=g.createLinearGradient(B[i][0],B[i][1],pa[0],pa[1]); gr.addColorStop(0,'rgba(120,200,255,.18)'); gr.addColorStop(1,'rgba(180,140,255,0)'); g.fillStyle=gr; g.fill();
+        e.strokeStyle=r()<.5?'rgba(90,240,255,.85)':'rgba(190,140,255,.8)'; e.lineWidth=.06; e.beginPath(); e.moveTo(pa[0],pa[1]); e.lineTo(B[i][0],B[i][1]); e.lineTo(B[i+1][0],B[i+1][1]); e.stroke();
+        if(r()<.08){ e.fillStyle='rgba(90,220,255,.22)'; e.beginPath(); e.moveTo(pa[0],pa[1]); e.lineTo(B[i][0],B[i][1]); e.lineTo(B[i+1][0],B[i+1][1]); e.lineTo(pb[0],pb[1]); e.closePath(); e.fill(); } } }
+    e.strokeStyle='rgba(120,240,255,.9)'; e.lineWidth=.12; e.beginPath(); e.arc(0,0,R-.4,0,TAU); e.stroke(); },
+  yeti(g,e,R,r){   // blue ice with a frost-rune circle and snow drifting in from the rim
+    g.fillStyle='rgba(100,160,222,.5)'; g.beginPath(); g.arc(0,0,R-.3,0,TAU); g.fill();
+    for(let i=0;i<26;i++){ const a=r()*TAU, d=r()*(R-4); g.fillStyle='rgba(50,110,185,.3)'; g.beginPath(); g.ellipse(Math.cos(a)*d,Math.sin(a)*d,1+r()*2.5,.6+r()*1.4,r()*3,0,TAU); g.fill(); }
+    g.strokeStyle='rgba(245,252,255,.95)'; g.lineWidth=.13; [4.2,4.6,10.4,10.8].forEach(q=>{ g.beginPath(); g.arc(0,0,q,0,TAU); g.stroke(); });
+    for(let i=0;i<12;i++){ const a=i/12*TAU, x=Math.cos(a)*7.5, y=Math.sin(a)*7.5; g.save(); g.translate(x,y); g.rotate(a); g.lineWidth=.09; for(let k=0;k<6;k++){ g.rotate(TAU/6); g.beginPath(); g.moveTo(0,0); g.lineTo(0,.75); g.moveTo(0,.45); g.lineTo(.2,.62); g.moveTo(0,.45); g.lineTo(-.2,.62); g.stroke(); } g.restore(); }
+    for(let i=0;i<48;i++){ const a=i/48*TAU; g.save(); g.rotate(a); g.beginPath(); g.moveTo(4.6,0); g.lineTo(5.3,.12); g.lineTo(4.6,.24); g.stroke(); g.restore(); }
+    for(let i=0;i<46;i++){ const a=r()*TAU, d=R-.6-r()*2.6; g.fillStyle='rgba(250,252,255,'+(.55+r()*.35)+')'; g.beginPath(); g.ellipse(Math.cos(a)*d,Math.sin(a)*d,.8+r()*1.6,.4+r()*.7,a+Math.PI/2,0,TAU); g.fill(); } },
+  rustfinal(g,e,R,r){   // dark iron plates, a glowing rune circle and Rustbite's cog emblem
+    g.fillStyle='#2e2628'; g.beginPath(); g.arc(0,0,R-.3,0,TAU); g.fill();
+    for(let j=0;j<4;j++){ const r0=[0,3.6,7.6,11.4][j], r1=[3.6,7.6,11.4,R-.3][j], n=[1,10,16,22][j]; for(let i=0;i<n;i++){ const a0=i/n*TAU, a1=(i+1)/n*TAU; g.fillStyle=['#3a3032','#342a2c','#40343a'][Math.floor(r()*3)]; g.beginPath(); if(n===1) g.arc(0,0,r1,0,TAU); else { g.arc(0,0,r1-.05,a0+.01,a1-.01); g.arc(0,0,r0+.05,a1-.01,a0+.01,true); } g.closePath(); g.fill();
+        g.fillStyle='#1c1618'; if(n>1) for(const f of[.15,.85]){ const a=a0+(a1-a0)*f; for(const q of[r0+.35,r1-.35]){ g.beginPath(); g.arc(Math.cos(a)*q,Math.sin(a)*q,.09,0,TAU); g.fill(); } }
+        if(r()<.3){ g.fillStyle='rgba(124,76,52,.4)'; const a=(a0+a1)/2, q=(r0+r1)/2; g.beginPath(); g.ellipse(Math.cos(a)*q,Math.sin(a)*q,.6+r()*.5,.35,a,0,TAU); g.fill(); } } }
+    e.strokeStyle='rgba(255,80,30,.95)'; e.lineWidth=.14; [7.6,11.4].forEach(q=>{ e.beginPath(); e.arc(0,0,q,0,TAU); e.stroke(); });
+    e.fillStyle='rgba(255,110,40,.9)'; for(let i=0;i<20;i++){ const a=i/20*TAU, q=9.5; e.save(); e.translate(Math.cos(a)*q,Math.sin(a)*q); e.rotate(a+Math.PI/2); const k=i%4; e.fillRect(-.06,-.55,.12,1.1); if(k===0) e.fillRect(-.35,-.06,.7,.12); else if(k===1){ e.beginPath(); e.arc(0,0,.3,0,TAU); e.lineWidth=.1; e.strokeStyle='rgba(255,110,40,.9)'; e.stroke(); } else if(k===2){ e.fillRect(-.3,-.55,.6,.1); e.fillRect(-.3,.45,.6,.1); } else { e.beginPath(); e.moveTo(-.35,.4); e.lineTo(0,-.4); e.lineTo(.35,.4); e.lineWidth=.1; e.stroke(); } e.restore(); }
+    g.fillStyle='#6a3a26'; g.beginPath(); for(let i=0;i<20;i++){ const a=i/20*TAU, rr=i%2?3.1:2.55; g.lineTo(Math.cos(a)*rr,Math.sin(a)*rr); } g.closePath(); g.fill();
+    g.fillStyle='#2e2628'; g.beginPath(); g.arc(0,0,1.7,0,TAU); g.fill(); e.fillStyle='rgba(255,90,30,1)'; e.beginPath(); e.arc(0,.2,.55,0,TAU); e.fill(); e.beginPath(); e.moveTo(-.9,-.6); e.lineTo(-.45,-1.3); e.lineTo(-.2,-.6); e.moveTo(.9,-.6); e.lineTo(.45,-1.3); e.lineTo(.2,-.6); e.fill(); },
+};
+function rrArenaFloor(key){ const art=AF_ART[key]; if(!art||!ARENA.on||ARENA.shape) return null; const R=ARENA.R, Rd=R+.5, N=(typeof qual==='function'&&qual()==='low')?1024:2048;
+  const cv=afCanvas(N), ev=afCanvas(N), g=cv.getContext('2d'), e=ev.getContext('2d'); e.fillStyle='#000'; e.fillRect(0,0,N,N);
+  for(const c of[g,e]){ c.translate(N/2,N/2); c.scale(N/2/Rd,-N/2/Rd); }   // metres, +y = north (canvas top -> -z after the disc is laid flat)
+  art(g,e,R,afRng(71+key.length*13));
+  const map=new THREE.CanvasTexture(cv), emi=new THREE.CanvasTexture(ev); map.encoding=emi.encoding=THREE.sRGBEncoding; map.anisotropy=emi.anisotropy=Math.min(8,(renderer.capabilities&&renderer.capabilities.getMaxAnisotropy())||1);
+  const m=new THREE.MeshStandardMaterial({map,transparent:true,depthWrite:false,roughness:.85,metalness:key==='boltjaw'||key==='rustfinal'?.25:0,emissive:0xffffff,emissiveMap:emi,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2}); m.userData.rr44=true;
+  const disc=new THREE.Mesh(new THREE.CircleGeometry(Rd,128),m); disc.rotation.x=-Math.PI/2; disc.position.set(ARENA.c.x,.025,ARENA.c.z); disc.receiveShadow=true; disc.renderOrder=1; disc.userData.rr44=true; disc.userData.rr45=true; World.root.add(disc); AFLOOR.mesh=disc; return disc; }
+window.rrArenaFloor=rrArenaFloor;
+window.rrArenaDecor=function(key){ rrArenaFloor(key); };
 /* ---------- WORLD PROPS GLB (tools/blender/build_world_props.py): gates + breakables; the simple built-in shapes are the fallback ---------- */
 const PROPS={ nodes:{}, ready:false, dark:{} };
 (function(){ const L=THREE.GLTFLoader?new THREE.GLTFLoader():null; if(!L) return;
