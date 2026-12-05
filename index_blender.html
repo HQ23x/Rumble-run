@@ -16835,14 +16835,21 @@ const C={ ground:0x9aa4b0, wall:0x56606c, path:0xdfe3e8, ledge:0xf09a28, opt:0x9
 const mat=c=>{ const m=new THREE.MeshLambertMaterial({color:new THREE.Color(c).multiplyScalar(.6)});   // the game's sun is strong: flat colours are pre-darkened
   m.userData.gb=true; GB.mats.push(m); return m; };
 let M={};
-function reg(me){ me.userData.gb=true; me.userData.rr44=true; me.userData.rr44Skinned=true; me.userData.gbMat=me.material; World.root.add(me); GB.meshes.push(me); return me; }
+function reg(me,skin){ me.userData.gb=true; me.userData.rr44=true; if(!skin) me.userData.rr44Skinned=true; World.root.add(me); GB.meshes.push(me); return me; }
+// ART: each graybox colour maps to one of the game's platform surfaces (buildPlatformSkin: textured rounded blocks, grass caps, cracks, glow trims)
+const SKIN={ [C.ground]:['grass'], [C.path]:['grass'], [C.wall]:['dirt'], [C.ledge]:['stone'], [C.opt]:['crystal'], [C.wood]:['wood'], [C.slick]:['water'],
+  [C.crumble]:['wood','falling'], [C.retract]:['stone','moving'], [C.mover]:['stone','moving'], [C.board]:['wood'], [C.exit]:['grass'] };
+const STD=(name,col,o)=>{ let m; try{ const src=RR44.surfMat(name); m=new THREE.MeshStandardMaterial(Object.assign({map:src.map,normalMap:src.normalMap,roughness:.9,metalness:0,color:col||0xffffff},o||{})); }catch(_){ m=new THREE.MeshStandardMaterial({color:col||0x888888,roughness:.9}); } m.userData.rr44=true; return m; };
+const VIS={}; const visMat=c=>VIS[c]||(VIS[c]= c===C.wall?STD('wood',0xb08a62): c===C.rope?STD('wood',0x6a4a30): c===C.vent?STD('darkRock',0x9a948c): c===C.wood?STD('wood'): mat(c));
 // a box by its min/max corners. solid:'plat' | 'wall' | false (visual only) | 'ghost' (collision, never drawn)
 function box(x0,x1,y0,y1,z0,z1,color,solid,o){ o=o||{};
   const w=x1-x0, h=y1-y0, d=z1-z0;
-  const me=new THREE.Mesh(new THREE.BoxGeometry(w,h,d), solid==='ghost'?new THREE.MeshBasicMaterial({visible:false}):(M[color]||(M[color]=mat(color))));
-  me.position.set((x0+x1)/2,(y0+y1)/2,(z0+z1)/2); me.castShadow=false; me.receiveShadow=true;
+  const sk=solid&&solid!=='ghost'&&!o.noSkin&&SKIN[color];
+  const me=new THREE.Mesh(new THREE.BoxGeometry(w,h,d), solid==='ghost'?new THREE.MeshBasicMaterial({visible:false}):sk?(M[color]||(M[color]=mat(color))):visMat(color));
+  if(sk) me.userData.rr44src={tex:sk[0],type:sk[1]};
+  me.position.set((x0+x1)/2,(y0+y1)/2,(z0+z1)/2); me.castShadow=!sk&&solid!=='ghost'; me.receiveShadow=true;
   if(o.opacity!=null){ me.material=new THREE.MeshLambertMaterial({color,transparent:true,opacity:o.opacity,emissive:o.emissive||0,depthWrite:false}); me.material.color.multiplyScalar(.6); me.material.userData.gb=true; }
-  reg(me);
+  reg(me,sk);
   let s=null; if(solid){ s=World.addSolid(me,me.position,{x:w/2,y:h/2,z:d/2},solid==='wall'?'wall':'plat',{}); s.gb=true; GB.solids.add(s); }
   return {mesh:me,solid:s}; }
 const lum=(x,z,y)=>placeLumen({x,d:-z,y});
@@ -16858,23 +16865,64 @@ function crumble(x0,x1,top,lane){ const b=slab(x0,x1,top,lane,C.crumble); HZ.cru
 function slick(x0,x1,top,lane){ const b=slab(x0,x1,top,lane,C.slick); b.solid.slick=true; return b; }
 function mover(cx,top,lane,amp,spd,phase){ const b=slab(cx-1.5,cx+1.5,top,lane,C.mover); HZ.movers.push({...b,cx,amp,spd,phase}); }
 function log(x0,x1,top,lane,push){ const b=slab(x0,x1,top,lane,C.log); b.mesh.visible=false; b.solid.data.conv=push; b.solid.data.convAxis='z';
-  const r=TH/2+.15, cyl=reg(new THREE.Mesh(new THREE.CylinderGeometry(r,r,x1-x0,14),M[C.log]||(M[C.log]=mat(C.log))));
-  cyl.rotation.z=Math.PI/2; cyl.position.set((x0+x1)/2,top-r,(lane[0]+lane[1])/2); cyl.scale.set(1,1,(lane[1]-lane[0])/(2*r));
-  const ring=[]; for(let i=0;i<3;i++){ const st=box(x0+.6+i*(x1-x0-1.2)/2-.12,x0+.6+i*(x1-x0-1.2)/2+.12,top-.04,top+.03,lane[0],lane[1],C.wood,false); ring.push(st.mesh); }
-  HZ.logs.push({cyl,push,ring,lane}); }
-function fire(x,top,lane,phase){ box(x-.6,x+.6,top,top+.15,lane[0]+.2,lane[1]-.2,C.vent,false);
+  const r=TH/2+.15, cyl=reg(new THREE.Mesh(new THREE.CylinderGeometry(r,r,x1-x0,18),STD('wood',0x9a6a40))); cyl.castShadow=true;
+  cyl.rotation.z=Math.PI/2; cyl.position.set((x0+x1)/2,top-r,(lane[0]+lane[1])/2-1.35); const c2=cyl.clone(), c3=cyl.clone(); c2.position.z+=1.35; c3.position.z+=2.7; reg(c2); reg(c3);
+  const ring=[];
+  HZ.logs.push({cyl,push,ring,lane,all:[cyl,c2,c3]}); }
+function fire(x,top,lane,phase){ const vent=box(x-.6,x+.6,top,top+.15,lane[0]+.2,lane[1]-.2,C.vent,false);
+  const hg=new THREE.Group(); hg.position.set(x,top,(lane[0]+lane[1])/2); reg(hg); const h={type:'fire',mesh:hg,w:1.5,dep:lane[1]-lane[0]-.3,vent:vent.mesh};
   const fl=reg(new THREE.Mesh(new THREE.BoxGeometry(1.0,3.4,lane[1]-lane[0]-.4),new THREE.MeshBasicMaterial({color:0xff5a14,transparent:true,opacity:.9,depthWrite:false})));
-  fl.material.userData.gb=true; fl.position.set(x,top+1.7,(lane[0]+lane[1])/2); HZ.fire.push({x,top,lane,phase,fl,on:false}); }
-const FIRE={ period:2.8, on:1.1, warn:.45 };
-function guard(a,b,top,lane){ const g=new THREE.Group(); const body=new THREE.Mesh(new THREE.BoxGeometry(1.1,1.8,1.1),M[C.guard]||(M[C.guard]=mat(C.guard)));
-  body.position.y=.9; const sh=new THREE.Mesh(new THREE.BoxGeometry(.18,1.5,1.5),M[C.shield]||(M[C.shield]=mat(C.shield))); sh.position.set(.7,.95,0); sh.name='shield';
-  const sp=new THREE.Mesh(new THREE.BoxGeometry(.12,2.6,.12),M[C.rope]||(M[C.rope]=mat(C.rope))); sp.position.set(-.5,1.3,.45);
+  fl.material.userData.gb=true; fl.position.set(x,top+1.7,(lane[0]+lane[1])/2); HZ.fire.push({x,top,lane,phase,fl,on:false,h}); }
+function fireArt(f){ const h=f.h; if(h.rrFire||!window.skinFire) return; try{ skinFire(h); }catch(_){ return; } if(!h.rrFire) return; h.vent.visible=false; f.fl.visible=false;
+  const b=new THREE.Box3().setFromObject(h.flame); const fh=Math.max(.5,b.max.y-b.min.y); h.flame.scale.y*=3.6/fh; }
+const FJ={ period:2.8, on:1.1, warn:.45 };
+function guard(a,b,top,lane){ const g=new THREE.Group(); let model=null; try{ if(window.RR51) model=RR51.make('sentinel'); }catch(_){ model=null; }
+  const body=model||new THREE.Mesh(new THREE.BoxGeometry(1.1,1.8,1.1),M[C.guard]||(M[C.guard]=mat(C.guard))); if(model){ model.scale.setScalar(.85); model.position.y=1.15; model.rotation.y=Math.PI/2; } else body.position.y=.9; const sh=new THREE.Mesh(new THREE.CylinderGeometry(.8,.8,.16,18),STD('wood',0xc89a60)); sh.rotation.z=Math.PI/2; sh.position.set(.75,1.05,0); sh.name='shield'; sh.castShadow=true;
+  const boss=new THREE.Mesh(new THREE.SphereGeometry(.22,12,8),STD('darkRock',0xd8c070,{metalness:.6,roughness:.4})); boss.position.set(.86,1.05,0); g.add(boss);
+  const sp=new THREE.Mesh(new THREE.CylinderGeometry(.06,.06,2.8,6),STD('wood',0x7a5434)); sp.position.set(-.1,1.5,.62); const tip=new THREE.Mesh(new THREE.ConeGeometry(.13,.4,6),STD('darkRock',0xc0c4c8,{metalness:.7,roughness:.35})); tip.position.set(-.1,3.05,.62); g.add(tip);
   g.add(body,sh,sp); g.userData.gb=true; reg(g); const z=(lane[0]+lane[1])/2; g.position.set((a+b)/2,top,z);
-  HZ.guards.push({g,a,b,top,z,x:(a+b)/2,dir:1,dead:false,spd:2.4,cool:0}); }
-function bird(x,y,z,amp,spd,phase,axis){ const g=new THREE.Group(); const m=M[C.bird]||(M[C.bird]=mat(C.bird));
+  HZ.guards.push({g,a,b,top,z,x:(a+b)/2,dir:1,dead:false,spd:2.4,cool:0,model,e:{moving:true,dead:false}}); }
+function bird(x,y,z,amp,spd,phase,axis){ let model=null; try{ if(window.RR51) model=RR51.make('bat'); }catch(_){ model=null; }
+  if(model){ const g=new THREE.Group(); model.scale.setScalar(1.5); model.position.y=-.55; g.add(model); reg(g); g.position.set(x,y,z); const dummy=new THREE.Object3D(); HZ.birds.push({g,wl:dummy,wr:dummy,x,y,z,amp,spd,phase,axis:axis||'y',dead:0,model,e:{moving:true,dead:false}}); return; }
+  const g=new THREE.Group(); const m=M[C.bird]||(M[C.bird]=mat(C.bird));
   const body=new THREE.Mesh(new THREE.BoxGeometry(1.0,.6,.7),m); const wl=new THREE.Mesh(new THREE.BoxGeometry(.3,.08,1.6),m), wr=wl.clone();
   wl.position.z=.9; wr.position.z=-.9; const beak=new THREE.Mesh(new THREE.BoxGeometry(.35,.2,.2),M[C.ledge]||(M[C.ledge]=mat(C.ledge))); beak.position.x=.6;
   g.add(body,wl,wr,beak); reg(g); g.position.set(x,y,z); HZ.birds.push({g,wl,wr,x,y,z,amp,spd,phase,axis:axis||'y',dead:0}); }
+
+// ---------------- water ----------------
+const WTR=[]; let wTex=null;
+function waterTex(){ if(wTex) return wTex; const c=document.createElement('canvas'); c.width=64; c.height=256; const x=c.getContext('2d');
+  x.fillStyle='#7fd0f0'; x.fillRect(0,0,64,256); for(let i=0;i<70;i++){ const px=Math.random()*64, w=1+Math.random()*3, y=Math.random()*256, h=20+Math.random()*90; const g=x.createLinearGradient(0,y,0,y+h); g.addColorStop(0,'rgba(255,255,255,0)'); g.addColorStop(.5,'rgba(255,255,255,'+(.35+Math.random()*.5)+')'); g.addColorStop(1,'rgba(255,255,255,0)'); x.fillStyle=g; x.fillRect(px,y,w,h); x.fillRect(px,y-256,w,h); }
+  wTex=new THREE.CanvasTexture(c); wTex.wrapS=wTex.wrapT=THREE.RepeatWrapping; try{ wTex.colorSpace=THREE.SRGBColorSpace; }catch(_){} return wTex; }
+function water(x0,x1,y0,y1,z,kind,z1,op){ const t=waterTex().clone(); t.needsUpdate=true; let m;
+  if(kind==='fall'){ t.repeat.set((x1-x0)/4,(y1-y0)/12); m=new THREE.Mesh(new THREE.PlaneGeometry(x1-x0,y1-y0),new THREE.MeshBasicMaterial({map:t,transparent:true,opacity:op||.88,depthWrite:false,fog:true})); m.position.set((x0+x1)/2,(y0+y1)/2,z); }
+  else { t.repeat.set((x1-x0)/5,Math.abs(z1-z)/5); m=new THREE.Mesh(new THREE.PlaneGeometry(x1-x0,Math.abs(z1-z)),new THREE.MeshBasicMaterial({map:t,transparent:true,opacity:.82,depthWrite:false,color:0x9fdcff})); m.rotation.x=-Math.PI/2; m.position.set((x0+x1)/2,y0+.06,(z+z1)/2); }
+  m.renderOrder=2; m.userData.rr44=true; reg(m); WTR.push({m,t,kind,x0,x1,y0,z}); return m; }
+function waterTick(dt){ for(const w of WTR){ w.t.offset.y+=dt*(w.kind==='fall'?1.6:.25); if(w.kind==='fall'&&Math.random()<dt*14&&window.Particles){ Particles.spawn(w.x0+Math.random()*(w.x1-w.x0),w.y0+.3,w.z+.6+Math.random(),0xffffff,1,{spd:2.5,size:.28,life:.7,grav:-2}); } } }
+// ---------------- dressing (Blender kit props, all visual, kept off the jump lanes) ----------------
+function dressArt(){ const P=[], R=(a,b)=>a+Math.random()*(b-a), add=(n,x,y,z,s,r)=>P.push([n,x,y,z,s,r==null?R(0,6.28):r]);
+  if(!window.RR_NKIT||!RR_NKIT.parts) return;
+  const TREES=['CommonTree_1','CommonTree_2','CommonTree_3','CommonTree_4','CommonTree_5'], BUSH=['Bush_Common','Bush_Common_Flowers','Fern_1','Plant_1_Big','Flower_3_Group','Flower_4_Group'], ROCK=['Rock_Moss_1','Rock_Moss_2','Rock_Moss_3'];
+  const pick=a=>a[Math.floor(Math.random()*a.length)];
+  // gorge: trees on both rims, plants along the walls, rocks by the stream
+  for(let z=5;z>-26;z-=5.5){ add(pick(TREES),-8.2+R(-.6,.6),7,z+R(-1,1),R(.8,1.05)); add(pick(TREES),8.2+R(-.6,.6),7,z+R(-1,1),R(.8,1.05)); add(pick(BUSH),-5.3,0,z+R(-2,2),R(.7,1)); add(pick(BUSH),5.3,0,z+R(-2,2),R(.7,1)); }
+  add('Rock_Moss_3',-4.6,-1.2,-16,.9); add('Rock_Moss_1',4.6,-1.2,-14,.8); add('Log_Mossy',-4.2,0,-22,1,.4);
+  // cliff foot: low plants only (the camera looks across this strip)
+  for(let x=-54;x<44;x+=3.2){ if(x>-7&&x<7) continue; add(Math.random()<.6?pick(['Grass_Common_Tall','Grass_Wispy_Tall','Fern_1','Clover_1']):pick(ROCK),x+R(-1,1),0,R(-48.6,-46.5),R(.6,.9)); }
+  for(let x=-56;x<44;x+=6) add(pick(BUSH),x+R(-1,1),0,-57.6,R(.8,1.1));
+  // trees framing the cliff foot at both ends and beside the gorge mouth
+  [[-12,-27],[12,-27],[-18,-26.5],[18,-26.5]].forEach(([x,z])=>add(pick(TREES),x,0,z,R(.9,1.1)));   // only beside the gorge mouth: the side camera sits around z -37, nothing tall may stand there
+  // pads: plants on the back corners, braziers and ruin columns where the routes turn
+  [[-40,-28,8.8],[24,36,16],[-8,-.5,22.4],[-44,-34,24],[-3.5,3,35.2]].forEach(([a,b,y])=>{ add(pick(BUSH),a+.8,y,-57.4,R(.7,.9)); add(pick(BUSH),b-.8,y,-57.4,R(.7,.9)); add('Ruin_Column',a+.6,y,-49.6,.55,0); add('Ruin_Column',b-.6,y,-49.6,.55,0); });
+  // fortress walkways: banners hung on the rock above them, a few columns at their back edge
+  [[-21,8.8],[-4,10.4],[-24,22.4],[-30,33.6],[-19,33.6]].forEach(([x,y])=>add('CT_Banner',x,y+2.2,-58.3,.55,0));
+  [[-27.4,8.8],[-14.6,8.8],[3.4,10.4],[-40.8,33.6],[-14.6,33.6]].forEach(([x,y])=>add('Ruin_Broken',x,y,-57.6,.7));
+  // summit gate: an arch over the bridge's far end, a tower and trees on the exit
+  add('Ruin_Arch',33.6,35.2,-55.5,1.05,Math.PI/2); add('CT_Tower',42.5,35.2,-57,.55,0); add(pick(TREES),36,35.2,-50.5,.9); add(pick(TREES),44,35.2,-50.5,.85); add('Bush_Common_Flowers',40,35.2,-50,.9);
+  // cliff top: a tree line against the sky
+  for(let x=-62;x<50;x+=5.5) add(pick(TREES.concat(['Pine_1','Pine_2'])),x+R(-1.5,1.5),50,R(-64,-60),R(1,1.4));
+  try{ nkitBuild(P); }catch(e){ console.warn('[GB13] dress',e); }
+  GB.dressN=P.length; }
 
 // ---------------- layout (all hand-placed) ----------------
 const L={
@@ -16883,16 +16931,15 @@ const L={
   cps:[ {x:-34,z:-51,top:8.8}, {x:30,z:-51,top:16}, {x:-3,z:-51,top:22.4}, {x:-39,z:-51,top:24}, {x:-.5,z:-51,top:35.2} ],
 };
 GB.L=L;
-function buildLayout(){ M={}; for(const k in HZ) HZ[k]=[];
+function buildLayout(){ M={}; for(const k in HZ) HZ[k]=[]; WTR.length=0;
   // ---- the cliff, its walls, the waterfall ----
   box(-64,50,0,50,-66,-58,C.wall,'wall');                                        // cliff face (z = -58)
   box(-64,-58,0,50,-58,-26,C.wall,'wall'); box(46,50,0,50,-58,-26,C.wall,'wall'); // west / east ends of the climb
-  box(-22,-16,.05,50,-58.35,-58.05,C.water,false,{opacity:.8,emissive:0x1a4a6a}); // the falls, down the cliff behind the lanes
-  box(-24,-14,0,.08,-58,-53.5,C.water,false,{opacity:.75,emissive:0x0e3048});      // pool at its foot
+  water(-23,-15,0,50,-57.55,'fall'); water(-26,-12,0,0,-57.6,'pool',-52.5); water(38,41,35.2,50,-57.55,'fall',null,.8);   // the falls (main + a thin one by the exit) and the pool
   // ---- GORGE: spawn, a stream to hop, a shield guard ----
   box(-6,6,-2,0,-12,6,C.path,'plat');
   box(-10,-6,0,7,-26,8,C.wall,'wall'); box(6,10,0,7,-26,8,C.wall,'wall'); box(-10,10,0,7,6,8,C.wall,'wall');
-  box(-6,6,-3,-1.2,-20,-12,C.water,false,{opacity:.85,emissive:0x0e3048});
+  water(-6,6,-1.2,-1.2,-20,'pool',-12);
   box(-2.6,-.2,-2,0,-15.7,-13.3,C.ground,'plat'); box(.2,2.6,-2,0,-18.7,-16.3,C.ground,'plat');
   box(-6,6,-2,0,-32,-20,C.path,'plat');
   guard(-4,4,0,[-27,-25]);
@@ -16946,6 +16993,7 @@ function buildLayout(){ M={}; for(const k in HZ) HZ[k]=[];
   box(L.exit.x0,L.exit.x1,0,L.exit.top,-58,-49,C.exit,'plat');
   // ---- checkpoints (each also breaks on its own as Rumble crosses its pad) ----
   GB.cps=L.cps.map(c=>({...c,crate:elevCrate('checkpoint',c.x,-c.z,c.top)})); GB.cpCur=null;
+  dressArt();
 }
 
 // ---------------- hazards tick ----------------
@@ -16965,15 +17013,17 @@ function hazTick(dt){ GB.t+=dt; const t=GB.t, P=Player, p=P.pos;
   // movers
   for(const m of HZ.movers){ const nx=m.cx+Math.sin(t*m.spd+m.phase)*m.amp, dx=nx-m.mesh.position.x; m.mesh.position.x=nx; m.solid.c.x=nx; if(P.standingOn===m.solid) p.x+=dx; }
   // rolling logs (visual spin)
-  for(const l of HZ.logs) l.cyl.rotation.x+=dt*l.push*1.6;
+  for(const l of HZ.logs) l.all.forEach(c=>c.rotation.y-=dt*l.push*1.6);
   // fire jets
-  for(const f of HZ.fire){ const u=((t+f.phase)%FIRE.period+FIRE.period)%FIRE.period; const on=u<FIRE.on, warn=u>FIRE.period-FIRE.warn;
-    f.on=on; f.fl.visible=on||warn; f.fl.scale.y=on?1:.12+Math.random()*.06; f.fl.position.y=f.top+(on?1.7:.2);
+  for(const f of HZ.fire){ const u=((t+f.phase)%FJ.period+FJ.period)%FJ.period; const on=u<FJ.on, warn=u>FJ.period-FJ.warn;
+    f.on=on; const h=f.h; if(!h.rrFire) fireArt(f);
+    if(h.rrFire){ h.flame.visible=on; h.mixer&&h.mixer.update(dt); h.pmixer&&h.pmixer.update(dt); if(h.p0==null) h.p0=h.pilot.scale.x; h.pilot.scale.setScalar(h.p0*(warn?2.2:1)); h.light.intensity=on?3.2:warn?1.2:.4; }
+    else { f.fl.visible=on||warn; f.fl.scale.y=on?1:.12+Math.random()*.06; f.fl.position.y=f.top+(on?1.7:.2); }
     if(on&&!P.dead&&aabbHit(f.x,f.top,f.top+3.4,(f.lane[0]+f.lane[1])/2,.5,(f.lane[1]-f.lane[0])/2-.2)){ const d=Math.sign(p.x-f.x)||-1; P.hurt({x:d,z:0}); } }
   // shield guards: they patrol and shove; jump on their heads to knock them out
   for(const g of HZ.guards){ if(g.dead){ g.g.visible=false; continue; } g.cool=Math.max(0,g.cool-dt);
     g.x+=g.dir*g.spd*dt; if(g.x>g.b){ g.x=g.b; g.dir=-1; } if(g.x<g.a){ g.x=g.a; g.dir=1; }
-    g.g.position.set(g.x,g.top,g.z); g.g.rotation.y=g.dir>0?0:Math.PI; g.g.visible=true;
+    g.g.position.set(g.x,g.top,g.z); g.g.rotation.y=g.dir>0?0:Math.PI; g.g.visible=true; if(g.model&&g.model.userData.extra){ try{ g.model.userData.extra(g.e,dt,t); }catch(_){} }
     if(P.dead) continue; const dx=p.x-g.x, dz=p.z-g.z;
     if(Math.abs(dx)<1.0&&Math.abs(dz)<1.0&&p.y<g.top+2.0&&p.y+1.6>g.top){
       if(P.vel.y<0&&p.y>g.top+1.25){ g.dead=true; P.vel.y=11.5; P.grounded=false; try{ Audio2.bounce(); Particles.spawn(g.x,g.top+1.4,g.z,0xffe080,14,{spd:5}); Game.camShake(.15); }catch(_){} }
@@ -16981,7 +17031,7 @@ function hazTick(dt){ GB.t+=dt; const t=GB.t, P=Player, p=P.pos;
   // birds: swoop up and down over a gap; touching one hurts, landing on one bounces
   for(const b of HZ.birds){ if(b.dead>0){ b.dead-=dt; b.g.visible=false; if(b.dead>0) continue; } b.g.visible=true;
     const s=Math.sin(t*b.spd+b.phase); const by=b.axis==='y'?b.y+s*b.amp:b.y, bx=b.axis==='x'?b.x+s*b.amp:b.x; b.g.position.set(bx,by,b.z);
-    const fl=Math.sin(t*14)*.5; b.wl.rotation.x=fl; b.wr.rotation.x=-fl; b.cy=by; b.cx=bx;
+    const fl=Math.sin(t*14)*.5; b.wl.rotation.x=fl; b.wr.rotation.x=-fl; b.cy=by; b.cx=bx; if(b.model&&b.model.userData.extra){ try{ b.model.userData.extra(b.e,dt,t); }catch(_){} }
     if(P.dead) continue; const dx=p.x-bx, dz=p.z-b.z, dy=(p.y+.8)-by;
     if(Math.abs(dx)<1.0&&Math.abs(dz)<1.3&&Math.abs(dy)<1.1){
       if(P.vel.y<0&&p.y>by-.1){ b.dead=3; P.vel.y=11.5; try{ Audio2.bounce(); Particles.spawn(bx,by,b.z,0x8090a0,12,{spd:4}); }catch(_){} }
@@ -16995,14 +17045,14 @@ function solidIn(s){ if(World.solids.indexOf(s)<0) World.solids.push(s); }
 function crumbleReset(c){ c.st=0; c.t=0; c.vy=0; c.mesh.position.copy(c.home); solidIn(c.solid); }
 function hazReset(){ HZ.crumble.forEach(crumbleReset); HZ.guards.forEach(g=>{ g.dead=false; g.x=(g.a+g.b)/2; g.dir=1; g.cool=0; }); HZ.birds.forEach(b=>b.dead=0); }
 GB.fireOn=i=>HZ.fire[i].on;
-GB.fireSafe=(i,need)=>{ const f=HZ.fire[i], u=((GB.t+f.phase)%FIRE.period+FIRE.period)%FIRE.period; return u>=FIRE.on&&FIRE.period-u>need; };
+GB.fireSafe=(i,need)=>{ const f=HZ.fire[i], u=((GB.t+f.phase)%FJ.period+FJ.period)%FJ.period; return u>=FJ.on&&FJ.period-u>need; };
 GB.retractSafe=(i,need)=>{ const r=HZ.retract[i]; return r.out&&r.u<2.6-need; };
 
 // ---------------- sections + cameras (one yaw: always looking north at the cliff) ----------------
-const SIDE=(lead,o)=>Object.assign({th:0,r:22,h:5.2,ahead:0,lookH:2.6,lead},o||{});
+const SIDE=(lead,o)=>Object.assign({th:0,r:13.5,h:3.6,ahead:0,lookH:2.0,lead},o||{});
 const RIG={
   start: {th:0,r:8,h:3.4,ahead:10,lookH:4.2,lead:0},
-  t1: SIDE(-4), t2: SIDE(4,{h:4.2,lookH:2.2}), t3: SIDE(-4), up: SIDE(-4,{lookH:2.6}), tower: SIDE(0,{h:6,lookH:4,r:23}), t4: SIDE(4), bridge: SIDE(7,{r:23}),
+  t1: SIDE(-5), t2: SIDE(5), t3: SIDE(-5), up: SIDE(-5,{lookH:2.6}), tower: SIDE(-1,{h:4.6,lookH:3.4,r:14.5}), t4: SIDE(5), bridge: SIDE(6.5,{r:14.5}),
 };
 const HINT={ start:'1-3 Waterfall Chase — climb the cliff fortress to the bridge at the top!',
   t1:'Blue stones are slippery. Pale planks crumble!', t2:'Guards shove you — jump on their heads. Time the fire jets and the sliding ledges.',
@@ -17069,16 +17119,15 @@ GB.build=function(Lv){ GB.on=true; GB.zone=null; GB.told={}; GB.armed=false; GB.
 const _bl=buildLevel; buildLevel=function(idx){ if(GB.hidden){ GB.hidden.forEach(([o,v])=>o.visible=v); GB.hidden=null; } GB.on=isGB(idx); const r=_bl.apply(this,arguments); if(!GB.on) return r;
   try{ const keep=GB.keep; if(World.goal&&World.goal.mesh){ keep.add(World.goal.mesh); World.goal.mesh.position.set(L.goal.x,L.exit.top,L.goal.z); World.goal.z=L.goal.z; }
     (World.crates||[]).forEach(c=>c.mesh&&keep.add(c.mesh)); (World.collectibles||[]).forEach(c=>c.mesh&&keep.add(c.mesh));
-    World.root.children.slice().forEach(ch=>{ if(!keep.has(ch)) World.root.remove(ch); });
+    GB.removed=[]; World.root.children.slice().forEach(ch=>{ if(!keep.has(ch)&&!(ch.isInstancedMesh&&ch.userData.rr44&&!ch.userData.rr45)){ GB.removed.push(ch); World.root.remove(ch); } });
     World.solids=World.solids.filter(s=>s.gb||(World.crates||[]).some(c=>c.solid===s));
     ['decos','bgAnims','hazards','enemies','movers','triggers','killZones','bonusZones'].forEach(k=>{ if(Array.isArray(World[k])) World[k]=World[k].filter(o=>{ const m=o&&(o.mesh||o.m||o.g||o.group); return m&&keep.has(m); }); });
     World.chase=null; World.sideLimit=1e4;
-    GB.meshes.forEach(m=>{ if(m.userData.gbMat&&m.material!==m.userData.gbMat) m.material=m.userData.gbMat; });
-    const keepS=new Set([World.root,Player.group,Particles&&Particles.group,camera].filter(Boolean));
-    GB.hidden=scene.children.filter(ch=>!keepS.has(ch)&&!ch.isLight&&!(ch.type==='Object3D'&&!ch.children.length)).map(ch=>[ch,ch.visible]);
-    scene.background=new THREE.Color(0xbfe3f2); scene.fog=new THREE.Fog(0xbfe3f2,120,320);
   }catch(e){ console.warn('[GB13] cleanup',e); }
   return r; };
+// the corridor clean-up passes (trimming, pillars under floating platforms, auto design) must not touch a hand-placed level
+if(window.RR44&&RR44.fixLevel){ const _fx=RR44.fixLevel; RR44.fixLevel=function(idx){ if(isGB(idx)) return; return _fx.apply(this,arguments); }; }
+if(window.RR44&&RR44.levelDesign){ const _ld=RR44.levelDesign; RR44.levelDesign=function(idx){ if(isGB(idx)) return; return _ld.apply(this,arguments); }; }
 const _sf=startFlyover; startFlyover=function(sp){ if(GB.on) return; return _sf.apply(this,arguments); };
 const _ll=lateralLimit; lateralLimit=function(z){ return GB.on?1e4:_ll(z); };
 const _hs=hasSupportAt; hasSupportAt=function(x,z,y){ return GB.on?true:_hs(x,z,y); };
@@ -17090,8 +17139,7 @@ const _up=updatePlayer; updatePlayer=function(dt){ if(!GB.on) return _up.apply(t
   const sl=Player.grounded&&Player.standingOn&&Player.standingOn.slick; let sa,sf; if(sl){ sa=TUNE.accel; sf=TUNE.friction; TUNE.accel=26; TUNE.friction=1.6; }
   try{ return _up.apply(this,arguments); } finally { if(Input.left===null) Input.left=l; if(Input.right===null) Input.right=r; if(sl){ TUNE.accel=sa; TUNE.friction=sf; } } };
 const _uc=updateCamera; updateCamera=function(dt){ const r=_uc.apply(this,arguments); if(GB.on&&GB.hidden) GB.hidden.forEach(([o])=>o.visible=false);
-  if(GB.on){ try{ const PP=window.RR44&&RR44.POST; if(PP&&PP.bloom) PP.bloom.enabled=false; }catch(_){} }
-  if(GB.on&&Game.state==='play'){ try{ const d=Math.min(dt||.016,.05); hazTick(d); bridgeTick(d); camUpdate(d);
+  if(GB.on&&Game.state==='play'){ try{ const d=Math.min(dt||.016,.05); hazTick(d); waterTick(d); bridgeTick(d); camUpdate(d);
     const p=Player.pos; for(const c of GB.cps||[]){ if(c.crate&&!c.crate.broken&&Player.grounded&&Math.abs(p.y-c.top)<.6&&Math.abs(p.x-c.x)<4&&Math.abs(p.z-c.z)<5) breakCrate(c.crate,true); if(c.crate&&c.crate.broken&&!c.hit){ c.hit=true; GB.cpCur=c; } } }catch(e){ console.warn('[GB13]',e); } } return r; };
 const _rs=Game.respawn; Game.respawn=function(){ const r=_rs.apply(this,arguments); if(GB.on){ try{ const c=GB.cpCur; if(c){ Player.pos.set(c.x,c.top+.05,c.z); Player.vel.set(0,0,0); } bridgeReset(); hazReset(); GB.dying=false; GB.lastY=-1e9; GB.zone=regionOf(Player.pos); cam.init=false; IN.th=null; IN.v=null; }catch(e){ console.warn('[GB13] respawn',e); } } return r; };
 })();
