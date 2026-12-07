@@ -536,7 +536,7 @@ if(!window.THREE){
 <script>
 /* Asset cache-busting: every assets/ request gets ?v=ASSET_VER, so a new build never reuses an old cached model.
    Bump ASSET_VER whenever a file in assets/ changes. */
-window.ASSET_VER='2026-12-08a';
+window.ASSET_VER='2026-12-10c';
 // track model downloads so boot can wait for them (no old built-in shapes flashing on the home screen)
 window.ASSETS={done:false,loaded:0,total:0}; THREE.DefaultLoadingManager.onProgress=(u,l,t)=>{ ASSETS.loaded=l; ASSETS.total=t; }; THREE.DefaultLoadingManager.onLoad=()=>{ ASSETS.done=true; };
 THREE.DefaultLoadingManager.setURLModifier(u=>(/^(\.\/)?assets\//.test(u)&&u.indexOf('?')<0)?u+'?v='+window.ASSET_VER:u);
@@ -13378,7 +13378,7 @@ const ROSTER={
   crystal:{walk:['sentinel','crab'], fly:['drone','jelly',false]},
   frost:{walk:['boar','penguin'], fly:['drone','owl',false]},
   marsh:{walk:['frog','frog'], fly:['drone','wisp',false]},
-  clock:{walk:['boar','soldier'], fly:['drone','gearcopter',false]},
+  clock:{walk:['boar','boltbot'], fly:['drone','buzzdrone',false]}   /* soldier/gearcopter have no sculpted GLB yet: the clockwork bots stand in */,
   citadel:{walk:['sentinel','knight'], fly:['mine','mine',false]},
 };
 RR.ROSTER=ROSTER;
@@ -13389,7 +13389,7 @@ RR.ROSTER=ROSTER;
   const NAMES=['boar','beetle','puffmoth','sentinel','clay','scarab','drone','boltbot','buzzdrone','sheep','kite','crab','jelly','slug','bat','penguin','owl','frog','wisp','soldier','gearcopter','knight','mine'];
   const SRC={}, FIT={}, MODELS_ORIG=Object.assign({},MODELS);
   const loader=THREE.GLTFLoader? new THREE.GLTFLoader() : null;
-  const READY=['boar','beetle','puffmoth','drone','sentinel','clay','scarab','frog','bat','crab','jelly','slug','owl','penguin','wisp'];   // models generated so far; add names as their GLBs land
+  const READY=['boar','beetle','puffmoth','drone','sentinel','clay','scarab','frog','bat','crab','jelly','slug','owl','penguin','wisp','boltbot','buzzdrone','sheep'];   // models generated so far; add names as their GLBs land
   if(loader) READY.forEach(n=>loader.load('assets/models/enemies/'+n+'.glb', g=>{ const m=g.scene;
     m.traverse(o=>{ if(o.isMesh){ o.castShadow=true; o.userData.rr47out=true; /* RR47's inverted-hull outline misaligns on these meshes */ const mt=o.material; if(mt){ mt.metalness=0; mt.roughness=Math.max(.55,mt.roughness||0); } } });
     SRC[n]=m; }, undefined, ()=>{}));
@@ -13426,7 +13426,7 @@ RR.ROSTER=ROSTER;
   function skClone(src){ const c=src.clone(), sm=new Map(), cm=new Map(); const pt=(a,b)=>{ sm.set(b,a); cm.set(a,b); for(let i=0;i<a.children.length;i++) pt(a.children[i],b.children[i]); }; pt(src,c);
     c.traverse(o=>{ if(!o.isSkinnedMesh) return; const s0=sm.get(o); o.skeleton=s0.skeleton.clone(); o.bindMatrix.copy(s0.bindMatrix); o.skeleton.bones=s0.skeleton.bones.map(b=>cm.get(b)); o.bind(o.skeleton,o.bindMatrix); }); return c; }
   // beetle/crab/frog rigs come from tools/blender/rig_enemies.py (same clip names as the boar)
-  if(loader) ['boar','beetle','crab','frog','owl','penguin','wisp','sentinel','clay','slug','bat','scarab','puffmoth','drone','jelly'].forEach(rn=>loader.load('assets/models/enemies/'+rn+'_rig.glb', g=>{ const m=g.scene; m.traverse(o=>{ if(o.isMesh){ if(!o.material||/Icosphere/i.test(o.name)) o.visible=false; o.castShadow=true; o.frustumCulled=false; o.userData.rr47out=true; const mt=o.material; if(mt){ mt.metalness=0; mt.roughness=Math.max(.55,mt.roughness||0); } } });
+  if(loader) ['boar','beetle','crab','frog','owl','penguin','wisp','sentinel','clay','slug','bat','scarab','puffmoth','drone','jelly','boltbot','buzzdrone','sheep'].forEach(rn=>loader.load('assets/models/enemies/'+rn+'_rig.glb', g=>{ const m=g.scene; m.traverse(o=>{ if(o.isMesh){ if(!o.material||/Icosphere/i.test(o.name)) o.visible=false; o.castShadow=true; o.frustumCulled=false; o.userData.rr47out=true; const mt=o.material; if(mt){ mt.metalness=0; mt.roughness=Math.max(.55,mt.roughness||0); } } });
     m.updateMatrixWorld(true); const b=new THREE.Box3(); m.traverse(o=>{ if(o.isMesh&&o.visible) b.expandByObject(o); }); const h=b.max.y-b.min.y;
     RIG[rn]={scene:m, clips:g.animations, h, y:b.min.y, cx:(b.min.x+b.max.x)/2, cz:(b.min.z+b.max.z)/2}; }, undefined, ()=>{}));
   function rigBody(n,u){ const R=RIG[n]; const wrap=new THREE.Group(), inner=skClone(R.scene); inner.scale.setScalar(1/R.h); inner.position.set(-R.cx/R.h,-R.y/R.h,-R.cz/R.h); wrap.add(inner);
@@ -14436,7 +14436,7 @@ function rr70GearNow(s,spin){ const m=s.mesh, w=s.h.x*2, dep=s.h.z*2, R=Math.max
   for(let i=0;i<4;i++) P(g,BOX(),br,[0,H/2+.03,0],[R*1.3,.07,.34],[0,i*Math.PI/4,0]);
   P(g,CYL(),RR70.copper(),[0,H/2+.06,0],[R*.24,.12,R*.24]);
   for(let i=0;i<8;i++){ const a=i/8*TAU+.2; P(g,SPHL(),dk,[Math.cos(a)*R*.78,H/2+.01,Math.sin(a)*R*.78],.08); }
-  rr70Spin(g,spin||.5); return g; }
+  g.userData.rr63gear=[R,H]; rr70Spin(g,spin||.5); return g; }
 // minecart riding on a moving platform
 function rr70Cart(s){ rr70Later(()=>rr70CartNow(s)); }
 function rr70CartNow(s){ const m=s.mesh; rr70Hide(m); const c=cartModel(); c.scale.set(s.h.x*2/1.75,1,s.h.z*2/2.25); c.position.y=s.h.y-1.11; m.add(c); return c; }
@@ -14447,14 +14447,14 @@ function rr70Rails(a,b,top,x){ const L=b-a, g=grp(World.root,[x,top,Z((a+b)/2)])
   im.castShadow=im.receiveShadow=true; im.userData.rr45=true; g.add(im); return g; }
 // crystal stalactite over a crusher head
 function rr70Stal(hz){ rr70Later(()=>rr70StalNow(hz)); }
-function rr70StalNow(hz){ const h=hz.head; if(!RR70.inv){ RR70.inv=new THREE.MeshStandardMaterial({visible:false}); RR70.inv.userData.rr44=true; } h.material=RR70.inv; rr70Hide(h); const g=grp(h,[0,0,0]); const w=hz.w, dep=hz.dep;
+function rr70StalNow(hz){ hz.rr70k='stal'; const h=hz.head; if(!RR70.inv){ RR70.inv=new THREE.MeshStandardMaterial({visible:false}); RR70.inv.userData.rr44=true; } h.material=RR70.inv; rr70Hide(h); const g=grp(h,[0,0,0]); const w=hz.w, dep=hz.dep;
   P(g,BOX(),RR70.rock(),[0,.45,0],[w*1.05,.9,dep*.75]);
   P(g,CONE5(),RR70.crys(),[0,-.35,0],[w*.26,1.4,w*.26],[Math.PI,0,0]);
   [[-.3,.2],[.32,-.15],[-.05,-.3],[.2,.28]].forEach(([fx,fz],i)=>P(g,CONE5(),i%2?RR70.crysV():RR70.crys(),[fx*w,-.15,fz*dep*.6],[w*.13,.9+i%2*.25,w*.13],[Math.PI+fz*.3,0,fx*.3]));
   return g; }
 // brass clock hammer over a crusher head
 function rr70Hammer(hz){ rr70Later(()=>rr70HammerNow(hz)); }
-function rr70HammerNow(hz){ const h=hz.head; const w=hz.w, dep=hz.dep; h.material=RR70.brass(); h.children.forEach((o,i)=>{ if(i===1) o.material=RR70.iron(); });
+function rr70HammerNow(hz){ hz.rr70k='hammer'; const h=hz.head; const w=hz.w, dep=hz.dep; h.material=RR70.brass(); h.children.forEach((o,i)=>{ if(i===1) o.material=RR70.iron(); });
   const g=grp(h,[0,0,0]); for(const y of[-.45,.45]) P(g,BOX(),RR70.brassD(),[0,y,0],[w*1.02,.12,dep*.62]);
   const gr=P(g,CYL(),RR70.copper(),[0,0,dep*.31+.04],[.5,.08,.5],[Math.PI/2,0,0]); rr70Spin(gr,2.4,'y');
   P(g,CYL(),RR70.iron(),[0,2.8,0],[.32,4.2,.32]); return g; }
@@ -14852,15 +14852,15 @@ function nkitBuild(place){   // place: [[name,x,y,z,scale,rotY], ...] -> one Ins
   let bfire=false; try{ bfire=!!(window.rrBrazierFire&&rrBrazierFire(place)); }catch(e){ console.warn('[fire]',e); }
   const by={}; place.forEach(p=>{ (by[p[0]]=by[p[0]]||[]).push(p); });
   const M4=new THREE.Matrix4(), Q=new THREE.Quaternion(), S=new THREE.Vector3(), Pp=new THREE.Vector3(), UP=new THREE.Vector3(0,1,0); let n=0;
-  for(const name in by){ const parts=NKIT.parts[name.replace(/_lo$/,'')]; if(!parts) continue; const arr=by[name];   // '_lo' = far copy: same model, no shadow
+  for(const name in by){ const parts=/_ns$/.test(name)?NKIT.parts[name.slice(0,-3)]:NKIT.parts[name.replace(/_lo$/,'')]; if(!parts) continue; const arr=by[name];   /* '_ns' = this exact part (e.g. a tree's real _lo / _bb LOD), no shadow */   // '_lo' = far copy: same model, no shadow
     if(/Spin$/.test(name)){ const bb=new THREE.Box3(); parts.forEach(pt=>{ if(!pt.geo.boundingBox) pt.geo.computeBoundingBox(); bb.union(pt.geo.boundingBox); }); const lift=-bb.min.y*.65;
       arr.forEach((p,i)=>{ const g=new THREE.Group(); g.userData.rr44=true; g.userData.rr45=true; g.position.set(p[1],p[2]+lift*p[4],p[3]); g.rotation.y=p[5]||0; g.scale.setScalar(p[4]);
         const sp=new THREE.Group(); g.add(sp); parts.forEach(pt=>{ const m=new THREE.Mesh(pt.geo,pt.mat); m.castShadow=true; m.receiveShadow=true; sp.add(m); }); World.root.add(g);
         const k=(i%2?-1:1)*(.35+((i*37)%5)*.06); World.decos.push({mesh:sp,fx:dt=>{ sp.rotation.z+=(dt||.016)*k; }}); n++; }); continue; }
     for(const pt of parts){ if(bfire&&/^(D|CT)_Brazier$/.test(name)&&pt.mat&&pt.mat.isMeshBasicMaterial) continue; const im=new THREE.InstancedMesh(pt.geo,pt.mat,arr.length); im.userData.rr44=true; im.userData.rr45=true; im.userData.nkit=name;
       im.castShadow=(/Tree|Pine|Rock_|Ruin|Spire|Tank|Chimney|Building|Crystal|IceShards/.test(name)||(/^(D|F|V|C|S|M|K|SK|CT)_/.test(name)&&!/Tuft|Rubble|Drift|Lily|Cattails|Toadstools|_Pyramid|_Cooling|_Volcano|_Mountain|_Crane|ClockTower|SK_Cloud|SK_Island[AB]|SK_Debris/.test(name)))&&!/_(lo|bb)$/.test(name); const leafy=pt.mat&&(pt.mat.alphaTest>0||pt.mat.transparent||/leaf|leaves|grass|canopy|flower|fern|plant|clover/i.test((pt.mat.name||'')+name)); im.receiveShadow=!/_bb$/.test(name)&&!leafy; im.frustumCulled=false;   /* foliage self-shadowing = dark blotches */
-      const tree=/^(CommonTree|Pine)/.test(name);   // kit trees only: squatter, rounder to match the chunky look
-      arr.forEach((p,i)=>{ Q.setFromAxisAngle(UP,p[5]||0); S.set(p[4]*(tree?1.3:1),p[4]*(tree?.78:1),p[4]*(tree?1.3:1)); Pp.set(p[1],p[2],p[3]); M4.compose(Pp,Q,S); im.setMatrixAt(i,M4); });
+      const tree=/^CommonTree/.test(name), pine=/^Pine/.test(name);   // round kit trees: squatter, rounder to match the chunky look; pines are stacked leaf cards and go flat when squashed
+      arr.forEach((p,i)=>{ Q.setFromAxisAngle(UP,p[5]||0); S.set(p[4]*(tree?1.3:1),p[4]*(tree?.78:pine?1.05:1),p[4]*(tree?1.3:1)); Pp.set(p[1],p[2],p[3]); M4.compose(Pp,Q,S); im.setMatrixAt(i,M4); });
       World.root.add(im); n+=arr.length; } }
   return n; }
 // ---- blade grass: thousands of real blades in chunks, root-to-tip colour, wind sway, fade with distance; amount set by the graphics tier ----
@@ -15107,7 +15107,7 @@ function terrainLevel(){ const cfg=TERRAIN.levels[CUR.key]; if(!cfg) return fals
         else if(pitK>.01&&!gap&&x>ri.L-1.5&&x<ri.R+1.5&&!inSpan&&!between){ h=ri.top-.08; c=grassC; }
         else if(between){ if(AUTH.ditch&&d>AUTH.ditch.a-1&&d<AUTH.ditch.b+1){ let e=Math.min(x+1.6,1.6-x); const eL=Math.max(0,Math.min(d-AUTH.ditch.a+.6,AUTH.ditch.b+.6-d))*.6; if(eL<e) e=eL; const wd=1.05+.35*Math.sin(d*.31+x*1.3)+.2*Math.sin(d*.83+1)+.1*Math.sin(d*2.1), sk=Math.pow(THREE.MathUtils.smoothstep(e,0,wd),.8); h=ri.top-.4-.85*sk+Math.sin(d*.7+x*1.9)*.12*Math.sin(sk*3.14)+Math.sin(d*.37-x*.8)*.07*sk; c=(sk>.2&&sk<.8)?dirt.clone().lerp(dark,.35):grassC; /* floor matching the ditch collision (top-1.2); sides are rounded, wobbling banks instead of a straight cut */ } else { const sp=ri.spans, i1=sp.findIndex(q=>q[0]>x), A=sp[i1-1], B=sp[i1]; if(A&&B&&A[1]-A[0]>=3&&B[1]-B[0]>=3){ h=cfg.water!=null?cfg.water:ri.top-4.2; c=deep; } else { h=ri.top-.08; c=grassC; } }   /* only a real pit between two wide paths, not beside a stump */ }
         else { const u=uL>0?uL:uR, rise=uL>0?riseL:riseR; const k=THREE.MathUtils.smoothstep(u,.6,9);
-          h=ri.top-.08+rise*k+noise(x,d)*THREE.MathUtils.smoothstep(u,2,14)+Math.max(0,u-16)*.18*(rise>0?1:.4);
+          h=ri.top-.08+rise*k+noise(x,d)*THREE.MathUtils.smoothstep(u,2,14)+Math.max(0,u-16)*.18*(rise>0?1:.1);
           if(cfg.quant&&u>1.6){ const q=cfg.quant, cx=Math.floor(x/6), cz=Math.floor(d/6), cell=Math.abs(cx*7+cz*13); h=ri.top+Math.round((ri.top-.08+rise*k+((cell%5)-2)*1.1-ri.top)/q)*q; }
           const steep=Math.abs(rise)*(k*(1-k))*4; const pn=patch(x,d);
           c=(steep>2.4)?dirt.clone().lerp(dark,.45):(steep>1.4?dark.clone().lerp(dirt,.25):grassC.clone().lerp(dark,THREE.MathUtils.smoothstep(pn,.35,1.1)*.7).multiplyScalar(1+.12*THREE.MathUtils.smoothstep(-pn,.4,1.2))); }
@@ -15149,7 +15149,7 @@ function terrainLevel(){ const cfg=TERRAIN.levels[CUR.key]; if(!cfg) return fals
   const D2=cfg.dress, ex={a:[],b:[],c:[],d:[],e:[],em:[]}, kitP=[], DRS=D2!=='jungle'&&!!(NKIT.dress&&window.RR_dress2);
   // cartoon tree by distance from the path: full leafy (near), no leaf shell (mid), crossed cutout (far)
   const CT=['Round','Round','Round','Layered','Layered','Umbrella','Umbrella','Pine','Pine','Autumn'];
-  const ctree=u=>'CartoonTree_'+CT[Math.floor(rnd()*CT.length)]+(u>(GFX.ultra?48:S.quality==='high'?34:S.quality==='low'?11:densScale()<.3?14:18)?'_bb':u>(GFX.ultra?22:S.quality==='high'?16:S.quality==='low'?5:8)?'_lo':'');
+  const ctree=u=>'CartoonTree_'+CT[Math.floor(rnd()*CT.length)]+(u>(GFX.ultra?30:S.quality==='high'?22:S.quality==='low'?8:14)?'_lo_ns':'');   /* far trees: the real light model (820 tris, no shadow) */
   const ktree=(n,u)=>'CartoonTree_'+n+(u>(GFX.ultra?48:S.quality==='high'?34:S.quality==='low'?11:densScale()<.3?14:18)?'_bb':u>(GFX.ultra?22:S.quality==='high'?16:S.quality==='low'?5:8)?'_lo':'');   // Blender-built world trees
   const KW=NKIT.trees&&NKIT.parts.CartoonTree_Palm;
   const pal=(arr)=>arr[Math.floor(rnd()*arr.length)];
@@ -15181,7 +15181,7 @@ function terrainLevel(){ const cfg=TERRAIN.levels[CUR.key]; if(!cfg) return fals
   const ruin=(x,h,z,sc)=>{ if(WK){ const t=rnd(); kp(t<.45?'Ruin_Broken':t<.8?'Ruin_Column':'Ruin_Arch',x,h,z,sc*(.8+rnd()*.3)); return; } const Hh=(2+rnd()*4)*sc; ex.a.push([x,h+Hh/2,z,.9*sc,Hh,.9*sc,pal([0xd8b880,0xc8a46e,0xe2c890])]); ex.a.push([x,h+Hh+.15,z,1.2*sc,.3,1.2*sc,0xc09060]); };
   const mush=(x,h,z,sc)=>{ if(WK){ kp('Mushroom_Glow_'+(1+Math.floor(rnd()*3)),x,h,z,sc*(.8+rnd()*.5)); return; } ex.c.push([x,h+.5*sc,z,.12*sc,1*sc,.12*sc,0xe8e0d0]); ex.em.push([x,h+1.05*sc,z,.5*sc,.22*sc,.5*sc,pal([0x7ae8ff,0xb48aff,0x9aff8a])]); };
   rows.forEach((row,j)=>{ if(j%2) return; const {d,ri}=row;
-    for(const s2 of[-1,1]){ const edge=s2<0?ri.L:ri.R; for(let k=0;k<(GFX.ultra?7:S.quality==='high'?6:4);k++){ const u=3.5+Math.pow(rnd(),.8)*60; const x=edge+s2*u; if(Math.abs(x)>85) continue; const h=hAt(x,d); if(h<ri.top-1.2&&D2!=='swamp') continue;
+    for(const s2 of[-1,1]){ const edge=s2<0?ri.L:ri.R; for(let k=0;k<(D2==='jungle'?(GFX.ultra?4:S.quality==='high'?3:2):(GFX.ultra?7:S.quality==='high'?6:4));k++){ const u=3.5+Math.pow(rnd(),.8)*(D2==='jungle'?46:60); const x=edge+s2*u; if(Math.abs(x)>85) continue; const h=hAt(x,d); if(h<ri.top-1.2&&D2!=='swamp') continue;
       const r=rnd(), far=u>26, sc=(far?1.2:.85)+rnd()*.6, z=Z(d)+(rnd()-.5)*1.2;
       if(DRS&&!((D2==='desert'&&(r<.2&&u>4.5||r>=.36&&r<.5))||(D2==='snow'&&(r<(far?.6:.32)&&u>4.5||r>=.48&&r<.6))||(D2==='swamp'&&h>=-.6&&r<.24&&u>4)||(D2==='volcanic'&&r>=.3&&r<.5))) continue;
       if(D2==='jungle'&&NKIT.ready){   // sculpted kit models in the same spots as the code-built shapes
@@ -15226,7 +15226,7 @@ function terrainLevel(){ const cfg=TERRAIN.levels[CUR.key]; if(!cfg) return fals
         for(let c=0;c<2;c++) kitP.push([g,x+(rnd()-.5)*.8,h-.06,z+(rnd()-.5)*.8,.8+rnd()*.5,rnd()*TAU]); } } }); }
   // extra trees for a dense forest wall: mostly cheap cutouts far up the banks, a few more mid-distance
   if(D2==='jungle'&&NKIT.ready&&NKIT.trees){ rows.forEach((row,j)=>{ if(j%2) return; const {d,ri}=row;
-    for(const s2 of[-1,1]){ const edge=s2<0?ri.L:ri.R; for(let k=0;k<5;k++){ const u=19+rnd()*50, x=edge+s2*u; if(Math.abs(x)>85) continue;
+    for(const s2 of[-1,1]){ const edge=s2<0?ri.L:ri.R; for(let k=0;k<(GFX.ultra?3:S.quality==='high'?2:1);k++){ const u=19+rnd()*34, x=edge+s2*u; if(Math.abs(x)>85) continue;
       const h=hAt(x,d); if(h<ri.top-1.2) continue; kitP.push([ctree(u),x,h,Z(d)+(rnd()-.5)*1.2,1.0+rnd()*.5,rnd()*TAU]); } } }); }
   if(WK&&rocks.length){ rocks.forEach(o=>{ const s=Math.max(o[3],o[5])*.5; kitP.push([(D2==='snow'&&rnd()<.25?'IceShards':'Rock_'+RKN+'_'+(1+Math.floor(rnd()*3))),o[0],o[1]-o[4]*.45,o[2],Math.max(.25,s),rnd()*TAU]); }); rocks.length=0; }
   if(WK&&D2==='swamp'&&!DRS) rows.forEach((row,j)=>{ if(j%3) return; const {d,ri}=row; for(const s2 of[-1,1]){ const x=(s2<0?ri.L:ri.R)+s2*(1.5+rnd()*5); const h=hAt(x,d); if(h<-.6||h<ri.top-1.2) continue; kp(rnd()<.6?'Reeds':'Log_Mossy',x,h,Z(d)+(rnd()-.5)*1.2,.8+rnd()*.5); } });
@@ -15990,7 +15990,7 @@ function skinFire(h){ if(!h||h.type!=='fire'||h.rrFire||!FIRE.ready||!h.mesh) re
   const pl=fireFlame(.2); pl.g.position.y=.3; h.mesh.add(pl.g);   // pilot light: always burning, flares just before an eruption
   const lt=new THREE.PointLight(0xff8a30,0,7,2); lt.position.y=1.6; h.mesh.add(lt);
   h.flame=fl.g; h.mixer=fl.mx; h.pilot=pl.g; h.pmixer=pl.mx; h.light=lt; h.rrFire=true; }
-window.skinFire=skinFire;
+window.skinFire=skinFire; window.FIRE=FIRE;
 /* instanced Blender flames for many fires at once (braziers, burning arena rims, escape walls): one animated template per phase group,
    every fire in the group copies its part transforms, so 40 braziers cost ~40 draw calls, not 800 */
 const FIREI={sets:[]};
@@ -16733,6 +16733,8 @@ function attachFace(fs_, tex){
   fs_.traverse(o=>{ if(o.isMesh){ o.castShadow=false; o.receiveShadow=true; o.frustumCulled=false; } });
   FACE.on=!!(P.eye_L&&P.lid_L&&P.mouth); console.log('[RR50] face on', FACE.on, 'mouth fill', hit+'/'+(L.length/7));
 }
+function builtinFace(){ const P=FACE.p; for(const n of ['eye_L','eye_R','lid_L','lid_R','shine_L','shine_R']){ const o=SRC.getObjectByName(n); if(o){ P[n]=o; o.userData.base={p:o.position.clone(), r:o.rotation.clone()}; } }
+  SRC.traverse(o=>{ if(o.isMesh&&!o.isSkinnedMesh){ o.castShadow=false; o.frustumCulled=false; } }); FACE.builtin=true; FACE.lidCol=1; FACE.on=!!(P.eye_L&&P.lid_L); }
 const fl=(a,b,k)=>a+(b-a)*k;
 function faceTick(dt){
   if(!FACE.on) return; if(!FACE.lidCol){ FACE.lidCol=1; for(const n of ["lid_L","lid_R"]) if(FACE.p[n]) FACE.p[n].traverse(m=>{ if(m.isMesh&&!/lash/.test(m.material.name)){ m.material.color.setRGB(.6,.2,.035); m.material.roughness=1; } }); }   // lids matched to the fur in game light (set after the game has processed materials)
@@ -16775,7 +16777,8 @@ new THREE.GLTFLoader().load(URL, g=>{ try{
     for(const n of ['djump','swingoff']){ const c=CLIPS[n]; if(!c) continue; for(const t of c.tracks){ if(!/Hips.position$/.test(t.name)) continue;
       const v=t.values; for(let i=3;i<v.length;i+=3){ v[i]=v[0]; v[i+1]=v[1]; } } }   // hips track is in the Z-up rig frame: x,y horizontal, z up
 
-    loadFace(()=>{ try{ apply(); }catch(e){ console.warn('[RR50] rumble',e); } }); }catch(e){ console.warn('[RR50] rumble',e); } },
+    if(SRC.getObjectByName('eye_L')){ try{ apply(); builtinFace(); }catch(e){ console.warn('[RR50] rumble',e); } }   /* rebuilt model (2026-12-07) carries its own eyes/lids/tongue on the Head bone */
+    else loadFace(()=>{ try{ apply(); }catch(e){ console.warn('[RR50] rumble',e); } }); }catch(e){ console.warn('[RR50] rumble',e); } },
   undefined, e=>console.warn('[RR50] rumble.glb not loaded, keeping built-in model', e));
 
 const _b=Player.build; Player.build=function(){ const r=_b.apply(this,arguments); try{ apply(); }catch(e){ console.warn('[RR50] rumble',e); } return r; };
@@ -17529,6 +17532,230 @@ const _uc=updateCamera; updateCamera=function(dt){ const r=_uc.apply(this,argume
   if(GB.on&&Game.state==='play'){ try{ const d=Math.min(dt||.016,.05); hazTick(d); waterTick(d,GB.t); bridgeTick(d); camUpdate(d);
     const p=Player.pos; for(const c of GB.cps||[]){ if(c.crate&&!c.crate.broken&&Player.grounded&&Math.abs(p.y-c.top)<.6&&Math.abs(p.x-c.x)<4&&Math.abs(p.z-c.z)<5) breakCrate(c.crate,true); if(c.crate&&c.crate.broken&&!c.hit){ c.hit=true; GB.cpCur=c; } } }catch(e){ console.warn('[GB13]',e); } } return r; };
 const _rs=Game.respawn; Game.respawn=function(){ const r=_rs.apply(this,arguments); if(GB.on){ try{ const c=GB.cpCur; if(c){ Player.pos.set(c.x,c.top+.05,c.z); Player.vel.set(0,0,0); } bridgeReset(); hazReset(); GB.dying=false; GB.lastY=-1e9; GB.zone=regionOf(Player.pos); cam.init=false; IN.th=null; IN.v=null; }catch(e){ console.warn('[GB13] respawn',e); } } return r; };
+})();
+</script>
+<script>
+/* ===================== RR63: overhaul art in the original game =====================
+   Brings the Blender assets made for the overhaul (HQ23x/Rumble-overhaul) into the classic levels without moving
+   anything: the obstacle kit (assets/models/props/lvx_obstacles.glb, tools/blender/obstacle_kit.py) replaces the
+   code-built crusher heads, gear platforms, gear props, crate halos, the finish gem and the lily pads; platform skins
+   and kit props get the overhaul's triplanar close-up detail shader; enemies stand on the floor (skinned lowest point).
+   Colliders and mechanics are untouched: originals are hidden (invisible material) and the kit clone rides as a child. */
+(function(){ "use strict";
+  const RR63={ready:false,parts:{}}; window.RR63=RR63;
+  const INV=new THREE.MeshBasicMaterial({visible:false}); INV.userData.rr44=true;
+  const tierNow=()=>(typeof GFX!=='undefined'&&GFX.tier)||'high';
+
+  /* ---- close-up grain: 3-octave triplanar value noise + macro tint (+ cracks on rock) + bump from the noise gradient.
+     Chains any earlier onBeforeCompile (the world bend), so it composes with it. Phones on "low" skip the bump. ---- */
+  function detailMat(m,kind){ const tier=tierNow(), bump=tier!=='low', fine=tier==='high'||tier==='ultra';
+    (Array.isArray(m)?m:[m]).forEach(mm=>{ if(!mm||mm.userData.lvDetail||!mm.isMeshStandardMaterial) return; mm.userData.lvDetail=true;
+      const prev=mm.onBeforeCompile, prevKey=mm.customProgramCacheKey&&mm.customProgramCacheKey!==THREE.Material.prototype.customProgramCacheKey?mm.customProgramCacheKey.bind(mm):null;
+      mm.onBeforeCompile=function(sh,r){ if(prev) prev.call(this,sh,r);
+        sh.vertexShader=sh.vertexShader.replace('#include <common>',`#include <common>
+varying vec3 vLvP; varying vec3 vLvN;`).replace('#include <worldpos_vertex>',`#include <worldpos_vertex>
+vLvP=(modelMatrix*vec4(transformed,1.0)).xyz; vLvN=normalize(mat3(modelMatrix)*objectNormal);`);
+        sh.fragmentShader=sh.fragmentShader.replace('#include <common>',`#include <common>
+varying vec3 vLvP; varying vec3 vLvN;
+float lvH(vec2 p){ p=mod(p,289.0); return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
+float lvV(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.0-2.0*f); return mix(mix(lvH(i),lvH(i+vec2(1.0,0.0)),f.x),mix(lvH(i+vec2(0.0,1.0)),lvH(i+vec2(1.0,1.0)),f.x),f.y); }
+float lvT(vec3 p,vec3 w){ return lvV(p.yz)*w.x+lvV(p.xz)*w.y+lvV(p.xy)*w.z; }
+float lvB(vec3 p,vec3 w){ float h=lvT(p*8.3,w)*.6+lvT(p*23.0,w)*.4;${kind==='rock'?' h-=.9*pow(1.0-abs(2.0*lvT(p*1.7,w)-1.0),6.0);':''} return h; }`)
+        .replace('#include <map_fragment>',`#include <map_fragment>
+{ vec3 w=abs(vLvN); w=w*w*w; w/=(w.x+w.y+w.z+1e-4);
+  float d=lvT(vLvP*2.7,w)*.5+lvT(vLvP*8.3,w)*.3${fine?'+lvT(vLvP*23.0,w)*.2':'+.1'};
+  float mac=lvT(vLvP*.21,w);
+  diffuseColor.rgb*=(.84+.32*d)*(.92+.16*mac);${kind==='rock'?`
+  float cr=pow(1.0-abs(2.0*lvT(vLvP*1.7,w)-1.0),6.0); diffuseColor.rgb*=1.0-.3*cr;`:''} }`)
+        .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
+${bump?`{ vec3 w=abs(vLvN); w=w*w*w; w/=(w.x+w.y+w.z+1e-4); float e=.035;
+  float h0=lvB(vLvP,w); vec3 g=vec3(lvB(vLvP+vec3(e,0.,0.),w)-h0, lvB(vLvP+vec3(0.,e,0.),w)-h0, lvB(vLvP+vec3(0.,0.,e),w)-h0)/e;
+  vec3 gv=(viewMatrix*vec4(g,0.)).xyz; normal=normalize(normal-${kind==='rock'?'.05':'.03'}*(gv-dot(gv,normal)*normal)); }`:''}`); };
+      mm.customProgramCacheKey=function(){ return (prevKey?prevKey():'')+'|lvd'+(kind||'')+tier; }; mm.needsUpdate=true; }); }
+  RR63.detailMat=detailMat;
+
+  /* ---- obstacle kit ---- */
+  function load(){ if(!THREE.GLTFLoader){ setTimeout(load,400); return; }
+    new THREE.GLTFLoader().load('assets/models/props/lvx_obstacles.glb'+(window.ASSET_VER?'?v='+window.ASSET_VER:''),g=>{
+      g.scene.traverse(o=>{ if(o.isMesh){ o.castShadow=true; o.receiveShadow=true; o.userData.rr44=true; o.userData.rr44Skinned=true; o.userData.rr47out=true;
+        (Array.isArray(o.material)?o.material:[o.material]).forEach(m=>{ m.userData.rr44=true; if(/Glow|Eye/.test(m.name)) m.toneMapped=false; else detailMat(m,/Stone|Boulder|Crust/.test(m.name)?'rock':'kit'); }); } });
+      g.scene.children.forEach(o=>{ if(/^O_/.test(o.name)) RR63.parts[o.name]=o; });
+      RR63.ready=true; try{ RR63.dress(); }catch(e){ console.warn('[RR63] dress',e); } },undefined,()=>{ RR63.failed=true; }); }
+  load();
+  const get=n=>{ const s=RR63.parts[n]; if(!s) return null; const c=s.clone(); c.position.set(0,0,0); c.rotation.set(0,0,0); c.scale.set(1,1,1);
+    c.traverse(o=>{ o.userData.rr44=true; o.userData.rr44Skinned=true; o.userData.rr45=false; o.userData.rr63=true; }); return c; };
+  const geo=n=>{ const s=RR63.parts[n]; if(!s) return null; const m=s.isMesh?s:s.children.find(c=>c.isMesh); return m?m.geometry:null; };
+  const hide=m=>{ if(m&&m.isMesh) m.material=INV; };
+  const theme=()=>{ try{ return (LEVELS[Game.levelIdx]||{}).theme||'jungle'; }catch(_){ return 'jungle'; } };
+
+  /* crusher heads (temple, factory, core, sky, clock hammers): carved stone block or riveted metal press with teeth.
+     The hurt box is the head (w x 1.4 x dep*.6 centred on y) plus spikes to y-1.2: the kit block fills the same span. */
+  function crusher(h){ const hd=h.head; if(!hd||hd.userData.rr63||h.rr70k==='stal') return; const heavy=/factory|clock|core|citadel/.test(theme())||h.rr70k==='hammer';
+    const c=get(heavy?'O_Crusher_Metal':'O_Crusher_Stone'); if(!c) return; hd.userData.rr63=true;
+    const sx=h.w/2.3, sz=Math.max(h.dep*.6,1.2)/2.3;
+    if(heavy){ c.scale.set(sx,.63,sz); c.position.y=-1.2+.4*.63; } else { c.scale.set(sx,.87,sz); c.position.y=-1.2; }
+    hd.children.forEach(o=>{ o.visible=false; }); hide(hd); hd.add(c);
+    /* guide posts down to the landing spot: iron posts from the kit instead of thin sticks */
+    /* the thin guide sticks go: the kit block reads as a crusher on its own */
+    h.mesh.children.forEach(o=>{ if(o!==hd&&o.isMesh&&o.geometry&&o.geometry.type==='BoxGeometry'&&o.scale.x<.2) hide(o); }); }
+
+  /* brass gear platforms (8-x): the Blender gear disc, spinning with the old group */
+  function gear(g,R,H){ if(!g||g.userData.rr63) return; const c=get('O_Gear'); if(!c) return; g.userData.rr63=true;
+    g.children.forEach(o=>{ o.visible=false; }); c.scale.set(2*R/1.15,H/.55,2*R/1.15); c.position.y=-.02; g.add(c); }
+  RR63.gear=gear;
+
+  function dress(){ if(!RR63.ready||!World||!World.root) return;
+    (World.hazards||[]).forEach(h=>{ if(h.type==='crusher') try{ crusher(h); }catch(e){ console.warn('[RR63] crusher',e); } });
+    World.root.traverse(o=>{
+      if(o.userData&&o.userData.rr63gear&&!o.userData.rr63) gear(o,o.userData.rr63gear[0],o.userData.rr63gear[1]);
+      /* finish-area gear props (factory/clock pedestals) */
+      if(o.userData&&o.userData.spin&&o.userData.spin.isObject3D&&!o.userData.spin.userData.rr63){ const sp=o.userData.spin, d=sp.children[0];
+        if(d&&d.isMesh&&d.geometry.type==='CylinderGeometry'){ const R=d.scale.x*1.12, c=get('O_Gear'); if(c){ sp.userData.rr63=true; sp.children.forEach(k=>{ k.visible=false; }); c.scale.set(2*R/1.15,.45/.55,2*R/1.15); sp.add(c); } } }
+      /* mystery crate ring and the finish gem borrow kit geometry, keep their animated materials */
+      if(o.name==='RR_BREAKABLE') o.children.forEach(k=>{ if(k.isMesh&&k.geometry&&k.geometry.type==='TorusGeometry'&&!k.userData.rr63){ const gg=geo('O_Halo'); if(gg){ k.userData.rr63=true; k.geometry=gg; const s=k.scale; k.scale.set(s.x/1.13,s.x/1.13*(.12/.135),s.z/1.13); } } });
+      if(o.name==='RR_FINISH_GATE') o.children.forEach(k=>{ if(k.isMesh&&k.geometry&&k.geometry.type==='OctahedronGeometry'&&!k.userData.rr63){ const gg=geo('O_Gem'); if(gg){ k.userData.rr63=true; k.geometry=gg; const m=k.material; if(m&&m.isMeshStandardMaterial){ m.flatShading=true; m.metalness=.55; m.roughness=.1; m.needsUpdate=true; } } } });
+      /* lily pads: the Blender leaf (notch, veins, curled rim) + lotus on every third pad */
+      if(o.name==='RR44_LILY_PAD'&&!o.userData.rr63){ o.userData.rr63=true; const body=o.children.find(k=>k.isMesh&&k.castShadow); if(!body) return;
+        body.geometry.computeBoundingBox(); const b=body.geometry.boundingBox, R=Math.max(b.max.x-b.min.x,b.max.z-b.min.z)/2*body.scale.x, top=body.position.y+.115;
+        const leaf=get('O_LilyPad'); if(!leaf) return; leaf.scale.set(R,1,R); leaf.position.y=top-.06; o.children.forEach(k=>{ if(k.isMesh&&!(k.geometry&&k.geometry.type==='CircleGeometry')) k.visible=false; if(k.isGroup) k.visible=false; }); o.add(leaf);
+        if((o.id%3)===1){ const f=get('O_Lotus'); if(f){ f.scale.setScalar(1.25); f.position.set(R*.45,top-.02,-R*.2); o.add(f); } } }
+    });
+    /* chase boulder / avalanche snowball: the sculpted overhaul ball rides on the old (now invisible) one, so it rolls with it */
+    try{ const ch=World.chase, b=ch&&ch.ball; if(b&&b.isMesh&&!b.userData.rr63){ const frost=theme()==='frost'||ch.rrSnow, c=get(frost?'O_Snowball':'O_Boulder'); if(c){ b.userData.rr63=true; b.geometry.computeBoundingSphere(); const R=b.geometry.boundingSphere.radius; c.scale.setScalar(R); c.traverse(k=>{ if(k.isMesh) k.castShadow=true; }); b.add(c); b.material=new THREE.MeshBasicMaterial({visible:false}); b.castShadow=false; } } }catch(e){ console.warn('[RR63] ball',e); }
+    try{ thinForest(); }catch(e){ console.warn('[RR63] thin',e); } try{ belts(); }catch(e){ console.warn('[RR63] belts',e); } surfaces(); skinDetail(); }
+  RR63.dress=dress;
+  /* forest thinning: jungle levels placed ~4000 cartoon trees (7M+ triangles, 1-1 crawled on phones). Keep every tree near
+     the path, every 2nd beyond 22 m and every 4th beyond 40 m (by |x|, the corridor runs along z), lower tiers thin harder.
+     All parts of one kit tree share the same instance order, so the same test keeps the same trees. */
+  function thinForest(){ const q=(typeof S!=='undefined'&&S.quality)||'high', ul=typeof GFX!=='undefined'&&GFX.ultra; const n1=ul?26:q==='high'?22:q==='low'?12:16, n2=ul?48:q==='high'?40:q==='low'?24:30;
+    const m4=new THREE.Matrix4(), p=new THREE.Vector3(); let before=0, after=0;
+    World.root.traverse(o=>{ if(!o.isInstancedMesh||o.userData.rr63thin||!/^CartoonTree_|^CommonTree_|^Pine_/.test(o.userData.nkit||'')) return; o.userData.rr63thin=true;
+      let k=0; const a=o.instanceMatrix.array; before+=o.count;
+      for(let i=0;i<o.count;i++){ m4.fromArray(a,i*16); p.setFromMatrixPosition(m4); const ax=Math.abs(p.x), h=((Math.floor(p.x*7.3)^Math.floor(p.z*3.1))>>>0)%4;
+        const keep=ax<n1||(ax<n2?h%2===0:h===0); if(keep){ if(k!==i) for(let j=0;j<16;j++) a[k*16+j]=a[i*16+j]; k++; } }
+      o.count=k; o.instanceMatrix.needsUpdate=true; after+=k; });
+    RR63.thin=[before,after]; }
+  /* the valley look (hills rising both sides of the path) suits the jungle only: elsewhere the ground falls away so the backdrop shows */
+  try{ const T=window.RR44&&window.RR44.x45&&window.RR44.x45.TH45; if(T) ['temple','factory','core','crystal','frost','marsh','clock'].forEach(k=>{ if(T[k]) T[k].rise=[-2.6,-2.6]; }); }catch(_){}
+  /* conveyor belts: the overhaul belt (rubber tread with ribs and a chevron pointing the push way, side rails, spinning end rollers)
+     laid over every conveyor solid; the tread scrolls at the belt's speed */
+  let BTEX=null; RR63.belts=[];
+  function beltTex(){ if(BTEX) return BTEX; const c=document.createElement('canvas'); c.width=128; c.height=256; const g=c.getContext('2d');
+    g.fillStyle='#1d1f23'; g.fillRect(0,0,128,256);
+    for(let i=0;i<900;i++){ const v=20+Math.random()*22|0; g.fillStyle='rgb('+v+','+(v+1)+','+(v+4)+')'; g.fillRect(Math.random()*128,Math.random()*256,1+Math.random()*2,1); }
+    for(let y=0;y<256;y+=32){ g.fillStyle='#2c2f35'; g.fillRect(10,y+4,108,12); g.fillStyle='#41454d'; g.fillRect(10,y+4,108,2); g.fillStyle='#121316'; g.fillRect(10,y+16,108,3); }
+    g.fillStyle='#0e0f11'; g.fillRect(0,0,8,256); g.fillRect(120,0,8,256);
+    for(let y=8;y<256;y+=32) for(const x of [4,124]){ g.fillStyle='#8a8f98'; g.beginPath(); g.arc(x,y,2.6,0,7); g.fill(); g.fillStyle='#d8dce4'; g.fillRect(x-1,y-2,1.4,1.4); }
+    const chev=(col,dy)=>{ g.fillStyle=col; g.beginPath(); g.moveTo(30,190+dy); g.lineTo(64,140+dy); g.lineTo(98,190+dy); g.lineTo(82,190+dy); g.lineTo(64,164+dy); g.lineTo(46,190+dy); g.closePath(); g.fill(); };
+    chev('#6a4a08',3); chev('#ffb020',0); g.globalAlpha=.35; g.fillStyle='#1d1f23'; for(let i=0;i<60;i++) g.fillRect(30+Math.random()*68,140+Math.random()*50,2+Math.random()*3,1); g.globalAlpha=1;
+    BTEX=new THREE.CanvasTexture(c); BTEX.wrapS=BTEX.wrapT=THREE.RepeatWrapping; BTEX.anisotropy=4; return BTEX; }
+  function belts(){ if(!World||!World.solids) return; const L0=LEVELS[Game.levelIdx!=null?Game.levelIdx:Game.level]; if(L0&&L0.graybox) return;
+    World.solids.forEach(s=>{ if(!s||!s.data||!s.data.conv||s.rr63belt||!s.h||s.h.x<.8||s.h.z<.8) return; s.rr63belt=true;
+      const spd=Math.abs(s.data.conv), sign=Math.sign(s.data.conv), axis=s.data.convAxis==='x'?'x':'z';
+      const W=s.h.x*2, D=s.h.z*2, cx=s.c.x, cz=s.c.z, top=s.c.y+s.h.y; const t=beltTex().clone(); t.needsUpdate=true; t.center.set(.5,.5);
+      if(axis==='x'){ t.rotation=sign>0?-Math.PI/2:Math.PI/2; t.repeat.set(1,Math.max(1,Math.round((W-.3)/2.4))); }
+      else { t.rotation=sign>0?Math.PI:0; t.repeat.set(1,Math.max(1,Math.round((D-.3)/2.4))); }
+      const mat=new THREE.MeshStandardMaterial({map:t,roughness:.7,metalness:.1}); mat.userData.rr44=true;
+      const m=new THREE.Mesh(new THREE.PlaneGeometry(W-.3,D-.3),mat); m.rotation.x=-Math.PI/2; m.position.set(cx,top+.04,cz); m.receiveShadow=true; m.userData.rr44Skinned=true; m.name='RR63_BELT'; World.root.add(m);
+      const put=(n,x,y,z,ry,sz)=>{ const c=get(n); if(!c) return null; c.position.set(x,y,z); c.rotation.y=ry; if(sz) c.scale.z=sz; World.root.add(c); return c; };
+      const rolls=[];
+      if(axis==='z'){ put('O_BeltRail',cx-W/2+.11,top,cz,0,D); put('O_BeltRail',cx+W/2-.11,top,cz,0,D); for(const z of [cz-D/2+.2,cz+D/2-.2]){ const c=get('O_BeltRoller'); if(c){ c.rotation.order='YXZ'; c.position.set(cx,top-.22,z); c.scale.x=W-.3; World.root.add(c); rolls.push(c); } } }
+      else { put('O_BeltRail',cx,top,cz-D/2+.11,Math.PI/2,W); put('O_BeltRail',cx,top,cz+D/2-.11,Math.PI/2,W); for(const x of [cx-W/2+.2,cx+W/2-.2]){ const c=get('O_BeltRoller'); if(c){ c.rotation.order='YXZ'; c.position.set(x,top-.22,cz); c.rotation.y=Math.PI/2; c.scale.x=D-.3; World.root.add(c); rolls.push(c); } } }
+      RR63.belts.push({t,spd,rolls}); }); }
+
+  /* path ribbons had no texture (only a normal map + vertex colours, and the factory ones metalness .35 read as white under the
+     bright environment map): give each world a paved surface the trail colours tint. Untextured ground (crystal, clock) gets rock. */
+  const TOPS={jungle:'flagMoss',temple:'flagSand',factory:'plateTread',core:'lavaRock',crystal:'caveRock',frost:'snow',marsh:'mud',clock:'brickRed',sky:'flagMoss',citadel:'darkRock'};
+  const GROUND={crystal:'caveRock',clock:'cliff',core:'lavaRock'};
+  function surfaces(){ const th=theme(); let S=null, G=null; try{ S=window.RR44.surfMat(TOPS[th]||'flagMoss'); if(GROUND[th]) G=window.RR44.surfMat(GROUND[th]); }catch(_){ return; }
+    World.root.traverse(o=>{ if(!o.isMesh||!o.userData.rr45||o.userData.rr63s) return; const m=o.material; if(!m||!m.isMeshStandardMaterial||!m.vertexColors) return;
+      if(!m.map&&m.normalMap&&m.side!==THREE.DoubleSide){ o.userData.rr63s=true; const ice=m.roughness<.5; const src=ice?window.RR44.surfMat('ice'):S;
+        m.map=src.map; m.normalMap=src.normalMap; m.metalness=0; m.needsUpdate=true; detailMat(m,'rock'); }
+      else if(m.side===THREE.DoubleSide&&o.geometry&&o.geometry.attributes.position&&o.geometry.attributes.position.count>2000){ o.userData.rr63s=true;
+        if(!m.map&&G){ m.map=G.map; m.normalMap=G.normalMap||null; } if(m.metalness>.15) m.metalness=.12; m.needsUpdate=true; detailMat(m,'rock'); } }); }
+
+  /* platform skins + kit props: same detail shader as the overhaul level art */
+  function skinDetail(){ const k=tierNow(); World.root.traverse(o=>{ if(!o.isMesh||!o.material) return; const p=o.parent;
+    if(p&&p.name==='RR44_PLATFORM_SKIN'){ const m=o.material; if(m&&m.isMeshStandardMaterial&&m.map) detailMat(m,/rock|cliff|stone|cave|crystal|dirt/i.test((m.map&&m.map.name)||m.name||'')||/Rock|Cliff/.test(o.name)?'rock':'kit'); } });
+    const nk=window.RR_NKIT; if(nk) Object.values(nk.parts||{}).forEach(pt=>{ (Array.isArray(pt)?pt:[pt]).forEach(q=>{ const m=q&&q.mat; if(m&&m.isMeshStandardMaterial&&!m.userData.lvDetail&&!/Leaf|Leaves|Foliage|Grass|Flower|Petal|Glow|Emis/i.test(m.name)) detailMat(m,/Rock|Stone|Cliff|Ruin|Boulder/i.test(m.name)?'rock':'kit'); }); }); }
+
+  /* enemies stand on the floor: lift each rigged/GLB model so its real lowest vertex (skinned pose included) sits on the base */
+  const _v=new THREE.Vector3();
+  function lowestY(root){ root.updateMatrixWorld(true); let mn=Infinity;
+    root.traverse(m=>{ if(!m.isMesh||m.userData.rr47skip) return; for(let p=m;p&&p!==root.parent;p=p.parent) if(!p.visible) return;
+      const mm=Array.isArray(m.material)?m.material[0]:m.material; if(!mm||mm.visible===false||mm.side===THREE.BackSide) return;
+      const pos=m.geometry&&m.geometry.attributes.position; if(!pos) return; const step=Math.max(1,Math.floor(pos.count/600));
+      for(let i=0;i<pos.count;i+=step){ _v.fromBufferAttribute(pos,i); if(m.isSkinnedMesh&&m.boneTransform) m.boneTransform(i,_v); _v.applyMatrix4(m.matrixWorld); if(_v.y<mn) mn=_v.y; } });
+    return mn; }
+  function groundEnemies(){ for(const e of (World.enemies||[])){ const md=e.rrModel; if(!md||md.userData.rr63g||e.dead||!e.mesh||!e.mesh.visible||(e.info&&e.info.fly)||e.custom==='mine') continue;
+    let hasSkin=false; md.traverse(o=>{ if(o.isSkinnedMesh) hasSkin=true; }); if(!hasSkin&&!md.userData.rrGlb) { md.userData.rr63g=true; continue; }
+    const s=(World.solids||[]).find(q=>Math.abs(e.mesh.position.x-q.c.x)<q.h.x+.2&&Math.abs(e.mesh.position.z-q.c.z)<q.h.z+.2&&q.c.y+q.h.y<=e.mesh.position.y+1.6&&q.c.y+q.h.y>=e.mesh.position.y-2.5);
+    if(!s) continue; const floor=s.c.y+s.h.y, mn=lowestY(md); if(!isFinite(mn)) continue; md.userData.rr63g=true;
+    const off=floor-mn; if(Math.abs(off)>.05&&Math.abs(off)<1.5) md.position.y+=off/(e.mesh.scale.y||1)+.02; } }
+  RR63.groundEnemies=groundEnemies;
+
+  /* ---- per-level moods from the overhaul, so the three stages of a world don't share one light:
+     {top,hor,bot,sun (sky shader colours), fog, light (multiplier), tint (key light), amb, stars, exp} ---- */
+  const MOOD={
+    '1-2':{hor:0xffd8a0,sun:0xffc070,tint:0xffd090,light:1.0},
+    '2-2':{top:0x2a1a2a,hor:0xb06a3a,sun:0xffa060,fog:0x7a4a38,light:.8,tint:0xffa060},
+    '2-3':{top:0x3a2a6a,hor:0xff8a4a,sun:0xff6a30,tint:0xff9050,fog:0xc87050,light:.85},
+    '3-2':{top:0x3a1010,hor:0xff6a2a,sun:0xff7a30,fog:0x8a3a20,light:1.15,tint:0xff8040,amb:0xc86a40},
+    '3-3':{top:0x2a2030,hor:0xc86a3a,sun:0xff8a50,fog:0x5a3a30,light:.75,tint:0xff8a50},
+    '4-2':{top:0x3a4458,hor:0x8a94a8,bot:0x5a6478,sun:0xd0d8e8,fog:0x8a94a8,light:.72,tint:0xc0c8e0},
+    '4-3':{top:0x2a0a0a,hor:0xff4a1a,sun:0xff5a20,fog:0x5a1a10,light:.85,tint:0xff6a30},
+    '5-2':{top:0x0a1028,hor:0x3a5aa0,sun:0x9ab8ff,fog:0x22305a,light:.85,tint:0x9ab8ff,stars:1},
+    '5-3':{top:0x1a0a2a,hor:0x7a4ab0,sun:0xc89aff,fog:0x3a2a5a,light:.85,tint:0xc89aff},
+    '6-1':{hor:0xfff0d8,sun:0xffe0b0,tint:0xfff0e0,light:1.05},
+    '6-3':{top:0x8a9ab0,hor:0xd8e0ea,fog:0xc8d2de,light:.8,tint:0xe0e8ff},
+    '7-1':{top:0x16202a,hor:0x5a6a44,sun:0xd8f0a0,fog:0x3a4634,light:.8,tint:0xd8f0b0},
+    '7-2':{hor:0x9ab06a,sun:0xe0f0a0,fog:0x5a6a3a,light:.85,tint:0xd8f0a0},
+    '8-1':{top:0x4a6aa0,hor:0xffc8a0,sun:0xffe0b0,fog:0xc8b0a8,light:1.0,tint:0xffe8d0},
+    '8-3':{top:0x120a2a,hor:0x6a2a7a,bot:0x2a1238,sun:0xff7ad0,stars:1,fog:0x3a1a4a,light:.55,tint:0xb08aff,amb:0x6a4aa0}};
+  RR63.MOOD=MOOD; let saved=null, pending=null, cur=null, sig='', dl=null;
+  const moodSig=()=>{ if(!dl||!dl.parent){ dl=null; scene.traverse(o=>{ if(!dl&&o.isDirectionalLight) dl=o; }); } return (dl?dl.intensity.toFixed(3)+dl.color.getHexString():'')+renderer.toneMappingExposure.toFixed(3); };
+  function setMood(m){ const S=saved; if(S){ S.lights.forEach(([l,i,c])=>{ l.intensity=i; l.color.setHex(c); }); S.sky.forEach(([u,k,v])=>{ if(u[k].value&&u[k].value.isColor) u[k].value.copy(v); else u[k].value=v; });
+      if(S.fog&&scene.fog) scene.fog.color.copy(S.fog); if(S.bg&&scene.background&&scene.background.isColor) scene.background.copy(S.bg); if(S.exp!=null) renderer.toneMappingExposure=S.exp; saved=null; }
+    if(!m) return; const N={lights:[],sky:[],fog:scene.fog?scene.fog.color.clone():null,bg:scene.background&&scene.background.isColor?scene.background.clone():null,exp:renderer.toneMappingExposure}; saved=N;
+    scene.traverse(o=>{ if(o.isLight){ N.lights.push([o,o.intensity,o.color.getHex()]); o.intensity*=(m.light||1); if(m.tint&&o.isDirectionalLight) o.color.lerp(new THREE.Color(m.tint),.7); if(m.amb&&(o.isHemisphereLight||o.isAmbientLight)) o.color.setHex(m.amb); } });
+    const env=scene.getObjectByName('RR44_ENVIRONMENT'); env&&env.traverse(o=>{ const u=o.material&&o.material.uniforms; if(!u||!u.top||!u.hor) return;
+      const set=(k,v)=>{ if(v==null||!u[k]) return; const c=u[k].value; N.sky.push([u,k,c&&c.isColor?c.clone():c]); if(c&&c.isColor) c.setHex(v); else u[k].value=v; };
+      set('top',m.top); set('hor',m.hor); set('bot',m.bot); set('sunC',m.sun); set('stars',m.stars); });
+    if(m.fog!=null&&scene.fog) scene.fog.color.setHex(m.fog); if(m.fog!=null&&scene.background&&scene.background.isColor) scene.background.setHex(m.fog); if(m.exp) renderer.toneMappingExposure=m.exp; }
+  RR63.setMood=setMood;
+
+  /* ---- per-level Blender art (tools/blender/level_art.py on the classic layouts: data/lv_c<key>.json exported from the
+     game's static skinned platforms -> assets/levels/lv_c<key>.glb). The rocks/decks/masonry replace those platforms' code
+     skins (matched by box); ribbons, terrain and the RR44 environment stay. LV_Back is not used (the classic backdrop stays). ---- */
+  const ART={cache:{},man:{}}; RR63.ART=ART; let artTok=0;
+  const ver=()=>window.ASSET_VER?'?v='+window.ASSET_VER:'';
+  function artLoad(key,cb){ if(ART.cache[key]) return cb(ART.cache[key],ART.man[key]);
+    Promise.all([fetch('tools/blender/data/lv_c'+key+'.json'+ver()).then(r=>r.ok?r.json():null).catch(()=>null),
+      new Promise(res=>new THREE.GLTFLoader().load('assets/levels/lv_c'+key+'.glb'+ver(),g=>res(g.scene),undefined,()=>res(null)))]).then(([man,sc])=>{
+      if(sc) sc.traverse(o=>{ if(o.isMesh&&o.material&&o.material.name==='Glow'){ o.material=new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide,name:'Glow'}); }
+        if(o.isMesh) (Array.isArray(o.material)?o.material:[o.material]).forEach(m=>{ m.userData.rr44=true; if(m.isMeshStandardMaterial) m.metalness=Math.min(m.metalness,.1); }); });
+      if(sc&&man){ ART.cache[key]=sc; ART.man[key]=man; } cb(sc&&man?sc:null,man); }); }
+  function artApply(sc,man){ const g=new THREE.Group(); g.name='RR63_LEVEL_ART';
+    ['LV_Rocks','LV_Kit','LV_Glow','LV_Foam'].forEach(n=>{ const o=sc.getObjectByName(n); if(o) g.add(o.clone()); });
+    g.traverse(o=>{ o.userData.rr44=true; o.userData.rr44Skinned=true; o.userData.rr63=true; if(o.isMesh){ o.receiveShadow=true; o.castShadow=!/Glow|Foam/.test(o.name); o.frustumCulled=false;
+      if(/LV_Rocks|LV_Kit/.test(o.name+(o.parent&&o.parent.name))) detailMat(o.material,/LV_Rocks/.test(o.name+(o.parent&&o.parent.name))?'rock':'kit'); } });
+    World.root.add(g);
+    const near=(a,b)=>Math.abs(a-b)<.06; let hid=0;
+    for(const s of World.solids){ const m=s.mesh; if(!m||!m.children) continue; const sk=m.children.find(c=>c.name==='RR44_PLATFORM_SKIN'); if(!sk) continue;
+      const x0=s.c.x-s.h.x,x1=s.c.x+s.h.x,z0=s.c.z-s.h.z,z1=s.c.z+s.h.z,top=s.c.y+s.h.y;
+      if(man.pieces.some(p=>near(p.x0,x0)&&near(p.x1,x1)&&near(p.z0,z0)&&near(p.z1,z1)&&near(p.top,top))){ sk.visible=false; hid++; } }
+    ART.hid=hid; ART.on=true; }
+  RR63.artLoad=artLoad;
+
+  /* run after every build (outermost wrapper) and again a beat later for deferred skins */
+  const _bl=buildLevel; buildLevel=function(idx){ try{ setMood(null); }catch(_){} cur=null; RR63.belts=[];
+    const r=_bl.apply(this,arguments); try{ dress(); }catch(e){ console.warn('[RR63]',e); } setTimeout(()=>{ try{ dress(); }catch(_){} },600);
+    ART.on=false; const tok=++artTok;
+    try{ const L=LEVELS[idx]; if(L&&!L.graybox&&!L.arena&&!L.boss&&/^[1-8]-[1-3]$/.test(L.name.slice(0,3))&&!RR63.noArt) artLoad(L.name.slice(0,3),(sc,man)=>{ if(sc&&tok===artTok) try{ artApply(sc,man); }catch(e){ console.warn('[RR63] art',e); } }); }catch(_){}
+    try{ const L=LEVELS[idx]; pending=(L&&!L.arena&&!L.boss&&MOOD[L.name.slice(0,3)])||null; }catch(_){ pending=null; } return r; };
+  let gt=0; const _uc=updateCamera; updateCamera=function(dt){ const r=_uc.apply(this,arguments); gt+=dt||0; if(RR63.belts.length&&dt) RR63.belts.forEach(b=>{ b.t.offset.y-=dt*b.spd/2.4; b.rolls.forEach(c=>c.rotation.x+=dt*b.spd/.3); }); if(gt>.5){ gt=0; try{ groundEnemies(); }catch(_){} }
+    if(Game.state==='play'){ try{ if(pending){ cur=pending; pending=null; saved=null; setMood(cur); sig=moodSig(); } else if(cur&&gt===0&&moodSig()!==sig){ setMood(cur); sig=moodSig(); } }catch(_){} }
+    return r; };
 })();
 </script>
 </body>
