@@ -536,7 +536,7 @@ if(!window.THREE){
 <script>
 /* Asset cache-busting: every assets/ request gets ?v=ASSET_VER, so a new build never reuses an old cached model.
    Bump ASSET_VER whenever a file in assets/ changes. */
-window.ASSET_VER='2026-12-10c';
+window.ASSET_VER='2026-12-10d';
 // track model downloads so boot can wait for them (no old built-in shapes flashing on the home screen)
 window.ASSETS={done:false,loaded:0,total:0}; THREE.DefaultLoadingManager.onProgress=(u,l,t)=>{ ASSETS.loaded=l; ASSETS.total=t; }; THREE.DefaultLoadingManager.onLoad=()=>{ ASSETS.done=true; };
 THREE.DefaultLoadingManager.setURLModifier(u=>(/^(\.\/)?assets\//.test(u)&&u.indexOf('?')<0)?u+'?v='+window.ASSET_VER:u);
@@ -17539,8 +17539,35 @@ ${bump?`{ vec3 w=abs(vLvN); w=w*w*w; w/=(w.x+w.y+w.z+1e-4); float e=.035;
     });
     /* chase boulder / avalanche snowball: the sculpted overhaul ball rides on the old (now invisible) one, so it rolls with it */
     try{ const ch=World.chase, b=ch&&ch.ball; if(b&&b.isMesh&&!b.userData.rr63){ const frost=theme()==='frost'||ch.rrSnow, c=get(frost?'O_Snowball':'O_Boulder'); if(c){ b.userData.rr63=true; b.geometry.computeBoundingSphere(); const R=b.geometry.boundingSphere.radius; c.scale.setScalar(R); c.traverse(k=>{ if(k.isMesh) k.castShadow=true; }); b.add(c); b.material=new THREE.MeshBasicMaterial({visible:false}); b.castShadow=false; } } }catch(e){ console.warn('[RR63] ball',e); }
-    try{ thinForest(); }catch(e){ console.warn('[RR63] thin',e); } try{ belts(); }catch(e){ console.warn('[RR63] belts',e); } surfaces(); skinDetail(); }
+    try{ clearPath(); }catch(e){ console.warn('[RR63] clear',e); } try{ thinForest(); }catch(e){ console.warn('[RR63] thin',e); } try{ belts(); }catch(e){ console.warn('[RR63] belts',e); } surfaces(); skinDetail(); }
   RR63.dress=dress;
+
+  /* level select on short landscape screens: a min-height:0 rule let the grid squeeze every row to 12 px, so cards,
+     world banners and boss cards were drawn on top of each other. Rows keep their content height and the list scrolls. */
+  try{ const st=document.createElement('style'); st.id='rr63-ui'; st.textContent=[
+    '#rumbleHud{top:80px!important;}',
+    '#levelGrid{grid-auto-rows:max-content!important;align-content:start!important;}',
+    '#levelGrid>.levelCard{min-height:58px!important;align-self:stretch;}',
+    '#levelGrid>.levelCard .meta{min-width:0;}',
+    '#levelGrid>.levelCard .meta b{display:block;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}',
+    '#levelGrid>.levelCard .meta span{display:block;line-height:1.2;font-size:12px;opacity:.85;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}',
+    '@media (orientation:landscape) and (max-height:600px){#levelGrid>.levelCard{min-height:52px!important;}#levelGrid>.levelCard .num{flex:0 0 auto;transform:scale(.8);}}'
+  ].join(' '); document.head.appendChild(st); }catch(_){}
+
+  /* respawn grace: 1.2 s was shorter than an enemy charge from a few metres away */
+  try{ const _rs=Game.respawn; Game.respawn=function(){ const r=_rs.apply(this,arguments); try{ Player.invuln=Math.max(Player.invuln||0,2.2); }catch(_){} return r; }; }catch(_){}
+  /* owner rule: no chases for now. The 6-3 avalanche chase came from the RR45 plan */
+  try{ const PL=window.RR44&&RR44.x45&&RR44.x45.PLAN; if(PL&&PL['6-3']) delete PL['6-3'].avalanche; }catch(_){}
+  /* props never stand in the middle of a walkway (edges are fine: braziers, railings) */
+  function clearPath(){ const walk=(World.solids||[]).filter(s=>s&&s.c&&s.h&&(s.kind==='plat'||s.kind==='conveyor'||s.kind==='falling')&&s.h.x>1.2&&s.h.z>1.2); if(!walk.length) return;
+    const m4=new THREE.Matrix4(), p=new THREE.Vector3(); let n=0;
+    World.root.traverse(o=>{ if(!o.isInstancedMesh||o.userData.rr63clr||!o.userData.nkit) return; o.userData.rr63clr=true; if(/Grass|Clover|Tuft|Flower|Moss|Pebble|Leaf|Lily|Petal/i.test(o.userData.nkit)) return;
+      const a=o.instanceMatrix.array; let k=0;
+      for(let i=0;i<o.count;i++){ m4.fromArray(a,i*16); p.setFromMatrixPosition(m4);
+        const bad=walk.some(s=>Math.abs(s.c.x-p.x)<s.h.x-1&&Math.abs(s.c.z-p.z)<s.h.z-1&&Math.abs(s.c.y+s.h.y-p.y)<.7);
+        if(bad){ n++; continue; } if(k!==i) for(let j=0;j<16;j++) a[k*16+j]=a[i*16+j]; k++; }
+      if(k!==o.count){ o.count=k; o.instanceMatrix.needsUpdate=true; } });
+    RR63.cleared=(RR63.cleared||0)+n; }
   /* forest thinning: jungle levels placed ~4000 cartoon trees (7M+ triangles, 1-1 crawled on phones). Keep every tree near
      the path, every 2nd beyond 22 m and every 4th beyond 40 m (by |x|, the corridor runs along z), lower tiers thin harder.
      All parts of one kit tree share the same instance order, so the same test keeps the same trees. */
@@ -17665,12 +17692,12 @@ ${bump?`{ vec3 w=abs(vLvN); w=w*w*w; w/=(w.x+w.y+w.z+1e-4); float e=.035;
   RR63.artLoad=artLoad;
 
   /* run after every build (outermost wrapper) and again a beat later for deferred skins */
-  const _bl=buildLevel; buildLevel=function(idx){ try{ setMood(null); }catch(_){} cur=null; RR63.belts=[];
+  const _bl=buildLevel; buildLevel=function(idx){ try{ setMood(null); }catch(_){} cur=null; RR63.belts=[]; RR63.cleared=0;
     const r=_bl.apply(this,arguments); try{ dress(); }catch(e){ console.warn('[RR63]',e); } setTimeout(()=>{ try{ dress(); }catch(_){} },600);
     ART.on=false; const tok=++artTok;
     try{ const L=LEVELS[idx]; if(L&&!L.graybox&&!L.arena&&!L.boss&&/^[1-8]-[1-3]$/.test(L.name.slice(0,3))&&!RR63.noArt) artLoad(L.name.slice(0,3),(sc,man)=>{ if(sc&&tok===artTok) try{ artApply(sc,man); }catch(e){ console.warn('[RR63] art',e); } }); }catch(_){}
     try{ const L=LEVELS[idx]; pending=(L&&!L.arena&&!L.boss&&MOOD[L.name.slice(0,3)])||null; }catch(_){ pending=null; } return r; };
-  let gt=0; const _uc=updateCamera; updateCamera=function(dt){ const r=_uc.apply(this,arguments); gt+=dt||0; if(RR63.belts.length&&dt) RR63.belts.forEach(b=>{ b.t.offset.y-=dt*b.spd/2.4; b.rolls.forEach(c=>c.rotation.x+=dt*b.spd/.3); }); if(gt>.5){ gt=0; try{ groundEnemies(); }catch(_){} }
+  let gt=0; const _uc=updateCamera; updateCamera=function(dt){ const r=_uc.apply(this,arguments); gt+=dt||0; try{ const B=window.RR44&&RR44.POST&&RR44.POST.bloom; if(B){ if(!B.rr63b) B.rr63b=[B.strength,B.threshold]; const th=theme(), bright=th==='frost'||th==='sky'; /* snow and cloud whites sit above the bloom threshold and washed the whole screen out */ B.strength=bright?B.rr63b[0]*.55:B.rr63b[0]; B.threshold=bright?Math.max(B.rr63b[1],.96):B.rr63b[1]; } }catch(_){} if(RR63.belts.length&&dt) RR63.belts.forEach(b=>{ b.t.offset.y-=dt*b.spd/2.4; b.rolls.forEach(c=>c.rotation.x+=dt*b.spd/.3); }); if(gt>.5){ gt=0; try{ groundEnemies(); }catch(_){} }
     if(Game.state==='play'){ try{ if(pending){ cur=pending; pending=null; saved=null; setMood(cur); sig=moodSig(); } else if(cur&&gt===0&&moodSig()!==sig){ setMood(cur); sig=moodSig(); } }catch(_){} }
     return r; };
 })();
