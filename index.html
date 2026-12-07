@@ -15149,7 +15149,7 @@ function terrainLevel(){ const cfg=TERRAIN.levels[CUR.key]; if(!cfg) return fals
   const D2=cfg.dress, ex={a:[],b:[],c:[],d:[],e:[],em:[]}, kitP=[], DRS=D2!=='jungle'&&!!(NKIT.dress&&window.RR_dress2);
   // cartoon tree by distance from the path: full leafy (near), no leaf shell (mid), crossed cutout (far)
   const CT=['Round','Round','Round','Layered','Layered','Umbrella','Umbrella','Pine','Pine','Autumn'];
-  const ctree=u=>'CartoonTree_'+CT[Math.floor(rnd()*CT.length)]+(u>(GFX.ultra?30:S.quality==='high'?22:S.quality==='low'?8:14)?'_lo_ns':'');   /* far trees: the real light model (820 tris, no shadow) */
+  const ctree=u=>'CartoonTree_'+CT[Math.floor(rnd()*CT.length)]+(u>(GFX.ultra?48:S.quality==='high'?34:S.quality==='low'?11:densScale()<.3?14:18)?'_bb':u>(GFX.ultra?22:S.quality==='high'?16:S.quality==='low'?5:8)?'_lo':'');
   const ktree=(n,u)=>'CartoonTree_'+n+(u>(GFX.ultra?48:S.quality==='high'?34:S.quality==='low'?11:densScale()<.3?14:18)?'_bb':u>(GFX.ultra?22:S.quality==='high'?16:S.quality==='low'?5:8)?'_lo':'');   // Blender-built world trees
   const KW=NKIT.trees&&NKIT.parts.CartoonTree_Palm;
   const pal=(arr)=>arr[Math.floor(rnd()*arr.length)];
