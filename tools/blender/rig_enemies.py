@@ -281,11 +281,11 @@ def humanoid(sh_x, sh_z, hand_x, hand_z, leg_x, head_z, arm_x0):
         return B
     def w(p):
         x, y, z = p; w = {}; sd = 'L' if x < 0 else 'R'
-        arm = ss(arm_x0 - .03, arm_x0 + .03, abs(x)) * ss(hand_z - .12, hand_z - .04, z) * (1 - ss(sh_z + .04, sh_z + .1, z))
+        arm = ss(arm_x0 - .05, arm_x0 + .05, abs(x)) * ss(hand_z - .12, hand_z - .04, z) * (1 - ss(sh_z + .04, sh_z + .1, z))
         if arm > 0:
             fore = 1 - ss(hand_z + .06, hand_z + .14, z); w['hand' + sd] = arm * fore; w['arm' + sd] = arm * (1 - fore)
         leg = (1 - ss(.24, .33, z)) * (1 - arm)
-        if leg > 0: w['leg' + sd] = leg * ss(.0, .05, abs(x)) + leg * .0
+        if leg > 0: w['leg' + sd] = leg * ss(.0, .05, abs(x)) * (1 - ss(.03, .1, y))
         hd = ss(head_z - .06, head_z + .02, z) * (1 - arm)
         if hd > 0: w['head'] = hd
         ch = ss(.4, .5, z) * (1 - arm) * (1 - hd)
@@ -313,22 +313,22 @@ def stomper_anims(heavy):
         return P
     def slam(t):   # sentinel: both fists up, then pound the ground
         P = zero(bones_of[True]()); up = ss(0, .45, t) * (1 - ss(.55, .65, t)); hit = ss(.55, .65, t) * (1 - ss(.85, 1, t))
-        P['root'] = (hit * 10 - up * 6, 0, 0, (0, 0, up * .05 - hit * .04))
-        P['chest'] = (-up * 14 + hit * 22, 0, 0)
+        P['root'] = (hit * 14 - up * 8, 0, 0, (0, 0, up * .06 - hit * .04))
+        P['chest'] = (-up * 20 + hit * 28, 0, 0)
         for sd, s in (('L', 1), ('R', -1)):
-            P['arm' + sd] = (-up * 160 - hit * 40, 0, up * 15 * s); P['hand' + sd] = (-up * 20, 0, 0)
+            P['arm' + sd] = (-up * 70 - hit * 20, 0, up * 10 * s); P['hand' + sd] = (-up * 20, 0, 0)
             P['leg' + sd] = (hit * 8, 0, 0)
         P['head'] = (-up * 10 + hit * 6, 0, 0); return P
     def throw(t):  # clay soldier: right arm winds back overhead and hurls
         P = zero(bones_of[False]()); wind = ss(0, .5, t) * (1 - ss(.5, .62, t)); rel = ss(.5, .62, t) * (1 - ss(.8, 1, t))
         P['chest'] = (-wind * 8 + rel * 14, wind * 30 - rel * 25, 0)
-        P['armR'] = (-wind * 150 - rel * 60, 0, -wind * 10); P['handR'] = (-wind * 50, 0, 0)
+        P['armR'] = (-wind * 75 - rel * 40, 0, -wind * 8); P['handR'] = (-wind * 50, 0, 0)
         P['armL'] = (wind * 30 - rel * 20, 0, 10); P['legL'] = (-wind * 10 + rel * 15, 0, 0); P['legR'] = (wind * 12 - rel * 6, 0, 0)
         return P
     def defeat(t):
         P = zero(bones_of[heavy]()); k = ss(0, .5, t)
         P['root'] = (-k * 85, 0, 0, (0, k * .25, S(min(1, t / .5) * math.pi) * .12))
-        for sd, s in (('L', 1), ('R', -1)): P['arm' + sd] = (-k * 120, 0, k * 30 * s); P['leg' + sd] = (k * 20 * s, 0, 0)
+        for sd, s in (('L', 1), ('R', -1)): P['arm' + sd] = (-k * 60, 0, k * 25 * s); P['leg' + sd] = (k * 15 * s, 0, 0)
         P['head'] = (k * 20, 0, 0); return P
     if heavy: return {'Idle': (60, idle), 'Run': (28, lambda t: walk(t)), 'Charge': (30, slam), 'Defeat': (36, defeat)}
     return {'Idle': (48, idle), 'Run': (18, lambda t: walk(t, 1.2)), 'Charge': (24, throw), 'Defeat': (36, defeat)}
@@ -388,7 +388,7 @@ bat_bones, bat_w = wings_setup(.28, .48, .52, .45, .3, .14, .66,
 scarab_bones, scarab_w = wings_setup(.2, .65, .45, .75, .22, .38, 1.05,
     [('legL', (-.16, 0, .32), 'body'), ('legR', (.16, 0, .32), 'body'), ('horn', (0, 0, .78), 'body')],
     lambda x, y, z, wg: {('legL' if x < 0 else 'legR'): (1 - ss(.3, .38, z)) * (1 - wg), 'horn': ss(.76, .84, z) * (1 - ss(.18, .24, abs(x))) * (1 - wg)})
-puffmoth_bones, puffmoth_w = wings_setup(.2, .5, .5, .55, .22, -.1, 1.1,
+puffmoth_bones, puffmoth_w = wings_setup(.25, .5, .5, .55, .28, -.1, 1.1,   # wing root moved out: the fluffy body was flapping with the wings
     [('ant', (0, 0, .8), 'body')],
     lambda x, y, z, wg: {'ant': ss(.78, .85, z) * (1 - ss(.18, .24, abs(x))) * (1 - wg)})
 
@@ -571,12 +571,218 @@ def clay_colossus_anims(bones):
         return P
     return {'Idle': (60, idle), 'Roar': (40, roar), 'Stuck': (40, stuck), 'Sweep': (24, sweep), 'Hurt': (18, hurt), 'Defeat': (48, defeat)}
 
+# --- batch 5: boltbot (factory walker), buzzdrone (factory flyer), sheep (sky walker) ---
+def boltbot_bones():
+    B = [('body', (0, 0, .38), 'root'), ('head', (0, 0, .54), 'body'), ('ant', (0, 0, .86), 'head')]
+    for s, sd in ((-1, 'L'), (1, 'R')):
+        B += [('arm' + sd, (s * .21, 0, .47), 'body'), ('hand' + sd, (s * .3, 0, .33), 'arm' + sd), ('leg' + sd, (s * .085, 0, .22), 'root')]
+    return B
+def boltbot_w(p):
+    x, y, z = p; w = {}; sd = 'L' if x < 0 else 'R'
+    arm = ss(.2, .23, abs(x)) * (1 - ss(.5, .55, z))
+    if arm > 0:
+        fore = 1 - ss(.34, .4, z); w['hand' + sd] = arm * fore; w['arm' + sd] = arm * (1 - fore)
+    leg = (1 - ss(.19, .23, z)) * (1 - arm)
+    if leg > 0: w['leg' + sd] = leg
+    hd = ss(.51, .55, z) * (1 - arm)
+    an = ss(.86, .9, z) * (1 - ss(.06, .09, abs(x)))
+    if an > 0: w['ant'] = an
+    if hd * (1 - an) > 0: w['head'] = hd * (1 - an)
+    return w
+def boltbot_anims(bones):
+    def walk(t, sp=1):   # stiff little robot march: whole body rocks side to side, feet stamp
+        P = zero(bones); ph = t * T
+        P['root'] = (0, 0, S(ph) * 6 * sp, (0, 0, abs(S(ph)) * .03 * sp))
+        for sd, s in (('L', 1), ('R', -1)):
+            P['leg' + sd] = (S(ph) * 30 * s * sp, 0, 0); P['arm' + sd] = (-S(ph) * 35 * s * sp, 0, 8 * s * -1); P['hand' + sd] = (-20, 0, 0)
+        P['head'] = (0, S(ph) * 6, 0); P['ant'] = (S(ph * 2) * 18, 0, S(ph) * 14); return P
+    def idle(t):
+        P = zero(bones); b = S(t * T)
+        P['body'] = (0, 0, 0, (0, 0, b * .008)); P['head'] = (0, S(t * T) * 25, 0); P['ant'] = (S(t * T * 3) * 10, 0, S(t * T * 2) * 10)
+        for sd, s in (('L', 1), ('R', -1)): P['arm' + sd] = (b * 4, 0, -6 * s); P['hand' + sd] = (-10, 0, 0)
+        return P
+    def zap(t):   # arms thrust forward and buzz with sparks, antenna whips
+        P = zero(bones); up = ss(0, .3, t) * (1 - ss(.85, 1, t)); bz = S(t * T * 9) * up
+        P['root'] = (up * 8, 0, bz * 3, (0, 0, abs(bz) * .02))
+        for sd, s in (('L', 1), ('R', -1)): P['arm' + sd] = (-up * 85 + bz * 8, 0, 0); P['hand' + sd] = (-up * 10, bz * 20, 0)
+        P['head'] = (up * 6, bz * 8, 0); P['ant'] = (bz * 35, 0, S(t * T * 7) * 25 * up); return P
+    def defeat(t):
+        P = zero(bones); k = ss(0, .45, t)
+        P['root'] = (k * 90, 0, 0, (0, k * .2, S(min(1, t / .45) * math.pi) * .1))
+        for sd, s in (('L', 1), ('R', -1)): P['arm' + sd] = (-k * 140, 0, k * 40 * s); P['leg' + sd] = (k * 25 * s, 0, 0)
+        P['head'] = (0, S(t * T * 4) * 30 * k, 0); P['ant'] = (S(t * T * 5) * 50 * k, 0, 0); return P
+    return {'Idle': (48, idle), 'Run': (20, walk), 'Charge': (36, zap), 'Defeat': (36, defeat)}
+
+def buzzdrone_bones():
+    return [('body', (0, 0, .5), 'root'), ('propL', (-.47, 0, .66), 'body'), ('propR', (.47, 0, .66), 'body'), ('lamp', (0, 0, .86), 'body')]
+def buzzdrone_w(p):
+    x, y, z = p; w = {}
+    pr = ss(.33, .37, abs(x)) * ss(.62, .66, z)
+    if pr > 0: w['prop' + ('L' if x < 0 else 'R')] = pr
+    lp = ss(.84, .88, z) * (1 - ss(.08, .12, abs(x)))
+    if lp > 0: w['lamp'] = lp
+    return w
+def buzzdrone_anims(bones):
+    def hover(t, sp=1, lean=0, shake=0):
+        P = zero(bones); P['root'] = (lean + S(t * T) * 4, 0, S(t * T * .5) * 5, (S(t * T * 13) * shake, 0, S(t * T) * .035))
+        P['propL'] = (0, -t * 360 * 6 * sp, 0); P['propR'] = (0, t * 360 * 6 * sp, 0)
+        P['lamp'] = (0, t * 360 * 2, 0); return P
+    def lunge(t):   # winds back, then rams forward with rotors screaming
+        P = hover(t, 1.8, 0, .015); bk = ss(0, .4, t) * (1 - ss(.4, .55, t)); go = ss(.4, .55, t) * (1 - ss(.8, 1, t))
+        P['root'] = (-bk * 18 + go * 30, 0, 0, (0, bk * .12 - go * .25, 0)); return P
+    def defeat(t):
+        P = hover(t, 1 - t); k = ss(0, .6, t); P['root'] = (k * 50, 0, k * 260, (S(t * T * 10) * .03, 0, -k * .5)); return P
+    return {'Idle': (24, lambda t: hover(t, 1)), 'Run': (24, lambda t: hover(t, 1, 12)), 'Charge': (36, lunge), 'Defeat': (36, defeat)}
+
+SHEEP_LEGS = (('FL', -1, -.2), ('FR', 1, -.2), ('BL', -1, .15), ('BR', 1, .15))
+def sheep_bones():
+    B = [('body', (0, 0, .45), 'root'), ('head', (0, -.25, .55), 'body')]
+    for n, s, y in SHEEP_LEGS: B.append(('leg' + n, (s * .16, y, .16), 'root'))
+    return B
+def sheep_w(p):
+    x, y, z = p; w = {}
+    leg = 1 - ss(.11, .16, z)
+    if leg > 0: w['leg' + ('F' if y < -.03 else 'B') + ('L' if x < 0 else 'R')] = leg
+    hd = ss(-.24, -.32, y) * ss(.36, .44, z) * (1 - leg)
+    if hd > 0: w['head'] = hd
+    return w
+def sheep_anims(bones):
+    def trot(t, sp=1):   # bouncy cloud trot: legs in diagonal pairs, wool body bobs and squashes
+        P = zero(bones); ph = t * T; b = abs(S(ph))
+        P['root'] = (0, 0, 0, (0, 0, b * .06 * sp))
+        P['body'] = (S(ph * 2) * 3, 0, S(ph) * 3, None, (1 + (1 - b) * .04 * sp, 1, 1 - (1 - b) * .05 * sp))
+        for n, s, y in SHEEP_LEGS: P['leg' + n] = (S(ph + (0 if (n in ('FL', 'BR')) else math.pi)) * 35 * sp, 0, 0)
+        P['head'] = (S(ph * 2) * 5, 0, S(ph) * 4); return P
+    def idle(t):
+        P = zero(bones); b = S(t * T)
+        P['body'] = (0, 0, 0, None, (1 + b * .025, 1 + b * .025, 1 - b * .015)); P['head'] = (b * 4, S(t * T * .5) * 22, 0); return P
+    def ram(t):   # paws the ground, drops its horns and charges
+        P = trot(t * 3 % 1, 1.4); dn = ss(0, .25, t)
+        P['head'] = (dn * 28, 0, 0); P['body'] = (dn * 8, 0, 0); P['root'] = (dn * 6, 0, 0, (0, -dn * .03, abs(S(t * T * 3)) * .05)); return P
+    def defeat(t):
+        P = zero(bones); k = ss(0, .5, t)
+        P['root'] = (0, k * 180, k * 30, (0, 0, S(min(1, t / .5) * math.pi) * .25), (1 + k * .15, 1 + k * .15, 1 - k * .45))
+        for n, s, y in SHEEP_LEGS: P['leg' + n] = (S(t * T * 3 + s) * 30 * k, 0, 0)
+        return P
+    return {'Idle': (60, idle), 'Run': (18, trot), 'Charge': (30, ram), 'Defeat': (36, defeat)}
+
+# --- batch 6: soldier (clockwork walker), knight (citadel walker), kite (sky flyer), gearcopter (clock flyer) ---
+_sold_b, _sold_w = humanoid(.14, .58, .27, .32, .065, .63, .155)
+def soldier_bones(): return _sold_b() + [('key', (0, .14, .55), 'chest')]
+def soldier_w(p):
+    x, y, z = p; w = _sold_w(p)
+    k = ss(.08, .12, y) * ss(.45, .5, z) * (1 - ss(.62, .67, z)) * (1 - ss(.1, .14, abs(x)))
+    if k > 0: w = {a: b * (1 - k) for a, b in w.items()}; w['key'] = k
+    return w
+def soldier_anims(bones):
+    def march(t, sp=1):   # stiff toy-soldier march: knees high, arms locked straight, key spinning
+        P = zero(bones); ph = t * T
+        P['root'] = (0, 0, 0, (0, 0, abs(S(ph)) * .025 * sp)); P['hips'] = (0, S(ph) * 4, 0); P['chest'] = (0, -S(ph) * 4, 0)
+        for sd, s in (('L', 1), ('R', -1)):
+            P['leg' + sd] = (-max(0, S(ph) * s) * 38 * sp + max(0, -S(ph) * s) * 12 * sp, 0, 0)
+            P['arm' + sd] = (S(ph) * 30 * s * sp, 0, 0); P['hand' + sd] = (0, 0, 0)
+        P['head'] = (0, S(ph) * 3, 0); P['key'] = (0, t * 720, 0); return P
+    def idle(t):
+        P = zero(bones); b = S(t * T)
+        P['chest'] = (b * 1.5, 0, 0, (0, 0, b * .004)); P['head'] = (0, S(t * T) * 10, 0); P['key'] = (0, t * 360, 0)
+        for sd, s in (('L', 1), ('R', -1)): P['arm' + sd] = (0, 0, (2 + b) * s)
+        return P
+    def salute_charge(t):   # raises its right arm like a drum major, then marches double-time
+        P = march((t * 2) % 1, 1.4); up = ss(0, .2, t) * (1 - ss(.85, 1, t))
+        P['armR'] = (-up * 80, 0, 0); P['handR'] = (-up * 12, 0, 0); P['chest'] = (up * 8, 0, 0); P['key'] = (0, t * 1440, 0); return P
+    def defeat(t):
+        P = zero(bones); k = ss(0, .5, t)
+        P['root'] = (k * 88, 0, 0, (0, -k * .2, S(min(1, t / .5) * math.pi) * .08))
+        for sd, s in (('L', 1), ('R', -1)): P['arm' + sd] = (-k * 60, 0, k * 25 * s)
+        P['key'] = (0, t * 200 * (1 - k * .8), 0); P['head'] = (0, 0, k * 15); return P
+    return {'Idle': (48, idle), 'Run': (20, march), 'Charge': (30, salute_charge), 'Defeat': (36, defeat)}
+
+_kn_b, _kn_w = humanoid(.2, .57, .3, .42, .07, .76, .21)
+def knight_bones(): return _kn_b() + [('cape', (0, .1, .72), 'chest')]
+def knight_w(p):
+    x, y, z = p; w = _kn_w(p)
+    c = ss(.06, .12, y) * (1 - ss(.7, .76, z)) * (1 - ss(.16, .22, abs(x)))   # the cape hangs behind: the legs must not drag it
+    if c > 0: w = {a: b * (1 - c) for a, b in w.items()}; w['cape'] = c
+    return w
+def knight_anims(bones):
+    def walk(t, sp=1):
+        P = zero(bones); ph = t * T
+        P['root'] = (0, 0, S(ph) * 2 * sp, (0, 0, abs(S(ph)) * .02 * sp)); P['hips'] = (0, S(ph) * 5, 0); P['chest'] = (3, -S(ph) * 6, 0)
+        for sd, s in (('L', 1), ('R', -1)):
+            P['leg' + sd] = (S(ph) * 18 * s * sp, 0, 0); P['arm' + sd] = (-S(ph) * 12 * s * sp, 0, 0); P['hand' + sd] = (-6, 0, 0)
+        P['cape'] = (4 * sp + S(ph * 2 - .8) * 4, S(ph - .6) * 3, 0); P['head'] = (0, S(ph) * 3, 0); return P
+    def idle(t):
+        P = zero(bones); b = S(t * T)
+        P['chest'] = (b * 2, 0, 0, (0, 0, b * .005)); P['head'] = (0, S(t * T) * 8, 0); P['cape'] = (S(t * T - .6) * 4, 0, 0)
+        P['armL'] = (b * 3 - 6, 0, 4); P['handL'] = (-8, 0, 0); return P
+    def smash(t):   # mace overhead, steps in and brings it down
+        P = zero(bones); up = ss(0, .4, t) * (1 - ss(.5, .6, t)); hit = ss(.5, .6, t) * (1 - ss(.85, 1, t))
+        P['root'] = (hit * 8 - up * 4, 0, 0, (0, -hit * .08, up * .03 - hit * .03)); P['chest'] = (-up * 18 + hit * 26, up * 15, 0)
+        P['armL'] = (-up * 70 - hit * 20, 0, -up * 8); P['handL'] = (-up * 25, 0, 0)
+        P['armR'] = (up * 20, 0, -12); P['legL'] = (-hit * 20, 0, 0); P['legR'] = (hit * 10, 0, 0)
+        P['cape'] = (4 + up * 6 + hit * 10, 0, 0); return P
+    def defeat(t):
+        P = zero(bones); k = ss(0, .5, t)
+        P['root'] = (-k * 85, 0, 0, (0, k * .22, S(min(1, t / .5) * math.pi) * .1))
+        for sd, s in (('L', 1), ('R', -1)): P['arm' + sd] = (-k * 55, 0, k * 25 * s); P['leg' + sd] = (k * 15 * s, 0, 0)
+        P['cape'] = (-k * 8, 0, 0); P['head'] = (k * 20, 0, 0); return P
+    return {'Idle': (60, idle), 'Run': (26, walk), 'Charge': (32, smash), 'Defeat': (36, defeat)}
+
+def kite_bones():
+    return [('body', (0, 0, .62), 'root'), ('wingL', (-.2, 0, .65), 'body'), ('wingR', (.2, 0, .65), 'body'),
+            ('tail1', (0, 0, .36), 'body'), ('tail2', (0, 0, .18), 'tail1')]
+def kite_w(p):
+    x, y, z = p; w = {}
+    t2 = 1 - ss(.14, .2, z); t1 = (1 - ss(.3, .37, z)) * (1 - t2)
+    if t2 > 0: w['tail2'] = t2
+    if t1 > 0: w['tail1'] = t1
+    wg = ss(.17, .3, abs(x)) * ss(.36, .44, z)
+    if wg > 0: w['wing' + ('L' if x < 0 else 'R')] = wg
+    return w
+def kite_anims(bones):
+    def fly(t, sp=1, lean=0):   # bobbing on the wind: wing tips flutter, tail ripples in an S
+        P = zero(bones); ph = t * T
+        P['root'] = (lean, 0, S(ph) * 6, (S(ph) * .02, 0, S(ph * 2) * .02))
+        P['wingL'] = (0, S(ph * 2) * 14 * sp, 0); P['wingR'] = (0, -S(ph * 2) * 14 * sp, 0)
+        P['tail1'] = (S(ph - .8) * 6, 0, S(ph - .8) * 18 * sp); P['tail2'] = (S(ph - 1.6) * 8, 0, S(ph - 1.6) * 28 * sp); return P
+    def dive(t):   # tilts nose-down and swoops
+        P = fly(t * 2 % 1, 1.6); d = ss(0, .3, t) * (1 - ss(.8, 1, t)); P['root'] = (d * 35, 0, S(t * T) * 10, (0, -d * .15, -d * .08)); return P
+    def defeat(t):
+        P = fly(t, 2); k = ss(0, .6, t); P['root'] = (k * 40, k * 540, k * 30, (0, 0, -k * .5)); return P
+    return {'Idle': (48, lambda t: fly(t, .7)), 'Run': (30, lambda t: fly(t, 1, 10)), 'Charge': (36, dive), 'Defeat': (36, defeat)}
+
+GC_WINGS = (('wE', (.36, 0, .6)), ('wW', (-.36, 0, .6)), ('wN', (0, .36, .6)), ('wS', (0, -.36, .6)))
+def gearcopter_bones():
+    return [('body', (0, 0, .45), 'root'), ('rotor', (0, 0, .82), 'body')] + [(n, h, 'body') for n, h in GC_WINGS]
+def gearcopter_w(p):
+    x, y, z = p; w = {}
+    ro = ss(.78, .82, z)
+    if ro > 0: w['rotor'] = ro
+    r = math.hypot(x, y); wg = ss(.33, .4, r) * ss(.42, .48, z) * (1 - ss(.76, .8, z))
+    if wg > 0:
+        n = ('wE' if x > 0 else 'wW') if abs(x) >= abs(y) else ('wN' if y > 0 else 'wS'); w[n] = wg
+    return w
+def gearcopter_anims(bones):
+    def hover(t, sp=1, lean=0):
+        P = zero(bones); ph = t * T
+        P['root'] = (lean + S(ph) * 3, 0, S(ph * .5) * 4, (0, 0, S(ph) * .03)); P['rotor'] = (0, t * 360 * 4 * sp, 0)
+        f = S(ph * 4) * 22 * sp
+        P['wE'] = (0, 0, f); P['wW'] = (0, 0, -f); P['wN'] = (-f, 0, 0); P['wS'] = (f, 0, 0); return P
+    def strafe(t):   # dips its nose, cannons forward, rotor howls
+        P = hover(t, 2); d = ss(0, .3, t) * (1 - ss(.8, 1, t)); P['root'] = (d * 22, 0, 0, (0, -d * .12, -d * .04)); return P
+    def defeat(t):
+        P = hover(t, 1 - t * .9); k = ss(0, .6, t); P['root'] = (k * 30, 0, k * 300, (0, 0, -k * .55)); return P
+    return {'Idle': (24, lambda t: hover(t, 1)), 'Run': (24, lambda t: hover(t, 1.2, 10)), 'Charge': (30, strafe), 'Defeat': (36, defeat)}
+
 SETUP = {'beetle': (beetle_bones, beetle_w, beetle_anims), 'crab': (crab_bones, crab_w, crab_anims), 'frog': (frog_bones, frog_w, frog_anims),
          'owl': (owl_bones, owl_w, owl_anims), 'penguin': (penguin_bones, penguin_w, penguin_anims), 'wisp': (wisp_bones, wisp_w, wisp_anims),
          'sentinel': (sentinel_bones, sentinel_w, sentinel_anims), 'clay': (clay_bones, clay_w, clay_anims), 'slug': (slug_bones, slug_w, slug_anims),
          'bat': (bat_bones, bat_w, bat_anims), 'scarab': (scarab_bones, scarab_w, scarab_anims), 'puffmoth': (puffmoth_bones, puffmoth_w, puffmoth_anims),
          'drone': (drone_bones, drone_w, drone_anims), 'jelly': (jelly_bones, jelly_w, jelly_anims),
-         'thornback': (thornback_bones, thornback_w, thornback_anims), 'clay_colossus': (clay_colossus_bones, clay_colossus_w, clay_colossus_anims)}
+         'thornback': (thornback_bones, thornback_w, thornback_anims), 'clay_colossus': (clay_colossus_bones, clay_colossus_w, clay_colossus_anims),
+         'boltbot': (boltbot_bones, boltbot_w, boltbot_anims), 'buzzdrone': (buzzdrone_bones, buzzdrone_w, buzzdrone_anims), 'sheep': (sheep_bones, sheep_w, sheep_anims),
+         'soldier': (soldier_bones, soldier_w, soldier_anims), 'knight': (knight_bones, knight_w, knight_anims), 'kite': (kite_bones, kite_w, kite_anims), 'gearcopter': (gearcopter_bones, gearcopter_w, gearcopter_anims)}
+CUT_WEBS = {'sentinel', 'clay', 'knight', 'soldier'}   # humanoids: cut fused hand-thigh / cape-hip / leg-leg bridges
 YAW = {'clay_colossus': -90}   # degrees about up: the colossus sculpt came out facing +X
 
 for name, (bfn, wfn, afn) in SETUP.items():
@@ -614,6 +820,24 @@ for name, (bfn, wfn, afn) in SETUP.items():
         for k, x in w.items():
             if x > .001: groups[k].add([v.index], x, 'REPLACE')
         if 1 - tot > .001: groups[bones[1][0]].add([v.index], 1 - tot, 'REPLACE')   # remainder -> main body bone
+    if name in CUT_WEBS:
+        # TRELLIS fuses parts that touch (hands to thighs, capes to hips, the two legs): faces bridging two bones that are not
+        # parent/child stretch like rubber when either moves. Delete those bridge faces; the contact spot hides the cut.
+        par = {bn: p for bn, _, p in bones}
+        def dom(v):
+            best, bw = bones[1][0], -1
+            for g in v.groups:
+                if g.weight > bw: bw, best = g.weight, me_ob.vertex_groups[g.group].name
+            return best
+        dv = [dom(v) for v in vs]
+        import bmesh
+        bm = bmesh.new(); bm.from_mesh(me_ob.data); bm.faces.ensure_lookup_table()
+        kill = []
+        for f in bm.faces:
+            bs = {dv[v.index] for v in f.verts}
+            if len(bs) > 1 and any(a != b and par.get(a) != b and par.get(b) != a for a in bs for b in bs): kill.append(f)
+        bmesh.ops.delete(bm, geom=kill, context='FACES'); bm.to_mesh(me_ob.data); bm.free(); me_ob.data.update()
+        print('CUT', name, len(kill), 'bridge faces')
     me_ob.parent = arm; md = me_ob.modifiers.new('arm', 'ARMATURE'); md.object = arm
     for clip, (frames, fn) in afn(bones).items(): make_clip(arm, clip, frames, fn)
     out = os.path.join(DIR, name + '_rig.glb')
