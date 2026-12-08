@@ -536,7 +536,7 @@ if(!window.THREE){
 <script>
 /* Asset cache-busting: every assets/ request gets ?v=ASSET_VER, so a new build never reuses an old cached model.
    Bump ASSET_VER whenever a file in assets/ changes. */
-window.ASSET_VER='2026-12-11b';
+window.ASSET_VER='2026-12-11c';
 // track model downloads so boot can wait for them (no old built-in shapes flashing on the home screen)
 window.ASSETS={done:false,loaded:0,total:0}; THREE.DefaultLoadingManager.onProgress=(u,l,t)=>{ ASSETS.loaded=l; ASSETS.total=t; }; THREE.DefaultLoadingManager.onLoad=()=>{ ASSETS.done=true; };
 THREE.DefaultLoadingManager.setURLModifier(u=>(/^(\.\/)?assets\//.test(u)&&u.indexOf('?')<0)?u+'?v='+window.ASSET_VER:u);
@@ -17908,7 +17908,9 @@ body.rr64 #btnJump.pressed{box-shadow:0 1px 0 #a8580c,0 0 0 6px rgba(255,214,90,
   /* ---------- STAGE SELECT ---------- */
   function worlds(){ const R=(window.RR_route?RR_route():LEVELS.map((_,i)=>i)); const W=[];
     R.forEach(i=>{ const Lv=LEVELS[i]; let name=Lv.world||'World'; if(name==='Finale'&&W.length) name=W[W.length-1].name;
-      let w=W.find(x=>x.name===name); if(!w){ w={name,theme:Lv.theme,ids:[]}; W.push(w); } w.ids.push(i); }); return W; }
+      let w=W.find(x=>x.name===name); if(!w){ w={name,theme:Lv.theme,ids:[]}; W.push(w); } w.ids.push(i); });
+    const T=LEVELS.map((L,i)=>L.gbx?i:-1).filter(i=>i>=0); if(T.length) W.push({name:'Test Levels',theme:'jungle',ids:T});   /* GBX concept-art test levels, outside the campaign */
+    return W; }
   R64.worlds=worlds;
   function buildStages(){ const L=layer('levels','r64stages'); if(!L) return;
     const W=worlds(); if(R64.world>=W.length) R64.world=0;
@@ -18016,6 +18018,258 @@ body.rr64 #btnJump.pressed{box-shadow:0 1px 0 #a8580c,0 0 0 6px rgba(255,214,90,
   (function loop(){ try{ if(Game.state==='play'||Game.state==='intro') hudTick(); }catch(_){} requestAnimationFrame(loop); })();
   // stage cards remember the world the player browsed to
   document.addEventListener('click',e=>{ if(e.target.closest&&e.target.closest('.r64world .arrow')) R64.pickedWorld=true; },true);
+})();
+</script>
+<script>
+/* ===================== RR65 — GBX: test levels from the owner's concept renders (graybox) =====================
+   Three hand-built levels in a "Test Levels" world, outside the campaign (not in RR_route / Next / final):
+     T-1 Meadow Run      (1-1 render: dirt trail, stream stepping stones, hollow-log tunnel, hill to the paw-arch gate)
+     T-2 Giant Tree      (1-2 render: climb the front of a giant trunk on shelf mushrooms (bouncy ones launch you),
+                          branch walkways, a vine bridge to a treehouse, golden apple on the lantern deck)
+     T-3 Waterfall Cliff (1-3 render: stepping stones in the rushing river, a stone block riding up the falls,
+                          red timber stairs up the cliff, rope bridge to the fortress gate)
+   Same safe pattern as GB13 (1-3) but its own marker (L.gbx) so neither touches the other: corridor repair passes,
+   fly-over, side clamp and edge guard are off; one camera yaw (north) so the stick never remaps; own checkpoints,
+   respawn, kill height and finish box. Existing levels are untouched. */
+(function(){
+  if(typeof LEVELS==='undefined'||typeof Game==='undefined') return;
+  const GX=window.GBX={on:false,lv:null};
+  const V=(x,y,z)=>new THREE.Vector3(x,y,z);
+  /* ---------- level entries (appended; campaign route ignores them) ---------- */
+  const base=(i)=>Object.assign({},LEVELS[i]);
+  const L1=Object.assign(base(0),{name:'T-1 Meadow Run',sub:'Test · Sunny Trail',world:'Test Levels',gbx:'t1',focus:'test'});
+  const L2=Object.assign(base(1),{name:'T-2 Giant Tree',sub:'Test · Mushroom Climb',world:'Test Levels',gbx:'t2',focus:'test'});
+  const L3=Object.assign(base(2),{name:'T-3 Waterfall Cliff',sub:'Test · Falls & Fortress',world:'Test Levels',gbx:'t3',focus:'test'});
+  [L1,L2,L3].forEach(L=>{ delete L.graybox; delete L.arena; delete L.boss; });
+  LEVELS.push(L1,L2,L3);
+  const isX=i=>{ const L=LEVELS[i!=null?i:Game.levelIdx]; return !!(L&&L.gbx); };
+  GX.isX=isX;
+  // campaign order / Next / final: test levels are never part of it
+  try{ const R0=window.RR_route; window.RR_route=()=>R0().filter(i=>!LEVELS[i].gbx);
+    window.RR_nextOf=i=>{ if(LEVELS[i]&&LEVELS[i].gbx) return LEVELS.length; const R=RR_route(), p=R.indexOf(i); return p>=0&&p<R.length-1?R[p+1]:LEVELS.length; };
+    window.RR_isFinal=i=>{ const R=RR_route(); return R[R.length-1]===i; }; }catch(_){}
+
+  /* ---------- materials (flat colours; platform tops get the engine skins via rr44src) ---------- */
+  const MC={}; const M=(hex,o)=>{ const k=hex+JSON.stringify(o||{}); if(!MC[k]){ MC[k]=new THREE.MeshStandardMaterial(Object.assign({color:hex,roughness:.85,metalness:0},o||{})); MC[k].userData.rr44=true; } return MC[k]; };
+  const BOX=new THREE.BoxGeometry(1,1,1), CYL=new THREE.CylinderGeometry(1,1,1,24), CYLH=new THREE.CylinderGeometry(1,1,1,24,1,true);
+  const INV=new THREE.MeshBasicMaterial({visible:false}); INV.userData.rr44=true;
+  let objs=[], solids=[], movers=[], bouncers=[], waters=[], cps=[], enemies=[], spin=[];
+  const add=o=>{ World.root.add(o); objs.push(o); return o; };
+  function solid(mesh,cx,cy,cz,hx,hy,hz,kind,extra){ const s=World.addSolid(mesh,V(cx,cy,cz),{x:hx,y:hy,z:hz},kind||'plat',{}); s.gbx=true; if(extra) Object.assign(s,extra); solids.push(s); return s; }
+  /* plat: a block with its top at `top`, x0..x1 / z0..z1 world coords; tex picks the engine skin */
+  function plat(x0,x1,z0,z1,top,o){ o=o||{}; const th=o.th||1.4, w=x1-x0, d=Math.abs(z1-z0), cx=(x0+x1)/2, cz=(z0+z1)/2, cy=top-th/2;
+    const m=new THREE.Mesh(new THREE.BoxGeometry(w,th,d),M(o.col||({grass:0x6fb04a,dirt:0xb88a58,stone:0x9a958a,wood:0xa86a3a,bark:0x7a3f2c,red:0xb5432e}[o.tex||'dirt']||0x999999)));
+    m.position.set(cx,cy,cz); m.castShadow=true; m.receiveShadow=true;   /* real size, not a scaled unit box: the engine skin is a child and would be scaled twice */
+    if(o.tex&&!o.noskin) m.userData.rr44src={tex:o.tex==='bark'?'root':o.tex==='red'?'wood':o.tex,type:o.type||'static'}; else m.userData.rr44Skinned=true;
+    add(m); const s=solid(m,cx,cy,cz,w/2,th/2,d/2,o.kind||'plat');
+    if(o.down){ const dh=top-th-o.down; if(dh>.2){ const k=new THREE.Mesh(BOX,M(o.downCol||0x7a6a58)); k.scale.set(w*.9,dh,d*.9); k.position.set(cx,o.down+dh/2,cz); k.userData.rr44Skinned=true; k.receiveShadow=true; add(k); } }
+    return s; }
+  /* round mushroom / stone: square collider, round visual. o.bounce = launch speed */
+  function round(x,z,top,r,o){ o=o||{}; const g=new THREE.Group(); g.position.set(x,top,z);
+    const cap=new THREE.Mesh(CYL,M(o.col||0xe8803a)); cap.scale.set(r,.5,r); cap.position.y=-.25; cap.castShadow=true; g.add(cap);
+    if(o.spots!==false&&o.bounce){ for(let i=0;i<6;i++){ const a=i/6*Math.PI*2+.4, rr=r*(.35+.3*(i%2)); const sp=new THREE.Mesh(CYL,M(0xfff1d6)); sp.scale.set(r*.12,.06,r*.12); sp.position.set(Math.cos(a)*rr,.02,Math.sin(a)*rr); g.add(sp); } }
+    if(o.stem){ const st=new THREE.Mesh(CYL,M(o.stemCol||0xf3e2c0)); st.scale.set(r*.32,o.stem,r*.32); st.position.y=-.5-o.stem/2; g.add(st); }
+    g.userData.rr44Skinned=true; g.traverse(k=>{ k.userData.rr44Skinned=true; }); add(g);
+    const h=r*.78; const s=solid(g,x,top-.25,z,h,.25,h,'plat'); s.round=g; if(o.bounce){ s.bounce=o.bounce; bouncers.push(s); } return s; }
+  function mover(x0,x1,z0,z1,top,o){ const s=plat(x0,x1,z0,z1,top,Object.assign({tex:'stone',type:'moving'},o)); const m={s,home:s.c.clone(),ax:o.ax||'x',amp:o.amp||3,per:o.per||4,ph:o.ph||0,mesh:s.mesh,homeM:s.mesh.position.clone()}; movers.push(m); return s; }
+  function water(x0,x1,z0,z1,y,o){ o=o||{}; const c=document.createElement('canvas'); c.width=64; c.height=128; const g=c.getContext('2d'); g.fillStyle=o.deep||'#2f9fb8'; g.fillRect(0,0,64,128);
+    for(let i=0;i<40;i++){ g.fillStyle='rgba(255,255,255,'+(.15+Math.random()*.35)+')'; g.fillRect(Math.random()*64,Math.random()*128,2+Math.random()*6,1+Math.random()*2); }
+    const t=new THREE.CanvasTexture(c); t.wrapS=t.wrapT=THREE.RepeatWrapping; t.repeat.set((x1-x0)/5,Math.abs(z1-z0)/5);
+    const mt=new THREE.MeshStandardMaterial({map:t,transparent:true,opacity:.86,roughness:.15,metalness:0}); mt.userData.rr44=true;
+    const m=new THREE.Mesh(new THREE.PlaneGeometry(x1-x0,Math.abs(z1-z0)),mt); m.rotation.x=-Math.PI/2; m.position.set((x0+x1)/2,y,(z0+z1)/2); m.userData.rr44Skinned=true; add(m);
+    waters.push({t,sp:o.sp||1.2,dir:o.dir||[0,1]}); return m; }
+  function sheet(x0,x1,y0,y1,z,o){ o=o||{}; const c=document.createElement('canvas'); c.width=64; c.height=128; const g=c.getContext('2d'); g.fillStyle='#bfe8f2'; g.fillRect(0,0,64,128);
+    for(let i=0;i<70;i++){ g.fillStyle='rgba(255,255,255,'+(.3+Math.random()*.6)+')'; g.fillRect(Math.random()*64,Math.random()*128,1+Math.random()*3,6+Math.random()*24); }
+    const t=new THREE.CanvasTexture(c); t.wrapS=t.wrapT=THREE.RepeatWrapping; t.repeat.set((x1-x0)/4,(y1-y0)/6);
+    const mt=new THREE.MeshBasicMaterial({map:t,transparent:true,opacity:.78,depthWrite:false,side:THREE.DoubleSide}); mt.userData.rr44=true;
+    const m=new THREE.Mesh(new THREE.PlaneGeometry(x1-x0,y1-y0),mt); m.position.set((x0+x1)/2,(y0+y1)/2,z); m.userData.rr44Skinned=true; m.renderOrder=3; add(m); waters.push({t,sp:o.sp||2.6,dir:[0,1]}); return m; }
+  function deco(geo,col,x,y,z,sx,sy,sz,ry){ const m=new THREE.Mesh(geo,M(col)); m.scale.set(sx,sy,sz); m.position.set(x,y,z); if(ry) m.rotation.y=ry; m.castShadow=true; m.receiveShadow=true; m.userData.rr44Skinned=true; add(m); return m; }
+  function wallBox(x0,x1,y0,y1,z0,z1,col){ const m=new THREE.Mesh(BOX,col==null?INV:M(col)); m.scale.set(x1-x0,y1-y0,Math.abs(z1-z0)); m.position.set((x0+x1)/2,(y0+y1)/2,(z0+z1)/2); m.userData.rr44Skinned=true; if(col==null){ m.visible=false; m.userData.gbxHidden=true; }   /* a collider only: hidden so no art pass gives it a material */ add(m);
+    return solid(m,(x0+x1)/2,(y0+y1)/2,(z0+z1)/2,(x1-x0)/2,(y1-y0)/2,Math.abs(z1-z0)/2,'wall'); }
+  const apples=(pts,top,h)=>pts.forEach(([x,z,t])=>placeLumen({x,d:-z,y:(t!=null?t:top)+(h||1.2)}));
+  const arc=(x0,z0,x1,z1,t0,t1,n,lift)=>{ const out=[]; for(let i=1;i<=n;i++){ const k=i/(n+1); out.push([x0+(x1-x0)*k,z0+(z1-z0)*k,t0+(t1-t0)*k+Math.sin(k*Math.PI)*(lift||2)]); } return out; };
+  const cp=(x,z,top)=>{ const c=elevCrate('checkpoint',x,-z,top); cps.push({x,z,top,crate:c}); return c; };
+  const boar=(x,z,top,range)=>{ try{ const e=makeEnemy({type:'boar',x,d:-z,y:top,range:range||2}); enemies.push(e); return e; }catch(err){ console.warn('[GBX] enemy',err); } };
+  const props=list=>{ try{ if(!window.RR_nkitBuild) return; const before=new Set(World.root.children); window.RR_nkitBuild(list); World.root.children.forEach(c=>{ if(!before.has(c)) objs.push(c); }); }catch(_){} };   /* only this level's own props are kept */
+
+  /* ================= T-1 MEADOW RUN (chase camera, run north) ================= */
+  function buildT1(){ const L={cam:'chase',killY:-1.6,start:[0,0,-2]};
+    plat(-7,7,4,-16,0,{tex:'grass',th:2});                                  // start meadow
+    plat(-3,3,-16,-30,0,{tex:'dirt',th:2}); plat(-1,5,-30,-42,0,{tex:'dirt',th:2}); // trail bends right
+    apples([[0,-12],[0,-18],[1,-24],[2,-30],[2.5,-36]],0);
+    // STREAM: stepping stones
+    water(-30,30,-42,-60,-.9,{dir:[1,0],sp:.8}); deco(BOX,0x5a7a6a,0,-1.7,-51,60,1,18);
+    round(1.5,-45.5,-.2,1.5,{col:0x9b958a,stem:.8,stemCol:0x7b766c}); round(-.5,-50,0,1.4,{col:0x9b958a,stem:.9,stemCol:0x7b766c}); round(1.2,-54.5,.2,1.5,{col:0x9b958a,stem:1,stemCol:0x7b766c});
+    apples(arc(1.5,-45.5,-.5,-50,-.2,0,1,1.4).concat(arc(-.5,-50,1.2,-54.5,0,.2,1,1.4)),0);
+    plat(-4,6,-60,-78,0,{tex:'dirt',th:2}); cp(1,-64,0); boar(1,-72,0,2.5);
+    apples([[1,-68],[1,-75]],0); elevCrate('basic',4,74,0); elevCrate('mystery',-2.6,76,0);
+    // HOLLOW LOG tunnel (walk through, or hop on top for the apples)
+    plat(-4,6,-78,-102,0,{tex:'dirt',th:2});
+    const log=new THREE.Mesh(new THREE.CylinderGeometry(3.6,3.6,18,22,1,true,Math.PI/2,Math.PI),M(0x8a5a36,{side:THREE.DoubleSide})); log.rotation.x=Math.PI/2; log.rotation.z=0; log.position.set(1,0,-90); log.castShadow=true; log.userData.rr44Skinned=true; add(log);
+    deco(CYL,0x6fa04a,1,3.65,-90,2.6,.15,9); // moss on top
+    wallBox(-2.9,-2.6,0,3,-81,-99,null); wallBox(4.6,4.9,0,3,-81,-99,null);
+    plat(-1.6,3.6,-81,-99,3.6,{tex:'grass',th:.3,noskin:true,col:0x6fa04a}); round(-3,-80,1.2,1.1,{col:0x8a5a36,stem:1.2,stemCol:0x6a4428}); // stump step up onto the log
+    apples([[1,-84],[1,-88],[1,-92],[1,-96]],3.6); apples([[1,-86],[1,-94]],0,1);
+    // rolling hill with a side flower field (golden apple on the rocks)
+    plat(-4,6,-102,-112,.8,{tex:'grass',th:2.8}); plat(-4,6,-112,-122,1.8,{tex:'grass',th:3.8}); plat(-4,6,-122,-134,2.6,{tex:'grass',th:4.6});
+    cp(1,-126,2.6);
+    round(9,-128,3.8,1.3,{col:0xa39d90,stem:3,stemCol:0x8a847a}); round(12.5,-131,5.2,1.3,{col:0xa39d90,stem:4,stemCol:0x8a847a}); round(15.5,-128,6.6,1.5,{col:0xa39d90,stem:5,stemCol:0x8a847a});
+    placeLumen({x:15.5,d:128,y:7.9,kind:'relic'});
+    // SECOND STREAM: a stone that drifts across the current
+    water(-30,30,-134,-150,1.1,{dir:[1,0],sp:1.2}); deco(BOX,0x5a7a6a,0,.3,-142,60,1,16);
+    mover(-.6,3.8,-137,-147,2.4,{ax:'x',amp:3,per:4.6});   /* 3 m gaps either side */ apples([[1.5,-142]],2.4);
+    plat(-4,6,-150,-166,2.6,{tex:'dirt',th:4.6}); boar(1,-158,2.6,2.5); apples([[1,-154],[1,-162]],2.6);
+    // hill up to the paw-arch gate
+    plat(-4,6,-166,-174,3.6,{tex:'grass',th:5.6}); plat(-4,6,-174,-182,4.6,{tex:'grass',th:6.6}); plat(-5,7,-182,-200,5.4,{tex:'grass',th:7.4});
+    cp(1,-170,3.6); apples([[1,-178],[1,-186],[1,-192]],5.4);
+    // finish arch (paw sign)
+    deco(BOX,0x8a5a36,-2.6,8.4,-196,.6,6,.6); deco(BOX,0x8a5a36,4.6,8.4,-196,.6,6,.6); deco(BOX,0x9a6a40,1,11.6,-196,8,.9,.8); deco(CYL,0xf1c27a,1,12.9,-196,1.1,.2,1.1).rotation.x=Math.PI/2;
+    L.goal=[1,-196,5.4]; L.exit={x0:-5,x1:7,z0:-200,z1:-190,y:5.4};
+    // trees & flowers off the trail
+    const T=[]; for(let i=0;i<28;i++){ const z=-6-i*7, s=i%2?1:-1; T.push(['CommonTree_'+(1+i%5),s*(11+(i*7)%6),z<-120?3:0,z,1.1+(i%3)*.2,i]); T.push([['Bush_Common_Flowers','Flower_3_Group','Fern_1'][i%3],s*(-7.5-(i%3)),z<-120?2.6:0,z-3,1,i]); }
+    props(T.filter(t=>!(t[3]<-40&&t[3]>-60)&&!(t[3]<-134&&t[3]>-150)));
+    return L; }
+
+  /* ================= T-2 GIANT TREE (wall camera, climb the trunk's front) ================= */
+  function buildT2(){ const L={cam:'wall',killY:-6,start:[0,0,-2],camZ:14};
+    /* two lanes in front of the trunk: F (z -11..-14.6) and B (z -15.4..-19.4). A platform is never directly above another in the
+       same lane within 4.6 m (head bumps), and bouncy mushrooms launch you BESIDE the next branch, never under it. */
+    const F=[-11,-14.6], B=[-15.4,-19.4], fz=-12.8, bz=-17.4;
+    plat(-16,16,4,-19.4,0,{tex:'grass',th:2});
+    const trunk=new THREE.Mesh(new THREE.CylinderGeometry(10,12,64,30),M(0x7a3a2c)); trunk.position.set(0,30,-30); trunk.castShadow=true; trunk.userData.rr44Skinned=true; add(trunk);
+    wallBox(-60,60,-2,70,-19.6,-42,null); deco(CYL,0x5c8a3a,0,.1,-26,14,.4,7);
+    // 1  east along the front lane on shelf mushrooms, up to the first branch (back lane)
+    round(4,fz,1.4,2,{stem:.5}); round(8.5,fz,3.0,2,{stem:.5}); round(13,fz,4.6,2,{stem:.5});
+    apples([[4,fz,1.4],[8.5,fz,3],[13,fz,4.6]],0);
+    plat(15,25,B[0],B[1],6.4,{tex:'bark',th:1.6}); cp(17,bz,6.4); boar(21.5,bz,6.4,1.6); apples([[19,bz],[23,bz]],6.4);
+    // 2  a bouncy mushroom at the branch tip throws you up beside the second branch
+    round(26.5,bz,6.4,1.8,{bounce:25,col:0xf07a2a});   /* flush with the branch tip: walk onto it */
+    plat(31,39,F[0],F[1],12.2,{tex:'bark',th:1.6}); apples([[29,(fz+bz)/2,10.5],[33,fz,12.2]],0);
+    // 3  back west on rising shelf mushrooms (back lane), then a lift
+    round(26,fz,13.6,1.8,{stem:.4}); round(21.5,fz,15.0,1.8,{stem:.4}); round(17,fz,16.4,1.8,{stem:.4});   /* front lane: never above the bouncy mushroom in the back lane */
+    mover(10,13,B[0],B[1],16.6,{ax:'y',amp:2.6,per:5,ph:-Math.PI/2,tex:'wood'});   // 14 .. 19.2
+    plat(-6,8,F[0],F[1],20,{tex:'bark',th:1.6}); cp(2,fz,20); apples([[4,fz],[-2,fz]],20);
+    // 4  vine bridge west to the treehouse
+    for(let i=0;i<6;i++){ const x1=-6-i*2.5; plat(x1-2.4,x1,F[0]-.5,F[1]+.5,20,{tex:'wood',th:.35}); }   /* level planks, 0.1 m gaps: no lips to snag on */
+    for(const z of [F[0]-.3,F[1]+.3]) deco(BOX,0x4f7a2a,-15,21.1,z,15,.1,.1);
+    plat(-31,-22.5,F[0],B[1],19.6,{tex:'wood',th:1}); deco(BOX,0x9a6a40,-27.5,22.4,-18,5,4.6,3); deco(BOX,0x5c8a3a,-27.5,25.2,-18,6.4,.8,4.4);
+    elevCrate('mystery',-24,-fz,19.6); apples([[-10,fz,20],[-15,fz,19.5],[-20,fz,20]],0);
+    // 5  bounce from the treehouse up beside the high west branch (back lane)
+    round(-32.5,fz,19.6,1.8,{bounce:23.5,col:0xf07a2a});   /* just off the deck edge, so you stand on the mushroom, not the deck */
+    plat(-26,-14,B[0],B[1],26.8,{tex:'bark',th:1.6}); boar(-18,bz,26.8,2.2); apples([[-23,bz],[-16,bz]],26.8);
+    // 6  front-lane shelves east to the canopy
+    round(-11,bz,28,1.8,{stem:.4}); round(-6.5,bz,29.4,1.8,{stem:.4}); round(-2,bz,30.8,1.8,{stem:.4});   /* same lane as the canopy: straight short hops */
+    plat(1,13,B[0],B[1],32.2,{tex:'wood',th:1.2}); cp(6.2,bz,32.2); apples([[3,bz],[9,bz]],32.2);
+    // golden apple: one more bouncy mushroom to the lantern deck
+    // golden apple (optional): a bouncy mushroom at the high west branch's far end throws you up to the lantern deck
+    round(-27.2,bz,26.8,1.6,{bounce:20.5,col:0xf07a2a}); plat(-40,-32,F[0],F[1],32.6,{tex:'wood',th:1}); placeLumen({x:-36,d:-fz,y:34,kind:'relic'});
+    for(const x of [-39.4,-32.6]){ deco(BOX,0x6a4428,x,33.6,F[0]-.4,.2,2,.2); deco(BOX,0xffd27a,x,34.7,F[0]-.4,.4,.4,.4); }
+    // finish: the canopy gate at the west end of the canopy walk
+    deco(BOX,0x8a5a36,7.4,35.6,bz,.4,6.8,.4); deco(BOX,0x8a5a36,12.6,35.6,bz,.4,6.8,.4); deco(BOX,0x9a6a40,10,38.6,bz,5.6,.7,.6);
+    L.goal=[10,bz,32.2]; L.exit={x0:8,x1:13,z0:B[1],z1:B[0],y:32.2};
+    for(const [x,y,z,s] of [[0,66,-30,18],[-44,46,-56,12],[46,42,-58,12],[-66,32,-76,14],[66,36,-84,14]]) deco(new THREE.SphereGeometry(1,14,10),0x4f8a3a,x,y,z,s,s*.55,s);
+    for(const [x,z,h] of [[-44,-56,40],[46,-58,36],[-66,-76,30],[66,-84,34]]) deco(CYL,0x6a3a2a,x,h/2,z,3,h,3);
+    return L; }
+
+  /* ================= T-3 WATERFALL CLIFF (wall camera, climb right to the fortress) ================= */
+  function buildT3(){ const L={cam:'wall',killY:-1.6,start:[0,0,-2],camZ:13};
+    // start ledge (left) and the river
+    plat(-12,4,4,-12,0,{tex:'stone',th:3});
+    water(-40,60,-12,4,-1.2,{dir:[1,0],sp:2.2}); water(4,60,4,-12,-1.2,{dir:[1,0],sp:2.2});
+    deco(BOX,0x3a5a5a,10,-2.1,-13,100,1,34);
+    // cliff wall behind with the big waterfall (visual) + a wall so you can't walk into it
+    deco(BOX,0x6a6a64,10,22,-24,80,48,6); wallBox(-40,60,-2,60,-20,-30,null);
+    sheet(-6,6,-1,44,-20.6,{sp:3}); sheet(28,34,6,40,-20.6,{sp:3});
+    // stepping stones east across the rushing water
+    round(7,-6,.2,1.5,{col:0x8a8a82,stem:1.4,stemCol:0x6a6a64}); round(11,-7,.6,1.5,{col:0x8a8a82,stem:1.8,stemCol:0x6a6a64}); round(15,-6,1.0,1.5,{col:0x8a8a82,stem:2.2,stemCol:0x6a6a64});
+    apples([[7,-6,.2],[11,-7,.6],[15,-6,1]],0);
+    plat(18,30,-4,-14,1.4,{tex:'stone',th:3.4}); cp(22,-9,1.4); boar(26,-9,1.4,2.2);
+    // RED TIMBER STAIRS climbing up the cliff to the right
+    for(let i=0;i<5;i++) plat(30+i*3,33+i*3,-12,-17,2.6+i*1.3,{tex:'red',th:.6});
+    plat(45,54,-11,-16.8,8.4,{tex:'red',th:.8});   /* front part only: the switchback climbs above its back edge */ apples([[47,-14.5],[51,-14.5]],8.4);
+    for(let i=0;i<4;i++) plat(51-i*3.2,54-i*3.2,-17,-19.5,9.8+i*1.4,{tex:'red',th:.6}); // switchback, back lane, going west
+    plat(30,42,-15,-19.5,15.4,{tex:'red',th:.8}); cp(36,-17,15.4);
+    // the STONE BLOCK riding up the waterfall (left, in front of the sheet): ride it to the carved ledge
+    plat(14,28,-15,-19.5,15.4,{tex:'stone',th:1}); boar(21,-17,15.4,2.5);
+    mover(9.4,13.4,-15,-19,15.6,{ax:'y',amp:5,per:6.4,ph:-Math.PI/2});   // top 10.6 .. 20.6, beside the walkway
+    // carved stone ledge (golden apple, optional): hop off the block at the top, west
+    plat(-1,7.4,-14,-19.5,21.4,{tex:'stone',th:1.6}); placeLumen({x:2,d:17,y:22.8,kind:'relic'}); apples([[5,-17]],21.4);
+    for(const x of [-.6,7]) deco(BOX,0xc8b890,x,22.4,-14.4,.5,2,.5);
+    // back east along the upper cliff: crumbling-looking ledges (static for the graybox), then the rope bridge
+    plat(15.4,21,-14,-18,21.6,{tex:'stone',th:1}); plat(24,29,-14,-18,22.8,{tex:'stone',th:1}); plat(31.5,36.5,-14,-18,24,{tex:'stone',th:1});
+    cp(34,-16,24); apples([[18,-16,21.6],[26.5,-16,22.8]],0);
+    // ROPE BRIDGE to the fortress (planks with small gaps)
+    for(let i=0;i<9;i++){ const x0=36.6+i*2.3; plat(x0,x0+2.2,-14.5,-17.5,24,{tex:'wood',th:.3}); }   /* level planks, small gaps */
+    for(const z of [-14.3,-17.7]) deco(BOX,0xc8a870,46.9,25,z,20,.1,.1);
+    plat(57.3,70,-11,-20,24,{tex:'stone',th:2});   /* no guard here: a charge would knock you off the bridge end into the river */
+    // fortress gate
+    deco(BOX,0x8a8a84,63.5,30,-21,14,12,3); deco(BOX,0x5a4a3a,63.5,26.6,-19.4,4,5.4,.4);
+    for(const x of [57.5,69.5]){ deco(BOX,0x9a9a94,x,32,-20,3,16,3); deco(BOX,0xb83a30,x,32,-18.4,1.6,3.6,.1); }
+    L.goal=[66,-16,24]; L.exit={x0:62,x1:70,z0:-20,z1:-11,y:24};
+    // background pines on the cliff top
+    const T=[]; for(let i=0;i<14;i++) T.push(['Pine_'+(1+i%3),-30+i*7,46,-26-(i%3)*3,1.4,i]); props(T);
+    return L; }
+
+  /* ---------- build hook ---------- */
+  GX.build=function(Lv){ objs=[]; solids=[]; movers=[]; bouncers=[]; waters=[]; cps=[]; enemies=[];
+    GX.on=true; GX.dying=false; GX.cpCur=null; GX.t=0; World.sideLimit=1e4; World.length=220;
+    const lv=({t1:buildT1,t2:buildT2,t3:buildT3}[Lv.gbx]||buildT1)(); GX.lv=lv; GX._mv=movers; GX._cps=cps;
+    addGoalAt(-lv.goal[1],lv.goal[2]); if(World.goal&&World.goal.mesh){ World.goal.mesh.position.set(lv.goal[0],lv.goal[2],lv.goal[1]); World.goal.z=lv.goal[1]; World.goal.x=lv.goal[0]; }
+    Game.hintQueue=[]; GX.keep=new Set(objs); cam.init=false; };
+  const _bcl=buildCampaignLevel; buildCampaignLevel=function(idx,L){ if(L&&L.gbx) return GX.build(L); return _bcl.apply(this,arguments); };
+  /* the corridor environment (terrain, ridges, trees along x=0) does not belong in these sets: hide its solid scenery, keep sky / sun / clouds / particles */
+  function envHide(){ GX.envHidden=[]; const env=scene.getObjectByName('RR44_ENVIRONMENT'); if(!env) return; env.traverse(o=>{ if(o===env||o.isLight||o.isPoints||o.isSprite) return; if(o.isMesh&&!(o.material&&(o.material.isShaderMaterial||o.material.isMeshBasicMaterial))&&o.visible){ o.visible=false; GX.envHidden.push(o); } }); }
+  function envShow(){ (GX.envHidden||[]).forEach(o=>o.visible=true); GX.envHidden=null; }
+  const _bl=buildLevel; buildLevel=function(idx){ envShow(); GX.on=isX(idx); const r=_bl.apply(this,arguments); if(!GX.on) return r; try{ envHide(); }catch(_){}
+    try{ const keep=GX.keep||new Set(); if(World.goal&&World.goal.mesh){ keep.add(World.goal.mesh); const g=GX.lv.goal; World.goal.mesh.position.set(g[0],g[2],g[1]); World.goal.z=g[1]; }
+      (World.crates||[]).forEach(c=>c.mesh&&keep.add(c.mesh)); (World.collectibles||[]).forEach(c=>c.mesh&&keep.add(c.mesh)); enemies.forEach(e=>e&&e.mesh&&keep.add(e.mesh));
+      World.root.children.slice().forEach(ch=>{ if(!keep.has(ch)) World.root.remove(ch); });
+      World.solids=World.solids.filter(s=>s.gbx||(World.crates||[]).some(c=>c.solid===s));
+      ['decos','bgAnims','hazards','movers','triggers','killZones','bonusZones'].forEach(k=>{ if(Array.isArray(World[k])) World[k]=World[k].filter(o=>{ const m=o&&(o.mesh||o.m||o.g||o.group); return m&&keep.has(m); }); });
+      if(Array.isArray(World.enemies)) World.enemies=World.enemies.filter(e=>enemies.includes(e));
+      World.chase=null; World.sideLimit=1e4;
+    }catch(e){ console.warn('[GBX] cleanup',e); }
+    return r; };
+  if(window.RR44&&RR44.fixLevel){ const _fx=RR44.fixLevel; RR44.fixLevel=function(idx){ if(isX(idx)) return; return _fx.apply(this,arguments); }; }
+  if(window.RR44&&RR44.levelDesign){ const _ld=RR44.levelDesign; RR44.levelDesign=function(idx){ if(isX(idx)) return; return _ld.apply(this,arguments); }; }
+  const _sf=startFlyover; startFlyover=function(){ if(GX.on) return; return _sf.apply(this,arguments); };
+  const _ll=lateralLimit; lateralLimit=function(z){ return GX.on?1e4:_ll(z); };
+  const _hs=hasSupportAt; hasSupportAt=function(x,z,y){ return GX.on?true:_hs(x,z,y); };
+  const _up=updatePlayer; updatePlayer=function(dt){ if(!GX.on) return _up.apply(this,arguments);
+    const l=Input.left, r=Input.right; if(l===false&&r===false){ Input.left=null; Input.right=null; }   // engine damps sideways stick speed otherwise
+    try{ return _up.apply(this,arguments); } finally { if(Input.left===null) Input.left=l; if(Input.right===null) Input.right=r; } };
+  const _ab=window.RR_arenaBlocks; window.RR_arenaBlocks=function(){ if(GX.on){ const e=GX.lv&&GX.lv.exit, p=Player.pos; return !(e&&p.x>e.x0&&p.x<e.x1&&p.z<e.z1&&p.z>e.z0&&p.y>e.y-1.5); } return _ab?_ab():false; };
+
+  /* ---------- per frame: movers, bouncy mushrooms, water, checkpoints, kill height, camera ---------- */
+  const cam={init:false,x:0,y:0,z:0,lead:0};
+  function camUpdate(dt){ const p=Player.pos, lv=GX.lv; if(!lv) return;
+    if(!cam.init){ cam.x=p.x; cam.y=p.y; cam.z=p.z; cam.lead=0; cam.init=true; }
+    cam.x+=(p.x-cam.x)*(1-Math.exp(-dt*7)); cam.z+=(p.z-cam.z)*(1-Math.exp(-dt*5)); cam.y+=(p.y-cam.y)*(1-Math.exp(-dt*(Player.grounded?4.5:2)));
+    if(p.y<cam.y-3) cam.y=p.y+3; if(p.y>cam.y+4) cam.y=p.y-4;
+    if(lv.cam==='chase'){ camera.position.set(cam.x*.55,cam.y+4.6,cam.z+9.2); camera.lookAt(cam.x*.8,cam.y+1.2,cam.z-7); }
+    else { const vx=Player.vel?Player.vel.x:0; cam.lead+=((Math.abs(vx)>1?Math.sign(vx)*4.5:cam.lead*.98)-cam.lead)*(1-Math.exp(-dt*1.6));
+      camera.position.set(cam.x+cam.lead,cam.y+3.4,cam.z+(lv.camZ||13)); camera.lookAt(cam.x+cam.lead,cam.y+1.6,cam.z-2); }
+    if(Game.shake>0){ const s=Game.shake*.4; camera.position.x+=(Math.random()-.5)*s; camera.position.y+=(Math.random()-.5)*s; } }
+  function tick(dt){ GX.t+=dt; const t=GX.t, P0=Player;
+    /* engine passes that hide corridor scenery between the camera and the path must not hide the hand-built set */
+    GX.vt=(GX.vt||0)+dt; if(GX.vt>.25){ GX.vt=0; for(const o of objs) if(!o.visible&&!o.userData.gbxHidden) o.visible=true; (GX.envHidden||[]).forEach(o=>o.visible=false); }
+    for(const m of movers){ const s=m.s, off=Math.sin(t/m.per*Math.PI*2+m.ph)*m.amp, old=s.c.clone();
+      s.c.copy(m.home); s.c[m.ax]+=off; m.mesh.position.copy(m.homeM); m.mesh.position[m.ax]+=off;
+      if(P0.standingOn===s&&P0.grounded){ P0.pos.x+=s.c.x-old.x; P0.pos.y+=s.c.y-old.y; P0.pos.z+=s.c.z-old.z; } }
+    for(const s of bouncers){ if(P0.standingOn===s&&P0.grounded&&P0.vel.y<=.5){ P0.vel.y=s.bounce; P0.grounded=false; P0.standingOn=null; s.boing=.25; try{ Audio2.blip&&Audio2.blip(330,.18,'sine',.4,420); }catch(_){} }
+      if(s.boing>0){ s.boing-=dt; const k=1+Math.sin((.25-s.boing)/.25*Math.PI)*.22; s.round.scale.set(k,1/k,k); } }
+    for(const w of waters){ w.t.offset.x-=dt*w.sp*w.dir[0]*.2; w.t.offset.y+=dt*w.sp*w.dir[1]*.2; }
+    const p=P0.pos;
+    for(const c of cps){ if(c.crate&&!c.crate.broken&&p.y>c.top-.6&&p.y<c.top+3.2&&Math.abs(p.x-c.x)<3.5&&Math.abs(p.z-c.z)<4){ try{ breakCrate(c.crate,true); }catch(_){} } if(c.crate&&c.crate.broken&&!c.hit){ c.hit=true; GX.cpCur=c; } }
+    if(P0.grounded) GX.lastY=p.y; else if(GX.lastY==null) GX.lastY=p.y;
+    /* off the bottom, or a long fall (more than 9 m below where you last stood) = lose a life and respawn at the checkpoint */
+    if(!GX.dying&&!P0.dead&&(p.y<GX.lv.killY||p.y<GX.lastY-9)){ GX.dying=true; try{ Game.fallDeath(); }catch(_){} } }
+  const _uc=updateCamera; updateCamera=function(dt){ const r=_uc.apply(this,arguments);
+    if(GX.on&&Game.state==='play'){ try{ const d=Math.min(dt||.016,.05); tick(d); camUpdate(d); }catch(e){ console.warn('[GBX]',e); } }
+    else if(GX.on&&Game.state==='intro'){ try{ camUpdate(.016); }catch(_){} }
+    return r; };
+  const _rs=Game.respawn; Game.respawn=function(){ const r=_rs.apply(this,arguments); if(GX.on){ try{ const c=GX.cpCur; const s=GX.lv.start;
+      if(c) Player.pos.set(c.x,c.top+.1,c.z); else Player.pos.set(s[0],s[1]+.1,s[2]); Player.vel.set(0,0,0); GX.dying=false; GX.lastY=Player.pos.y; cam.init=false; }catch(e){ console.warn('[GBX] respawn',e); } } return r; };
 })();
 </script>
 </body>
