@@ -18347,8 +18347,27 @@ body.rr64 #btnJump.pressed{box-shadow:0 1px 0 #a8580c,0 0 0 6px rgba(255,214,90,
     if(P0.grounded) GX.lastY=p.y; else if(GX.lastY==null) GX.lastY=p.y;
     /* off the bottom, or a long fall (more than 9 m below where you last stood) = lose a life and respawn at the checkpoint */
     if(!GX.dying&&!P0.dead&&(p.y<GX.lv.killY||p.y<GX.lastY-9)){ GX.dying=true; try{ Game.fallDeath(); }catch(_){} } }
+  /* ---------- side-view levels (cam 'wall'): left/right only; depth is automatic ----------
+     The stick's up/down does nothing. Standing on a platform keeps Rumble on its lane centre (no walking off its front/back
+     edge); in the air he slides toward the lane of the platform he is heading for (next one in the direction he is moving,
+     within jump reach), so lane changes need no input and jumps land where the side view says they will. */
+  const LANE={dir:1,tz:null};
+  function nextPlat(p,dir,vy){ let best=null, bs=1e9; const up=3.6+(vy>0?vy*vy/60:0);
+    for(const s of solids){ if(s.kind!=='plat'||s.h.z>6) continue; const top=s.c.y+s.h.y; if(top>p.y+up||top<p.y-9) continue;
+      const x0=s.c.x-s.h.x, x1=s.c.x+s.h.x; let dx; if(p.x>=x0-.2&&p.x<=x1+.2) dx=0; else if(dir>0&&x0>p.x) dx=x0-p.x; else if(dir<0&&x1<p.x) dx=p.x-x1; else continue;
+      if(dx>9) continue; const sc=dx+Math.abs(top-p.y)*.35+(top>p.y+.3&&dx===0?2:0); if(sc<bs){ bs=sc; best=s; } }
+    return best; }
+  function laneTick(dt){ if(!GX.lv||GX.lv.cam!=='wall') return; const P0=Player, p=P0.pos;
+    const vx=P0.vel?P0.vel.x:0; if(Math.abs(vx)>.6) LANE.dir=Math.sign(vx);
+    let tz=null; const st=P0.standingOn;
+    if(P0.grounded&&st&&st.gbx&&st.h.z<=6) tz=st.c.z;
+    else if(P0.grounded&&st&&st.gbx){ const n=nextPlat(p,LANE.dir,0); if(n&&n!==st){ const lo=st.c.z-st.h.z+.9, hi=st.c.z+st.h.z-.9; tz=Math.max(lo,Math.min(hi,n.c.z)); } }   /* wide ground: line up with the next platform ahead */
+    else if(!P0.grounded){ const s=nextPlat(p,LANE.dir,P0.vel?P0.vel.y:0); if(s) tz=s.c.z; }
+    if(tz==null) return; LANE.tz=tz; const dz=tz-p.z, mx=(P0.grounded?6:11)*dt; p.z+=Math.max(-mx,Math.min(mx,dz)); if(P0.vel) P0.vel.z=0; }
+  GX.laneTick=laneTick; GX.LANE=LANE;
+  const _iv=Input.vector; Input.vector=function(){ const v=_iv.call(Input); if(GX.on&&GX.lv&&GX.lv.cam==='wall'&&Game.state==='play') return {x:v.x,z:0}; return v; };
   const _uc=updateCamera; updateCamera=function(dt){ const r=_uc.apply(this,arguments);
-    if(GX.on&&Game.state==='play'){ try{ const d=Math.min(dt||.016,.05); tick(d); camUpdate(d); }catch(e){ console.warn('[GBX]',e); } }
+    if(GX.on&&Game.state==='play'){ try{ const d=Math.min(dt||.016,.05); tick(d); laneTick(d); camUpdate(d); }catch(e){ console.warn('[GBX]',e); } }
     else if(GX.on&&Game.state==='intro'){ try{ camUpdate(.016); }catch(_){} }
     return r; };
   const _rs=Game.respawn; Game.respawn=function(){ const r=_rs.apply(this,arguments); if(GX.on){ try{ const c=GX.cpCur; const s=GX.lv.start;
