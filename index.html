@@ -358,7 +358,7 @@ if(location.protocol==='file:'){
 </style>
 <style>
 #r64hud .timer{overflow:visible}
-#r64hud .valleyTrack:not([hidden]){display:flex;align-items:center;gap:3px;position:absolute;top:calc(100% + 5px);left:50%;transform:translateX(-50%);background:#241d39d9;border-radius:12px;padding:4px 10px 6px;overflow:hidden;color:#fff6da;font:700 11px system-ui;white-space:nowrap}
+#r64hud .valleyTrack:not([hidden]){display:flex;align-items:center;gap:3px;position:absolute;top:calc(var(--st,0px) + 10px);left:50%;transform:translateX(-50%);background:#241d39d9;border-radius:12px;padding:4px 10px 6px;overflow:hidden;color:#fff6da;font:700 11px system-ui;white-space:nowrap}
 #r64hud .valleyTrack span{margin-right:5px}
 #r64hud .valleyTrack svg{width:13px;height:13px}
 #r64hud .valleyTrack i{position:absolute;bottom:0;left:0;background:#ffcb4b;height:2px}
@@ -396,7 +396,6 @@ if(location.protocol==='file:'){
       <div class="hudbox" id="lumens"><span class="ico">🍎</span><span id="lumensN">0</span></div>
       <div class="hudbox" id="crates"><span class="ico">▣</span><span id="cratesN">0</span></div>
       <div class="hudbox" id="combo" style="display:none; color:#ffd23a; font-weight:800; flex-direction:column; gap:3px; align-items:stretch;"><span id="comboN">x2</span><div style="height:4px; width:58px; background:rgba(0,0,0,.45); border:1px solid rgba(255,210,58,.6);"><div id="comboMeter" style="height:100%; width:100%; background:#ffd23a;"></div></div></div>
-      <div class="hudbox" id="timer">0:00</div>
       <button class="btn small ghost" id="pauseBtn" style="pointer-events:auto;">II</button>
     </div>
   </div>
@@ -6560,7 +6559,7 @@ function spawnCrateChunks(crate,count,color){
   const p=crate.mesh.position, t=crate.type||'basic', col=color||crateColor(t);
   const n=count||8;
   for(let i=0;i<n;i++){
-    const chunk=new THREE.Mesh(G.box,mat(col));
+    const chunk=window.pawShard?.(t)||new THREE.Mesh(G.box,mat(col));
     const s=rand(.12,.26);
     chunk.scale.set(s*rand(.7,1.6),s*rand(.55,1.25),s*rand(.7,1.6));
     chunk.position.set(p.x+rand(-.45,.45),p.y+rand(-.25,.55),p.z+rand(-.45,.45));
@@ -6603,7 +6602,7 @@ function breakCrate(crate, bySpin){
   crate.broken=true; crate.mesh.visible=false;
   const idx=World.solids.indexOf(crate.solid); if(idx>=0) World.solids.splice(idx,1);
   const col = crateColor(t);
-  spawnCrateChunks(crate,t==='metal'?10:8,col);
+  if(t!=='checkpoint')spawnCrateChunks(crate,t==='metal'?10:8,col);
   Particles.spawn(p.x,p.y,p.z,col,14,{spd:6});
   if(t==='metal') Audio2.metal(); else Audio2.crate();
   Game.camShake(0.3); Game.hitStop(0.045); Game.addCrate();
@@ -8118,7 +8117,7 @@ function hazardSign(x,z,y){ y=y||2.2; const g=new THREE.Group(); const p=new THR
 const LEVELS=[
   {world:'Jungle Valley', name:'1-1 Lumen Trail', sub:'The two paths to Veil Falls', theme:'jungle', sky:['#7fd0ff','#cde7a0'], fog:0xbfe6a8, fogN:80, fogF:175, ground:0x3fa14a, amb:0.70, sunC:0xfff2d0, kind:'jungle', focus:'basic'},
   {world:'Jungle Valley', name:'1-2 Bouncewood Grove', sub:'Canopy Bonus Routes', theme:'jungle', sky:['#80d8ff','#b7e88b'], fog:0xb4df94, fogN:80, fogF:180, ground:0x3fa14a, amb:0.72, sunC:0xfff4c8, kind:'jungle', focus:'bounce'},
-  {world:'Jungle Valley', name:'1-3 Waterfall Chase', graybox:true, sub:'Run the Falls', theme:'jungle', sky:['#78cfff','#9ad8ff'], fog:0x9bd7d6, fogN:80, fogF:190, ground:0x3fa14a, amb:0.72, sunC:0xdff8ff, kind:'jungle', focus:'chase'},
+  {world:'Jungle Valley', name:'1-3 Broken Dam', delta:true, sub:'Beyond the Falls', theme:'jungle', sky:['#78cfff','#9ad8ff'], fog:0x9bd7d6, fogN:80, fogF:190, ground:0x3fa14a, amb:0.72, sunC:0xdff8ff, kind:'jungle', focus:'chase'},
 
   {world:'Ancient Temple', name:'2-1 Sentinel Steps', sub:'Spin the Stone Guards', theme:'temple', sky:['#ffb56b','#5a2f3a'], fog:0xd98a55, fogN:80, fogF:160, ground:0xa89272, amb:0.55, sunC:0xffcaa0, kind:'temple', focus:'sentinel'},
   {world:'Ancient Temple', name:'2-2 Falling Hall', sub:'Crushers and Tiles', theme:'temple', sky:['#f4a15b','#36223c'], fog:0xc0784a, fogN:80, fogF:155, ground:0xa89272, amb:0.52, sunC:0xffbb88, kind:'temple', focus:'falling'},
@@ -10101,7 +10100,7 @@ const Game={
   restartLevel(){ this.beginLevel(); },
 
   setCheckpoint(p){ this.checkpoint.set(p.x, spawnSafeY(p.x,p.z,Math.max(0.5,(p.y||0.8)-0.3)), p.z); },
-  respawn(){ if(this.levelIdx===0&&window.Valley)Valley.restore(); this.cameraMode='normal'; Player.reset(this.checkpoint); Player.invuln=1.2;
+  respawn(){ World.deltaRestore?.();if(this.levelIdx===0&&window.Valley)Valley.restore(); this.cameraMode='normal'; Player.reset(this.checkpoint); Player.invuln=1.2;
     camera.position.set(this.checkpoint.x, this.checkpoint.y+5, this.checkpoint.z+8); },
 
   damage(){ if(this.state!=='play') return; this.hp--; this.damageTaken++; this.pulseHUD('health'); this.resetCombo(); this.updateHUD(); if(this.hp<=0) this.loseLife(); },
@@ -10131,12 +10130,11 @@ const Game={
         'GAME<br>COMPLETE!' : 'TRAIL<br>CLEARED!';
     } Player.celebrate=3; Audio2.stopMusic(); Audio2.complete();
     $('touch').classList.remove('active');
-    const timeBonus=Math.max(0, 900-Math.floor(this.time)*3);
     const lumenPct=this.totalLumens? this.lumens/this.totalLumens : 1;
     // crate objective: breakable crates only (checkpoint, bounce, hazard, TNT, nitro and letter crates do not count)
     const ELIG=new Set(['basic','metal','mystery']), elig=World.crates.filter(c=>ELIG.has(c.type)), eligCrates=elig.length, smashed=elig.filter(c=>c.broken).length;
     const crateTotal=eligCrates||1, cratePct=eligCrates?smashed/eligCrates:1;
-    const final=this.score+timeBonus;
+    const final=this.score;
     let stars=1;
     if(lumenPct>=0.50 || cratePct>=0.45) stars=2;
     if((lumenPct>=0.78 && cratePct>=0.55) || (lumenPct>=0.65 && this.relics>0)) stars=3;
@@ -10172,8 +10170,8 @@ const Game={
       `<div class="big">${isFinal?'VICTORY! ':''}${'★'.repeat(stars)}${'☆'.repeat(3-stars)}</div>`+
       line('Level',LEVELS[this.levelIdx].name)+ goalHTML+ (GL&&this.nextGoal?line('Next goal',this.nextGoal.label):'')+
       line('Lumens',`${this.lumens} / ${this.totalLumens}`)+ (eligCrates?line('Crates Smashed',`${smashed} / ${eligCrates}`):'')+
-      ((this.totalRelics||0)>0?line('Golden Apple',this.relics>0?'Found':'Missing'):'')+ line('Max Combo','x'+this.maxCombo)+ line('Damage Taken',this.damageTaken)+ line('Time',fmtTime(this.time))+
-      line('Time Bonus',timeBonus)+ ((newBestScore||newBestTime||newBestStars)?line('Record','New Best!'):'')+
+      ((this.totalRelics||0)>0?line('Golden Apple',this.relics>0?'Found':'Missing'):'')+ line('Max Combo','x'+this.maxCombo)+ line('Damage Taken',this.damageTaken)+
+      ((newBestScore||newBestStars)?line('Record','New Best!'):'')+
       (isFinal?line('Campaign Stars',`${ctot.stars} / ${ctot.maxStars}`)+(ctot.maxRelics?line('Golden Apples',`${ctot.relics} / ${ctot.maxRelics}`):'')+line('Campaign',ctot.pct+'%'):'')+
       `<div class="scoreLine" style="font-size:20px;color:var(--gold);margin-top:6px;"><span>SCORE</span><b>${final}</b></div>`;
     if(this.damageTaken===0&&!this.deaths) this.badge('Perfect Run');
@@ -10427,7 +10425,7 @@ function updateCrates(dt){ const time=performance.now()*0.001;
     e.mesh.rotation.x+=e.rx*dt; e.mesh.rotation.y+=e.ry*dt; e.mesh.rotation.z+=e.rz*dt;
     const k=Math.max(0,e.life/e.maxLife); e.mesh.scale.multiplyScalar(.98+0.02*k);
     if(e.mesh.material && e.mesh.material.opacity!==undefined){ e.mesh.material.transparent=true; e.mesh.material.opacity=k; }
-    if(e.life<=0||e.mesh.position.y<-8){ if(e.mesh.parent)e.mesh.parent.remove(e.mesh); crateChunkEffects.splice(i,1); }
+    if(e.life<=0||e.mesh.position.y<-8){ if(e.mesh.parent)e.mesh.parent.remove(e.mesh); if(e.mesh.userData.shard)e.mesh.material.dispose(); crateChunkEffects.splice(i,1); }
   }
 }
 
@@ -10637,7 +10635,7 @@ function updateProjectiles(dt){ const P=Player; for(let i=World.projectiles.leng
 function updateCollectibles(dt){ const P=Player; const now=performance.now()*0.004;
   for(const c of World.collectibles){ if(c.got||c.collected) continue; const m=c.mesh;
     m.rotation.y+= (c.kind==='mask'?dt*1.5:dt*2.2);
-    if(c.kind==='lumen'){ const idx=World.collectibles.indexOf(c); const s=0.85+0.3*Math.sin(now*3+idx*0.7); m.scale.setScalar(s); }
+    if(c.kind==='lumen'){ const idx=World.collectibles.indexOf(c); const s=0.99+0.08*Math.sin(now*3+idx*0.7); m.scale.setScalar(s); }
     const idleY=c.baseY+Math.sin(c.t0+now)*0.18;
     const dist0=Math.hypot(P.pos.x-m.position.x,(P.pos.y+0.8)-m.position.y,P.pos.z-m.position.z);
     if(dist0<4.4){
@@ -10651,7 +10649,7 @@ function updateCollectibles(dt){ const P=Player; const now=performance.now()*0.0
       m.position.y=idleY;
     }
     const dist=Math.hypot(P.pos.x-m.position.x,(P.pos.y+0.8)-m.position.y,P.pos.z-m.position.z);
-    if(dist<1.3){ c.got=true; c.collected=true; m.visible=false;
+    if(dist<1.3){ if(c.kind==='lumen')Particles.spawn(m.position.x,m.position.y,m.position.z,0xffdd75,6,{spd:2,size:.065,life:.42,grav:-3});c.got=true; c.collected=true; m.visible=false;
       if(c.kind==='mask'){ Player.masks=Math.min(Player.masks+1,3); Game.badge('BONE MASK!');
         if(Audio2.maskPickup) Audio2.maskPickup(); if(typeof updateMaskHud==='function') updateMaskHud();
         if(Player.masks>=3){ Player.maskInvincible=true; Player.maskInvincibleTimer=5.0; Game.badge('GOLDEN SHIELD!'); } }
@@ -10740,13 +10738,13 @@ function updateCamera(dt){ const P=Player;
 }
 /* Level challenges: three goals per level, one star each. Stars are kept across runs, so different
    runs can earn different stars (a careful run for apples, a fast one for the clock). */
-const GOALS={'1-1':{par:215}};
+const GOALS={'1-1':{paws:3}};
 function levelGoals(idx){ const L=LEVELS[idx], G=L&&GOALS[(L.name||"").slice(0,3)]; if(!G) return null;
   const relicN=()=>World.collectibles.filter(c=>c.kind==='relic').length, apT=g=>idx===0?Math.ceil(g.totalLumens*.75):g.totalLumens-relicN();
   return [
     {label:idx===0?'Collect '+apT(Game)+' apples':'Collect every apple', check:g=>g.lumens>=apT(g), status:g=>g.lumens+' / '+apT(g)},
     {label:'Find the golden apple', check:g=>g.relics>0, status:g=>g.relics>0?'Found':'Hidden'},
-    {label:'Finish under '+fmtTime(G.par), check:g=>g.time<=G.par, status:g=>fmtTime(g.time)} ]; }
+    {label:'Collect 3 golden paws',check:g=>(window.Valley?.count||0)>=G.paws,status:g=>(window.Valley?.count||0)+' / '+G.paws} ]; }
 function showGoalCard(idx){ let el=$('goalCard'); if(!el){ el=document.createElement('div'); el.id='goalCard'; document.body.appendChild(el);
     const st=document.createElement('style'); st.textContent=
     '#goalCard{position:fixed;left:50%;right:auto;top:calc(env(safe-area-inset-top,0px) + 62px);transform:translate(-50%,-12px);max-width:min(78vw,420px);opacity:0;transition:.45s;z-index:40;pointer-events:none;background:rgba(34,12,40,.66);backdrop-filter:blur(8px);border-radius:16px;padding:14px 18px;color:#fff;font-weight:800;min-width:240px;box-shadow:0 10px 30px rgba(0,0,0,.35)}'+
@@ -10792,7 +10790,6 @@ function loop(){ requestAnimationFrame(loop);
       Player.updateAnim(dt); updateCamera(dt);
       const depth=-Player.pos.z;
       while(Game.hintShown<Game.hintQueue.length && depth>Game.hintQueue[Game.hintShown][0]){ Game.hint(Game.hintQueue[Game.hintShown][1]); Game.hintShown++; }
-      $('timer').textContent=fmtTime(Game.time);
       if(World.goal && Player.pos.z<=World.goal.z+1.2 && (!World.boss || World.boss.defeated) && !(window.RR_arenaBlocks&&RR_arenaBlocks()) && (!World.goal.mesh || (Math.abs(Player.pos.x-World.goal.mesh.position.x)<7 && Math.abs(Player.pos.y-World.goal.mesh.position.y)<8))) Game.win();
     }
   } else if(Game.state==='intro'){ Player.updateAnim(dt); updateDecos(dt); updateBackground(dt); updateFlyover(dt); }
@@ -10824,7 +10821,7 @@ function buildLevelGrid(){ const tot = campaignTotals(); save.unlocked=LEVELS.le
     const best=save.best['L'+i];
     const card=document.createElement('div'); card.className='levelCard';
     const relic=best&&best.relic?'🍎':'';
-    const time=best&&best.time?('<br>'+fmtTime(best.time)):'';
+    const time='';
     card.innerHTML=`<div class="num">${i+1}</div>
       <div class="meta"><b>${L.name}</b><span>${L.sub} · ${L.world}</span></div>
       <div class="best">${best?('★'.repeat(best.stars)+'☆'.repeat(3-best.stars)+' '+relic+time+'<br>'+best.score+' pts'):'TEST'}</div>`;
@@ -14696,6 +14693,80 @@ window.valleyArt=function(){
  };
  V.tick(0)
 };
+buildLevel_1_3_WaterfallChase=function(L){
+ const T=THREE,{sin,PI}=Math, V={water:[]};
+ const mesh=(geo,mat,x,y,d)=>{let o=new T.Mesh(geo,mat);o.position.set(x,y,-d);o.userData.rr44=true;return o};
+  function flow(x,y,d,w,h,fall=false,angle=0){
+  const c=document.createElement('canvas');c.width=c.height=256;const g=c.getContext('2d');
+  let grad=g.createLinearGradient(0,0,256,0);grad.addColorStop(0,'#167d93');grad.addColorStop(.4,fall?'#97f6ff':'#33bdbd');grad.addColorStop(1,'#167d93');g.fillStyle=grad;g.fillRect(0,0,256,256);
+  for(let i=0;i<145;i++){
+   const u=(i*103)%256,v=i*157%256;
+   g.fillStyle=i%3?'#f1fff877':'#f1ffffca';
+   for(let k of [-256,0]){
+    g.beginPath();g.ellipse(u+(fall?0:k),v+(fall?k:0),fall?.6+i%4:3+i%23,fall?12+i%72:.5+i%2,fall?0:.04*sin(i),0,PI*2);g.fill()
+   }
+  }
+  const t=new T.CanvasTexture(c);t.wrapS=t.wrapT=T.RepeatWrapping;t.repeat.set(w/7,h/9);t.encoding=T.sRGBEncoding;
+  const m=new T.MeshBasicMaterial({map:t,transparent:true,opacity:fall?.72:.89,side:T.DoubleSide,depthWrite:false});
+  const o=mesh(new T.PlaneGeometry(w,h),m,x,y,d);if(fall)o.rotation.y=angle;else o.rotation.x=-PI/2;
+  const clock={value:0};
+  m.onBeforeCompile=shader=>{
+   shader.uniforms.riverClock=clock;
+   shader.fragmentShader='uniform float riverClock;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
+    vec2 river=vUv;
+    float seconds=riverClock;
+    river.x+=.016*sin(12.*river.y+seconds*1.8+river.x*5.)+.011*cos(4.*river.y+seconds);
+    river.y+=.038*sin(12.*river.x+river.y*2.+seconds*1.4);
+    vec4 surfaceCol=mapTexelToLinear(texture2D(map,river));
+    float ripple=sin(32.*river.x+11.*river.y+seconds)*cos(28.*river.y-seconds+7.*sin(5.*river.x+seconds));
+    surfaceCol.rgb+=vec3(.092,.21,.18)*smoothstep(.69,.99,ripple);
+    diffuseColor*=surfaceCol;
+   `);
+  };
+  V.water.push({t,fall,m,d,clock,obj:o});return o
+ }
+
+ starter(L,556,[[6,'Follow the river to the broken dam.'],[48,'Hop across or wade through the shallows.'],[138,'Left through the falls for treasure. Right for the riverbank.'],[266,'Jump onto the red spring to reach the ridge.'],[373,'The old crossing crumbles underfoot. Keep moving!'],[465,'Follow the apples down to the gate.']]);
+ bonusZone(-10,560,13);
+ const lane=(a,b,x,y,w,n=0)=>{run(a,b,y,w,x);if(n)apples(x,a+3,x,b-3,y,n)};
+ lane(-8,32,0,0,14);apples(0,6,-3,29,0,6);
+ elevCrate('basic',2,16,0);elevCrate('mystery',3.75,16,0);
+ lane(32,59,-3,0,10,5);walker(-3,43,0,2);
+ lane(59,111,0,-1.2,16);
+ for(const [d,x] of [[63,-3],[74,-1],[85,2],[96,3],[107,1]]){
+  slab(d,x,0,6,7,TEX.stone);elevLumen(x,d,0)
+ }
+ flow(0,-.52,85,29,52);flow(9,5.5,85,22,13,true,-PI/2);
+ lane(111,155,0,0,19);addCheckpoint(121,0,0);
+ for(const s of [-1,1])apples(0,132,s*5,152,0,6);
+ lane(155,178,-5,0,7,4);
+ flow(-5,6,165,8,14,true);flow(-2.35,6,184,38,14,true,PI/2);
+ for(let i=0;i<3;i++){
+  const x=[-5,-7,-5][i],d=181+13*i;
+  branch(d,d+10,x,i+1,5.5);apples(x,d+2,x,d+8,i+1,3)
+ }
+ lane(220,244,-5,2,7);campaignRelic(-5,227,2);apples(-5,232,-5,241,2,3);
+ lane(155,195,5,0,8,7);walker(5,176,0,2);elevCrate('basic',7,187,0);
+ lane(198,244,5,1,8,8);walker(5,221,1,1.6);elevCrate('mystery',3,235,1);
+ lane(244,288,0,1,19);for(const s of [-1,1])apples(s*5,246,0,258,1,4);
+ addCheckpoint(262,0,1);apples(0,269,0,280,1,4);elevCrate('bounce',0,284,1);arc(0,284,292,1,5,4);
+ lane(288,320,0,5,12,6);elevCrate('basic',-3,304,5);elevCrate('basic',3,304,5);
+ branch(323,343,2.5,6,7);apples(2.5,326,2.5,340,6,4);
+ lane(346,389,0,6,14,7);walker(-2,356,6,2);addCheckpoint(370,0,6);
+ flow(0,1.3,420,44,65);flow(-10,8,407,23,15,true,PI/2);flow(10,8,437,17,15,true,-PI/2);
+ for(let i=0;i<5;i++){
+  const x=[0,-2,-1,2,1][i],d=396+i*12;
+  smallPlat(d,x,6,7.5,8,TEX.stone,0xffffff,'falling');elevLumen(x,d,6)
+ }
+ const stones=World.solids.filter(s=>s.kind==='falling').map(s=>[s,s.mesh.position.clone(),s.c.clone()]);
+ World.deltaRestore=()=>{for(const [s,p,c] of stones){Object.assign(s.data,{fall:false,timer:0,vy:0});s.mesh.position.copy(p);s.mesh.visible=true;s.c.copy(c);if(!World.solids.includes(s))World.solids.push(s)}};
+ lane(451,478,1,6,13,5);addCheckpoint(461,1,6);
+ lane(478,495,3,4,9,4);lane(495,513,0,2,10,4);lane(513,556,0,0,16,8);
+ for(let s of [-1,1]){elevCrate('mystery',s*4,528,0);flow(s*9.6,6,540,18,14,true,PI/2)}
+ finish(556,546,0);
+ World.deltaWater=(dtRiver)=>{for(const w of V.water){if(!w.obj.parent){World.root.add(w.obj);window.RR_bendArt?.(w.obj)}const dt=dtRiver;w.clock.value+=dt;w.t.offset.y+=dt*(w.fall?.8:.05);if(w.d===165)w.m.opacity=.68-.6*T.MathUtils.smoothstep(-Player.pos.z,154,163)}};
+};
+
 /* 1-2 TEST — canopy branches, chained vines, high/low split, arena */
 buildLevel_1_2_BouncewoodGrove=function(L){ const len=292;
   starter(L,len,[[6,'1-2 Bouncewood Grove — bounce up into the canopy!'],[42,'Branches are narrow — watch your footing.'],[68,'Chained vines: swing, land, swing again.'],[110,'Split path: high branches for apples, low ground is safer.'],[198,'A clearing… something is waiting.'],[234,'Two vines over the chasm!']]);
@@ -16094,7 +16165,7 @@ const BOSS_LEVELS=[{after:'1-3',key:'1-B',arena:'thornback',name:'1-B Thornback'
 (()=>{ const Bl=LEVELS.find(L=>L.name==='Baron Rustbite'); if(Bl){ Object.assign(Bl,{arena:'baron',kind:'arena',theme:'core',boss:false,sub:'Chapter 1 Finale'}); AUTHORED['Bar']=1; }
   const F=LEVELS.find(L=>L.name.startsWith('9-1')); if(F){ Object.assign(F,{arena:'rustfinal',kind:'arena',boss:false,sub:'Final Boss'}); AUTHORED['9-1']=1; } })();
 X.BOSS_LEVELS=BOSS_LEVELS;
-BOSS_LEVELS.forEach(B=>{ const src=LEVELS.find(L=>L.name.startsWith(B.after)); if(!src||LEVELS.some(L=>L.name===B.name)) return; const L=Object.assign({},src,{name:B.name,sub:B.sub,arena:B.arena,kind:'arena',focus:'arena'}); LEVELS.push(L); B.idx=LEVELS.length-1; AUTHORED[B.key]=1; });
+BOSS_LEVELS.forEach(B=>{ const src=LEVELS.find(L=>L.name.startsWith(B.after)); if(!src||LEVELS.some(L=>L.name===B.name)) return; const L=Object.assign({},src,{name:B.name,sub:B.sub,arena:B.arena,kind:'arena',focus:'arena'}); delete L.delta; LEVELS.push(L); B.idx=LEVELS.length-1; AUTHORED[B.key]=1; });
 const _bcl=buildCampaignLevel; buildCampaignLevel=function(idx,L){ if(L&&L.arena&&ARENAS[L.arena]){ ARENAS[L.arena].build(L); try{ if(window.rrArenaDecor) rrArenaDecor(L.arena); }catch(e){ console.warn('[arena decor]',e); } World.length=Math.max(World.length||0,95); return; } return _bcl.apply(this,arguments); };
 // level select: move each boss card right after its world's last level; Next goes world → boss → next world
 if(typeof buildLevelGrid==='function'){ const _blg=buildLevelGrid; buildLevelGrid=function(){ const r=_blg.apply(this,arguments); try{ const grid=$('levelGrid'); const cards=[...grid.querySelectorAll('button,.lvl,.levelCard,[data-idx]')];
@@ -18413,7 +18484,7 @@ ${bump?`{ vec3 w=abs(vLvN); w=w*w*w; w/=(w.x+w.y+w.z+1e-4); float e=.035;
   const _bl=buildLevel; buildLevel=function(idx){ try{ setMood(null); }catch(_){} cur=null; RR63.belts=[]; RR63.cleared=0;
     const r=_bl.apply(this,arguments); try{ dress(); }catch(e){ console.warn('[RR63]',e); } setTimeout(()=>{ try{ dress(); }catch(_){} },600);
     ART.on=false; const tok=++artTok;
-    try{ const L=LEVELS[idx]; if(idx!==0&&L&&!L.graybox&&!L.arena&&!L.boss&&/^[1-8]-[1-3]$/.test(L.name.slice(0,3))&&!RR63.noArt) artLoad(L.name.slice(0,3),(sc,man)=>{ if(sc&&tok===artTok) try{ artApply(sc,man); }catch(e){ console.warn('[RR63] art',e); } }); }catch(_){}
+    try{ const L=LEVELS[idx]; if(idx!==0&&L&&!L.delta&&!L.graybox&&!L.arena&&!L.boss&&/^[1-8]-[1-3]$/.test(L.name.slice(0,3))&&!RR63.noArt) artLoad(L.name.slice(0,3),(sc,man)=>{ if(sc&&tok===artTok) try{ artApply(sc,man); }catch(e){ console.warn('[RR63] art',e); } }); }catch(_){}
     try{ const L=LEVELS[idx]; pending=(L&&!L.arena&&!L.boss&&MOOD[L.name.slice(0,3)])||null; }catch(_){ pending=null; } return r; };
   let gt=0; const _uc=updateCamera; updateCamera=function(dt){ const r=_uc.apply(this,arguments); gt+=dt||0; try{ const B=window.RR44&&RR44.POST&&RR44.POST.bloom; if(B){ if(!B.rr63b) B.rr63b=[B.strength,B.threshold]; const th=theme(), bright=th==='frost'||th==='sky'; /* snow and cloud whites sit above the bloom threshold and washed the whole screen out */ B.strength=bright?B.rr63b[0]*.55:B.rr63b[0]; B.threshold=bright?Math.max(B.rr63b[1],.96):B.rr63b[1]; } }catch(_){} if(RR63.belts.length&&dt) RR63.belts.forEach(b=>{ b.t.offset.y-=dt*b.spd/2.4; b.rolls.forEach(c=>c.rotation.x+=dt*b.spd/.3); }); if(gt>.5){ gt=0; try{ groundEnemies(); }catch(_){} }
     if(Game.state==='play'){ try{ if(pending){ cur=pending; pending=null; saved=null; setMood(cur); sig=moodSig(); } else if(cur&&gt===0&&moodSig()!==sig){ setMood(cur); sig=moodSig(); } }catch(_){} }
@@ -18665,7 +18736,6 @@ body.rr64 #btnJump.pressed{box-shadow:0 1px 0 #a8580c,0 0 0 6px rgba(255,214,90,
     if(tl) out.push('<div class="'+(Game.lumens>=tl?'ok':'')+'">'+ICON.apple+(Game.lumens||0)+' / '+tl+'</div>');
     const cr=(World.crates||[]); const tc=Game.totalCrates||cr.filter(c=>c.type!=='checkpoint').length; if(tc) out.push('<div class="'+(Game.crates>=tc?'ok':'')+'">'+ICON.crate+(Game.crates||0)+' / '+tc+'</div>');
     if(tr) out.push('<div class="'+((Game.relics||Game.relic)?'ok':'')+'">'+ICON.apple.replace('fill="#ff4a3a"','fill="#ffc83a"')+((Game.relics||Game.relic)?'✓':'0 / 1')+'</div>');
-    const g=(typeof GOALS!=='undefined')&&GOALS&&GOALS[keyOf(LEVELS[Game.levelIdx]||{name:''})]; if(g&&g.par) out.push('<div>'+ICON.clock+'Par '+fmt(g.par)+'</div>');
     return out.join(''); }
   const fmt=s=>{ s=Math.max(0,s|0); return Math.floor(s/60)+':'+String(s%60).padStart(2,'0'); };
   function buildPause(){ const L=layer('pause','r64pause'); if(!L) return;
@@ -18699,10 +18769,10 @@ body.rr64 #btnJump.pressed{box-shadow:0 1px 0 #a8580c,0 0 0 6px rgba(255,214,90,
     H=el('div',''); H.id='r64hud';
     H.innerHTML='<div class="grp L"><div class="pill hearts"></div><div class="pill small lives"><span class="paw">'+ICON.paw+'</span><span class="n">3</span></div></div>'+
       '<div class="grp R"><div class="pill apples">'+'<svg viewBox="0 0 32 32" aria-hidden="true"><path fill="#ffdd86" d="M15 12 12 2h3l3 9z"/><path fill="#8bf258" d="M17 9Q17 1 28 2Q26 10 17 9"/><path fill="#e62148" stroke="#ff9080" stroke-width="1.4" d="M16 11C0 2-1 25 11 29Q16 27 21 29C33 25 32 2 16 11"/><ellipse fill="#ff6560" cx="13" cy="17" rx="7" ry="6"/><path d="M8 17Q9 12 13 13" stroke="white" stroke-width="2.7" stroke-linecap="round" fill="none"/></svg>'+'<span class="n">0</span></div><div class="pill crates">'+'<svg viewBox="0 0 32 32" aria-hidden="true"><rect x="3" y="4" width="26" height="24" rx="3" fill="#9f4827" stroke="#ffce70" stroke-width="2.4"/><path stroke="#ffac39" stroke-width="4" d="m5 6 22 20M27 6 5 26"/><path fill="none" stroke="#ffdb89" stroke-width="1.4" d="M6 5h21L4 25"/><circle cx="16" cy="16" r="2.6" fill="#ffedbc"/></svg>'+'<span class="n">0</span></div><button class="pbtn" aria-label="Pause">'+ICON.pause+'</button></div>'+
-      '<div class="combo"><span class="n">x2</span><i><b></b></i></div><div class="pill timer">'+ICON.clock+'<span class="n">0:00</span></div>';
+      '<div class="combo"><span class="n">x2</span><i><b></b></i></div>';
     hud.appendChild(H); H.querySelector('.pbtn').addEventListener('click',e=>{ e.stopPropagation(); click('pauseBtn'); });
-    H.q={hearts:H.querySelector('.hearts'),lives:H.querySelector('.lives .n'),apples:H.querySelector('.apples .n'),crates:H.querySelector('.crates .n'),combo:H.querySelector('.combo'),comboN:H.querySelector('.combo .n'),comboB:H.querySelector('.combo i b'),timer:H.querySelector('.timer'),timerN:H.querySelector('.timer .n')};
-    H.trail=el('div','valleyTrack','<span></span>'+ICON.paw+ICON.paw+ICON.paw+'<i></i>');H.q.timer.appendChild(H.trail);H.last={}; }
+    H.q={hearts:H.querySelector('.hearts'),lives:H.querySelector('.lives .n'),apples:H.querySelector('.apples .n'),crates:H.querySelector('.crates .n'),combo:H.querySelector('.combo'),comboN:H.querySelector('.combo .n'),comboB:H.querySelector('.combo i b')};
+    H.trail=el('div','valleyTrack','<span></span>'+ICON.paw+ICON.paw+ICON.paw+'<i></i>');H.appendChild(H.trail);H.last={}; }
   function hudTick(){ if(!H) return; const q=H.q, g=Game;
     const v=g.levelIdx===0&&window.Valley;
     H.trail.hidden=!v||!!document.querySelector('#hint.show');
@@ -18721,11 +18791,8 @@ body.rr64 #btnJump.pressed{box-shadow:0 1px 0 #a8580c,0 0 0 6px rgba(255,214,90,
     const cb=$('combo'), on=cb&&cb.style.display!=='none'&&getComputedStyle(cb).display!=='none';
     if(on){ const t=($('comboN')||{}).textContent||''; put('combo',q.comboN,t); const m=$('comboMeter'); if(m) q.comboB.style.width=m.style.width; }
     q.combo.classList.toggle('on',!!on);
-    // timer only when the stage has a time goal (par); boss fights hide it (their bar takes the top centre)
-    const Lv=LEVELS[g.levelIdx]||{name:''}, goal=(typeof GOALS!=='undefined')&&GOALS&&GOALS[keyOf(Lv)], par=goal&&goal.par;
     const boss=$('bossbar')&&$('bossbar').style.display!=='none'; document.body.classList.toggle('r64boss',!!boss);
-    if(par){ const tt=(($('timer')||{}).textContent||'0:00'); put('timer',q.timerN,tt+' / '+fmt(par)); const secs=tt.split(':').reduce((a,b)=>a*60+(+b||0),0); q.timer.classList.toggle('over',secs>par); }
-    q.timer.classList.toggle('on',!!par); }
+  }
 
   /* ---------- TOUCH ---------- */
   function buildTouch(){ const J=$('btnJump'), Sp=$('btnSpin'), Sl=$('btnSlide'); if(!J||J.dataset.r64) return;
@@ -19381,6 +19448,34 @@ function terrainPass(L,theme,terrain,bins,add){
  const tag=window.WorldPass={stage,theme,paths:0,props:0};
  function put(n,x,y,d,k,a=0){if(!Number.isFinite(y)||!models[n])return;add(n,x,y,-d,k,a);tag.props++}
  
+ if(L.delta){
+  function rock(x,y,d,w,h,deep,i){
+   const m=new T.Matrix4().makeScale(w,h,deep);m.setPosition(x,y,-d);
+   (bins[i%2?'Basalt':'Outcrop']??=[]).push(m);tag.props++
+  }
+  function cataract(x,d,width,top){
+   const s=Math.sign(x),n=Math.ceil(width/4);
+   for(let i=0;i<=n;i++){
+    const z=d-width/2+i*width/n;
+    rock(x+s*3.8,-3,z,3.86,top+3.4,3.7,i);
+    rock(x+s*8,-4,z,4.8,top+7+2*Math.cos(i),4.9,i+1);
+    put(i%2?'Birdnest':'RiverPalm',x+s*2.7,top,z,1.3,z);
+    if(!i||i===n)rock(x+s*.9,-3,z,1.88,top+4,2.4,i)
+   }
+  }
+  cataract(9,85,22,12);cataract(-10,407,23,16);cataract(10,437,17,16);
+  for(const s of [-1,1])cataract(s*9.6,540,18,13);
+  for(let i=0;i<=8;i++){
+   rock(-12.6,-3,165+i*5,3.1,18+Math.sin(i)*2,4,i);
+   rock(-1,-3,165+i*5,1.36,16+.8*Math.cos(i),4,i);
+   put('Birdnest',-1,12.7,165+i*5,1.68,i);
+  }
+  for(let i=0;i<4;i++){
+   rock(-5.7,8.8,167+5*i,5.4,5.2,4,i);
+   put('RiverPalm',-6,13.47,168+i*5,1.24,i)
+  }
+  rock(-9.9,-3,166,1.9,17,3,1);
+ }
  const night=[1,3,4,6,7,8].includes(id);
  const ground=World.root;
  ground.traverse(o=>{
@@ -19683,22 +19778,129 @@ function swap(g,key,size){
  const model=models[key].clone();model.scale.setScalar(size);model.castShadow=true;model.receiveShadow=true;
  g.children.forEach(c=>c.visible=false);g.userData.atlas=true;g.userData.rr44Skinned=true;g.add(model)
 }
+const pawModels=window.PawArt={};
+let pawReady=false,pawState=null;
+new T.GLTFLoader().load('assets/atlas/Pawprint.glb',({scene:art})=>{
+ art.traverse(o=>{
+  if(!o.isMesh)return;
+  o.material=o.material.clone();o.material.map.anisotropy=4;
+  o.material.userData.rr44=o.userData.rr44=true;
+  o.material.roughness=/Apple|Gem/.test(o.name)?.24:.73;
+  o.castShadow=o.receiveShadow=true; pawModels[o.name]=o;
+ });
+ pawReady=true;if(stage>=0)dressPaws()
+},undefined,e=>console.warn('Pawprint unavailable',e));
+function clearPaws(){
+ if(!pawState)return;
+ for(const o of pawState.fruit){o.parent?.remove(o);o.dispose()}
+ for(const e of crateChunkEffects)if(e.mesh?.userData.shard)e.mesh.material.dispose();
+ pawState=null
+}
+window.pawShard=t=>{
+ if(!pawReady||!['basic','mystery'].includes(t))return;
+ const m=pawModels.Splinter.clone();m.material=m.material.clone();m.userData.shard=true;return m
+};
+function piece(p,key,y=0){
+ const m=pawModels[key].clone();m.position.y=y;p.add(m);window.RR_bendArt?.(m);return m
+}
+const hiddenStone=new T.MeshBasicMaterial({visible:false});
+hiddenStone.userData.rr44=true;
+function crackLayer(){
+ const c=document.createElement('canvas');c.width=c.height=256;
+ const g=c.getContext('2d');
+ for(const [w,col] of [[8,'#52241e'],[4,'#ff6014'],[2,'#ffed82']]){
+  g.lineWidth=w;g.strokeStyle=col;
+  for(let i=0;i<6;i++){
+   g.save();g.translate(128,128);g.rotate(1.047*i+.16);
+   g.beginPath();g.moveTo(0,0);
+   for(let j=1;j<=9;j++){const y=Math.sin(4*j+i)*10;g.lineTo(15*j,y);if(j===4||j===6){g.lineTo(15*j+22,y+24);g.moveTo(15*j,y)}}
+   g.stroke();g.restore()
+  }
+ }
+ const m=new T.MeshBasicMaterial({map:new T.CanvasTexture(c),transparent:true,depthWrite:false});
+ m.userData.rr44=true;return m
+}
+const cracks=crackLayer(),surface=new T.PlaneGeometry(1,1).rotateX(-Math.PI/2);
+function dressPaws(){
+ if(pawState)return;
+ const a=pawState={pads:[],flags:[],stones:[],fruit:[]};
+ for(const c of World.crates){
+  if(!['basic','mystery','checkpoint','bounce'].includes(c.type)||c.broken)continue;
+  const p=c.mesh;p.clear();p.userData.rr44Skinned=true;
+  if(c.type==='bounce'){
+   piece(p,'SpringFoot',-.35);
+   a.pads.push({c,coil:piece(p,'SpringCoil',-.35),top:piece(p,'SpringCushion',-.35)})
+  }else if(c.type==='checkpoint'){
+   const flag=new T.Group();p.add(flag);flag.position.y=-.8;
+   piece(flag,'Beacon');const cloth=piece(flag,'Pennon'),gem=piece(flag,'SeaGem',2.81);gem.position.x=-.433;
+   a.flags.push({c,flag,cloth,gem,open:0,saved:false})
+  }else piece(p,c.type==='basic'?'PawCrate':'MysteryChest')
+ }
+ for(const s of World.solids){
+  if(s.kind!=='falling'||!s.mesh)continue;
+  const p=s.mesh;p.children.forEach(o=>o.visible=false);if(p.isMesh)p.material=hiddenStone;
+  const stone=piece(p,'BrinkStone',s.h.y/p.scale.y);
+  stone.scale.copy(s.h).multiplyScalar(2).divide(p.scale);
+  const lines=new T.Mesh(surface,cracks);lines.position.y=.014/stone.scale.y;stone.add(lines);
+  window.RR_bendArt?.(lines);a.stones.push({s,lines})
+ }
+ for(const key of ['OrchardApple','SunApple']){
+  const o=pawModels[key],m=new T.InstancedMesh(o.geometry,o.material,World.collectibles.length+128);
+  m.count=0;m.name=key;m.instanceMatrix.setUsage(T.DynamicDrawUsage);m.frustumCulled=false;m.receiveShadow=true;
+  World.root.add(m);a.fruit.push(m);window.RR_bendArt?.(m)
+ }
+ tickPaws(0)
+}
+const fruitMatrix=new T.Matrix4(),fruitSize=new T.Vector3();
+function tickPaws(dt){
+ const a=pawState;
+ for(const m of a.fruit)m.count=0;
+ for(const c of World.collectibles){
+  if(c.got||c.collected||(c.kind!=='lumen'&&c.kind!=='relic'))continue;
+  const o=c.mesh;if(!o.userData.paw){o.clear();o.userData.paw=o.userData.rr44Skinned=true}
+  if(!o.visible||Math.abs(o.position.z-Player.pos.z)>95)continue;
+  const rare=c.kind==='relic',m=a.fruit[+rare];o.updateMatrix();
+  if(m.count<m.instanceMatrix.count)m.setMatrixAt(m.count++,fruitMatrix.copy(o.matrix).scale(fruitSize.setScalar(rare?1.55:1.16)))
+ }
+ for(const m of a.fruit){m.visible=m.count>0;m.instanceMatrix.needsUpdate=true}
+ for(const {c,coil,top} of a.pads){
+  const k=Math.min(1,(c.userData?.bounceT||0)*5);
+  coil.scale.y=1-.56*k;coil.position.y=-.35+.078*k;top.position.y=-.35-.23*k
+ }
+ for(const f of a.flags){
+  const {c,flag,cloth,gem}=f;
+  if(c.broken&&!f.saved){
+   f.saved=true;World.root.add(flag);flag.position.copy(c.mesh.position);flag.position.y-=.8;
+   flag.position.x+=flag.position.x>0?1:-1;
+   Particles.spawn(flag.position.x,flag.position.y+2,flag.position.z,0x59ffe1,16,{spd:3,life:.65})
+  }
+  if(f.saved)f.open=Math.min(1,f.open+dt*2.6);
+  const sx=1-.36*(1-f.open)**3;
+  cloth.scale.x=sx;cloth.position.x=-.291*(1-sx);cloth.rotation.y=.09*Math.sin(5*Game.time+c.mesh.position.z);
+  gem.rotation.y+=dt*2
+ }
+ for(const {s,lines} of a.stones){
+  const k=Math.min(1,s.data.timer/.55);lines.visible=k>0;lines.scale.setScalar(k)
+ }
+}
+
 function replaceItems(){
+ if(pawReady){dressPaws();return;}
  for(const c of World.collectibles)if(!c.got&&!c.collected&&['lumen','relic'].includes(c.kind))swap(c.mesh,c.kind==='relic'?'Sunfruit':'Apple',c.kind==='relic'?1.35:1.07);
  for(const c of World.crates)if(c.type==='basic'&&!c.broken&&!c.mesh.userData.brk)swap(c.mesh,'TrailCrate',1.3)
 }
 const build=buildLevel;
 const clear=World.clear;
 World.clear=function(){
- window.WorldPass=null;window.Valley?.clearLights?.();window.Valley=null;stage=-1;if(air)scene.remove(air,shade);if(batch.parent)batch.parent.remove(batch);
+ World.deltaWater=null;World.deltaRestore=null;clearPaws();window.WorldPass=null;window.Valley?.clearLights?.();window.Valley=null;stage=-1;if(air)scene.remove(air,shade);if(batch.parent)batch.parent.remove(batch);
  for(const m of batch.children.slice()){batch.remove(m);m.dispose()}
  return clear.apply(this,arguments)
 };
-buildLevel=function(idx){const out=build.apply(this,arguments);stage=idx;if(idx>0&&!expanded)requestWorlds();if(ready&&(idx===0||expanded))dress();return out};
+buildLevel=function(idx){const out=build.apply(this,arguments);stage=idx;if(idx>0&&!expanded)requestWorlds();if(ready&&(idx===0||expanded))dress();if(pawReady)dressPaws();return out};
 let elapsed=0;
 const update=updateCamera;
 updateCamera=function(dt){
- const v=update.apply(this,arguments);if(stage===0&&window.Valley?.tick)Valley.tick(dt||.016);if(ready&&stage>=0){
+ const v=update.apply(this,arguments);if(World.deltaWater)World.deltaWater(dt||0);if(pawState)tickPaws(dt||0);if(stage===0&&window.Valley?.tick)Valley.tick(dt||.016);if(ready&&stage>=0){
   elapsed+=dt||.016;if(elapsed>.16){refresh();elapsed=0}
   if(Game.state==='complete'){
     if(air)air.count=0;const p=Player.group.position;
