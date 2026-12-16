@@ -20216,6 +20216,65 @@ body.emberWin #complete.r64on{background:linear-gradient(90deg,transparent 31%,#
 body.emberWin #complete .r64res .card{left:71%;width:min(54vw,535px);padding:clamp(10px,2.3vh,22px)}
 body.emberWin #complete .lines div{gap:5px;align-items:center}body.emberWin #complete .lines b{text-align:right}body.emberWin #complete .lines div:nth-child(2){grid-column:1/-1}body.emberWin #complete .acts .r64b{font-size:clamp(12px,2vw,17px);padding:.55em .8em}
 }
-</style></body>
+</style><style id="rr-menu-refresh">
+body.rr64 .r64home .col{left:calc(env(safe-area-inset-left) + 5vw);width:min(39vw,390px);gap:clamp(6px,1.8vh,15px);align-items:stretch}
+body.rr64 .r64home::before{background:linear-gradient(90deg,#10132a 0%,#10132ae8 22%,#10132a80 43%,transparent 66%),linear-gradient(0deg,#10132a77,transparent 30%)}
+body.rr64 .r64home .r64logo{font-size:clamp(34px,13vh,96px);margin:0;transform:rotate(-3deg)}
+body.rr64 .r64home .r64sub{margin:4px 0 8px;justify-content:flex-start;letter-spacing:.14em}
+body.rr64 .r64home .play,body.rr64 .r64home .stage{width:100%;margin:0;border-radius:14px;min-height:44px}
+body.rr64 .r64home .minis{margin:0;gap:10px}
+body.rr64 .r64home .r64mini{flex:1;flex-direction:row;justify-content:center;min-height:44px;border:1px solid #b5d5e85c;border-radius:12px;background:#18283edb;gap:8px}
+body.rr64 .r64home .r64mini svg{width:22px;height:22px}
+body.rr64 .r64cards{justify-content:safe center;gap:14px;padding:9px 9px 12px;touch-action:pan-x;overscroll-behavior-x:contain}
+body.rr64 .r64card{width:clamp(126px,23vw,260px);border-radius:14px;border-width:2px;scroll-snap-align:center}
+body.rr64 .r64card .img{border-radius:11px 11px 0 0;background-position:center}
+body.rr64 .r64card .txt{padding:8px 6px}
+body.rr64 .r64stages .reset{opacity:.85}
+body.rr64 #settings{background:radial-gradient(ellipse at 75% 0%,#29465b,#10132a 75%)!important;padding:calc(env(safe-area-inset-top) + 8px) calc(env(safe-area-inset-right) + 12px) calc(env(safe-area-inset-bottom) + 8px) calc(env(safe-area-inset-left) + 12px)}
+body.rr64 #settings .panel{width:min(900px,100%)!important;max-height:100%;overflow:auto;touch-action:pan-y;display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 14px;padding:clamp(10px,3vh,24px)!important;border:1px solid #91d8d6!important;border-radius:18px!important;background:#141d35f5!important}
+body.rr64 #settings .panel h2,body.rr64 #settings .panel .row{grid-column:1/-1;margin:0!important}
+body.rr64 #settings .setting{grid-column:auto!important;min-height:44px;padding:7px 10px!important;margin:0!important;background:#22344b;border:1px solid #ffffff20;border-radius:10px;gap:8px;text-align:left}
+body.rr64 #settings .setting label{font-size:clamp(12px,3.2vh,16px)}
+body.rr64 #settings input[type=range]{width:min(40%,150px);touch-action:pan-x}
+body.rr64 #settings select{max-width:52%;min-width:0;font-size:12px!important}
+body.rr64 #settings .toggle{flex:none}
+body.rr64 #settings .btn:focus-visible,body.rr64 #settings .toggle:focus-visible{outline:3px solid #ffe28a;outline-offset:2px}
+#rotate.show{z-index:2147483647!important;background:radial-gradient(ellipse at 50% 30%,#28465c,#10132a 70%);color:#fff4df}
+#rotate .ph{font-size:56px}
+@media(max-height:350px){body.rr64 .r64home .r64logo{font-size:11vh}body.rr64 .r64home .r64sub{margin:0}body.rr64 .r64home .col{gap:5px}body.rr64 #settings .setting{min-height:36px}}
+@media(orientation:portrait){body.rr64 #settings .panel{grid-template-columns:1fr}}
+</style>
+<script id="rr-menu-refresh-js">
+(function(){
+ const rotate=document.getElementById('rotate');
+ const mobile=()=>matchMedia('(pointer:coarse)').matches && Math.min(innerWidth,innerHeight)<700;
+ function sync(){
+  const blocked=mobile()&&innerHeight>innerWidth;
+  if(blocked&&Game.state==='play') Game.togglePause();
+  rotate.classList.toggle('show',blocked);
+  rotate.setAttribute('aria-hidden',String(!blocked));
+ }
+ const original=checkOrientation;
+ checkOrientation=function(){original();sync();};
+ addEventListener('resize',sync);addEventListener('orientationchange',sync);
+ const show=Game.showScreen.bind(Game);
+ Game.showScreen=function(id){const result=show(id);sync();return result;};
+ rotate.setAttribute('role','alert');
+ rotate.querySelector('b').textContent='Turn your phone sideways';
+ rotate.lastElementChild.textContent='Rumble Run is designed for landscape play.';
+ document.querySelectorAll('#settings .setting').forEach(row=>{
+  const label=row.querySelector('label'), control=row.querySelector('input,select,.toggle');
+  if(!label||!control)return;
+  label.htmlFor=control.id;
+  if(control.classList.contains('toggle')){
+   control.tabIndex=0;control.setAttribute('role','switch');control.setAttribute('aria-label',label.textContent);
+   const update=()=>control.setAttribute('aria-checked',String(control.classList.contains('on')));
+   new MutationObserver(update).observe(control,{attributes:true,attributeFilter:['class']});update();
+   control.addEventListener('keydown',e=>{if(e.key===' '||e.key==='Enter'){e.preventDefault();control.click();}});
+  }
+ });
+ sync();
+})();
+</script>
+</body>
 </html>
-
