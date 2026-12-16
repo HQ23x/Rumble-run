@@ -20145,7 +20145,7 @@ new T.GLTFLoader().load('assets/atlas/Trail.glb',({scene:art})=>{
 
 </script>
 <style>
-.r64home{background-image:url(assets/atlas/Trailhead.jpg);background-position:69% 50%}
+.r64home{background-image:url(assets/atlas/LumenTrail.webp);background-position:69% 50%}
 .r64home::before{background:linear-gradient(90deg,#100f2bf5 0%,#1c113eaa 29%,transparent 59%),linear-gradient(0deg,#160a2866,transparent 24%)}
 .r64home .r64logo span:first-child{color:#fff9df}
 .r64home .r64logo span:last-child{color:#ffcd35}
@@ -20277,20 +20277,26 @@ body.rr64 #settings .btn:focus-visible,body.rr64 #settings .toggle:focus-visible
 })();
 </script>
 <style id="trailhead-home">
-body.rr64 #menu .r64home{background:#163541 url("assets/atlas/Trailhead.jpg") 65% 30%/cover no-repeat!important}
-body.rr64 #menu .r64home:before{background:linear-gradient(105deg,#10112ec9,transparent 62%),linear-gradient(transparent 65%,#13142b88)}
-body.rr64 #menu .r64home .col{inset:0;width:100%;align-items:center;justify-content:center;padding-right:44%;box-sizing:border-box;gap:4vh}
-body.rr64 #menu .r64logo{font-size:min(12vw,21vh,172px);transform:rotate(-7deg) skew(-6deg);width:max-content}
+body.rr64 #menu .r64home{background:#001c18 url("assets/atlas/LumenTrail.webp") 53% center/cover no-repeat!important}
+body.rr64 #menu .r64home:before{background:linear-gradient(90deg,#00171145,transparent 44%)}
+@media(min-aspect-ratio:2198/1000){
+body.rr64 #menu .r64home{background-size:auto 100%!important;background-position:right center!important}
+body.rr64 #menu .r64home:before{background:linear-gradient(90deg,#001c18 max(0px,100vw - 220vh),transparent calc(100vw - 182vh))}
+}
+body.rr64 #menu .r64home .col{inset:0 auto 0 max(2vw,var(--sl));width:min(33vw,72vh);align-items:center;justify-content:center;gap:clamp(8px,2.6vh,32px);box-sizing:border-box;padding-bottom:var(--sb)}
+body.rr64 #menu .r64logo{font-size:min(9vw,17vh,160px);transform:rotate(-6deg) skew(-5deg);width:max-content}
 body.rr64 #menu .r64logo .paw{left:1%}
 body.rr64 #menu .r64logo:after{right:0}
-body.rr64 #menu .r64sub{background:#073842;color:#99ffdf;border:2px solid #60dfbf;padding:.35em 1.25em;transform:rotate(-5deg);border-radius:2em;margin:0;font-size:min(2.3vw,3.8vh,26px);box-shadow:0 4px #11213c}
-#menu .r64sub:before,#menu .r64sub:after{display:none}
-#menu .trailActions{display:flex;gap:1.4vw;margin-top:3vh;align-items:center}
-body.rr64 #menu .trailActions .r64b{border-radius:99px;width:22vw;max-width:310px;padding:0;height:clamp(44px,13vh,90px);font-size:min(2.45vw,5vh,34px);box-shadow:0 5px #101331,0 9px 16px #11142b66}
-body.rr64 #menu .trailActions .play{font-size:min(3.6vw,7vh,50px);box-shadow:0 5px #aa461a,0 8px #251634}
-body.rr64 #menu .minis{position:absolute;right:calc(2vw + var(--sr));top:calc(3vh + var(--st));flex-direction:column}
-body.rr64 #menu .r64mini{border:2px solid #ffedc2;border-radius:50%;font-size:0;gap:0;width:clamp(44px,7vw,68px);aspect-ratio:1;flex:none;box-shadow:0 4px #141534}
+body.rr64 #menu .r64sub{color:#fff1bf;justify-content:center;margin:0;font-size:min(1.9vw,3.6vh,26px);text-shadow:0 2px 4px #00130a}
+#menu .r64sub:before,#menu .r64sub:after{background:linear-gradient(90deg,transparent,#ffcd56);height:2px}
+#menu .r64sub:after{transform:rotate(180deg)}
+#menu .trailActions{display:grid;gap:clamp(10px,3vh,26px);margin:1vh 0;width:88%;max-width:440px}
+body.rr64 #menu .trailActions .r64b{border-radius:15px;width:100%;padding:0;height:clamp(44px,11vh,82px);font-size:min(2.7vw,5vh,34px);background:linear-gradient(#13776c,#04423f);border:2px solid #ffde92;box-shadow:0 4px #05221b,0 6px 10px #00161299}
+body.rr64 #menu .trailActions .play{height:clamp(44px,13vh,100px);background:linear-gradient(#ffef91,#ffbb23 55%,#ff991c);border-color:#fff1ad;font-size:min(3.6vw,7vh,50px);box-shadow:0 5px #aa461a,0 8px 12px #00161299}
+body.rr64 #menu .minis{gap:2vw}
+body.rr64 #menu .r64mini{border:2px solid #efd28c;background:#033634db;border-radius:50%;font-size:0;gap:0;width:clamp(44px,11vh,66px);aspect-ratio:1;flex:none;box-shadow:0 3px #001f1b;color:#fff2c8}
 body.rr64 #menu .r64mini svg{width:56%;height:56%}
+@media(max-height:360px){body.rr64 #menu .r64logo{font-size:14vh}body.rr64 #menu .r64home .col{gap:6px}}
 </style>
 </body>
 </html>
