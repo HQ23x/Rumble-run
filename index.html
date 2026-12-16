@@ -11771,10 +11771,10 @@ function lin(c){ return (c&&c.isColor?c.clone():new THREE.Color(c)).convertSRGBT
    THEMES — lighting, fog, sky and background recipe per world
    ===================================================================== */
 const THEMES={
-  jungle:{ sun:0xffedd0, sunI:2.6, hemiSky:0xa1d9ff, hemiGround:0x55416e, hemiI:.78, exp:.94, fogNear:17, fogFar:110,
+  jungle:{ sun:0xffedd0, sunI:2.6, hemiSky:0xa1d9ff, hemiGround:0x55416e, hemiI:.78, exp:.94, fogNear:24, fogFar:128,
     sky:{top:'#197cdd',hor:'#91dfef',bot:'#6f9a72',sun:'#ffe6b0',clouds:.6,stars:0}, sea:'mist', seaCol:0x78cbd6, seaY:-11, ground:{y:-14,surf:'grass',hill:26},
     ridge:['#4f805c','#7aa088','#a8c8b4'], props:['tree','tree','tree','tree'], propCol:{a:0x24561f,b:0x4f9a34,trunk:0x4a3222}, motes:{color:0xffe890,size:.1,count:240,mode:'drift'}, shafts:true, shaftK:.26,
-    grade:{sat:1.18,con:1.12,lift:[.0,.008,.02],gain:[1.03,1.0,.95],vig:.34} },
+    grade:{sat:1.22,con:1.22,lift:[.0,.03,.045],gain:[1.05,1.016,.98],vig:.53} },
   temple:{ sun:0xffdfb5, sunI:2.0, hemiSky:0x8cc3ff, hemiGround:0x653f6e, hemiI:.88, exp:.94, fogNear:25, fogFar:145,
     sky:{top:'#494999',hor:'#ffa575',bot:'#c07050',sun:'#ffd8a0',clouds:.55,stars:0}, sea:'mist', seaCol:0xe0a070, seaY:-9, ground:{y:-12,surf:'sandGround',hill:22},
     ridge:['#8a5a4a','#b07a5e','#d89a74'], props:['pillar','tree','ziggurat','pillar'], propCol:{a:0x2f5a28,b:0x6a9a3a,trunk:0x5a3c26,stone:0xb8996c}, motes:{color:0xffd090,size:.07,count:140,mode:'drift'}, shafts:true,
@@ -14775,7 +14775,7 @@ window.valleyArt=function(){
  V.tick=dt=>{
   const p=Player.pos,d=-p.z;if(Game.state==='play')V.time+=dt;
   const grotto=T.MathUtils.smoothstep(d,990,1025)*(1-T.MathUtils.smoothstep(d,1150,1188)),openSky=T.MathUtils.smoothstep(d,608,658)*(1-T.MathUtils.smoothstep(d,711,761));
-  sun.color.copy(honey).lerp(ice,grotto);sun.intensity=1.54+.19*openSky-.81*grotto+.085*sin(d*.084);
+  sun.color.copy(honey).lerp(ice,grotto);sun.intensity=1.85+.26*openSky-.81*grotto+.085*sin(d*.084);
   rimLight.color.setHex(0xffedbf).lerp(ice,grotto);rimLight.intensity=.81+.62*grotto;
   hemi.color.setHex(0xb7eaff).lerp(ice,grotto);hemi.groundColor.setHex(0xad806f).lerp(ice,grotto);hemi.intensity=.65+.13*grotto;
   for(const a of V.paths)for(const o of a.vis||[]){if(o.userData.valleyVisible===undefined)o.userData.valleyVisible=o.visible;o.visible=o.userData.valleyVisible&&d>=a.a-134&&d<a.b+22}
@@ -19398,6 +19398,58 @@ function lights(){
  }
  living.quality=q
 }
+// Sunlight through palm fronds. One seamless mask shared by all trail materials.
+let fronds,lightCards;
+function canopyMask(){
+ if(fronds)return fronds;
+ const c=document.createElement('canvas');c.width=c.height=512;
+ const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,512,512);
+ let seed=77;const rand=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296);
+ g.fillStyle='#111';g.strokeStyle='#111';g.lineWidth=2;
+ for(let i=0;i<45;i++){
+  const x=rand()*512,y=rand()*512,a=rand()*6.28,size=.55+rand()*.96;
+  for(const dx of [-512,0,512])for(const dy of [-512,0,512]){
+   g.save();g.translate(x+dx,y+dy);g.rotate(a);g.scale(size,size);
+   g.beginPath();g.moveTo(0,0);g.quadraticCurveTo(60,-14,130,6);g.stroke();
+   for(let k=0;k<13;k++)for(const sign of [-1,1]){
+    const u=k/13,b=8+112*u,h=sign*(10+26*Math.sin(u*3.14));
+    g.save();g.translate(b,-26*u+32*u*u);g.beginPath();g.quadraticCurveTo(8,h*.83,18+16*u,h);
+    g.quadraticCurveTo(14+12*u,h*.88,11,0);g.fill();g.restore()
+   }
+   g.restore()
+  }
+ }
+ fronds=new T.CanvasTexture(c);fronds.wrapS=fronds.wrapT=T.RepeatWrapping;return fronds
+}
+// One instanced batch for glints and sunbeams. Keep them depth-tested.
+function radiance(p,q,t){
+ if(!lightCards){
+  lightCards=pool(120,false);lightCards.name='Trail light';
+  const mat=lightCards.material;mat.blending=T.AdditiveBlending;mat.opacity=.65;
+  mat.side=T.FrontSide;scene.add(lightCards)
+ }
+ const m=lightCards;m.count=0;if(!m.parent)scene.add(m);
+ if(q&&mode==='jungle'&&!(stage===0&&p.z< -980&&p.z> -1188)){
+  for(let k=Math.floor(-p.z/14);k<=Math.floor(-p.z/14)+3;k++){
+   const z=-k*14-10,dist=p.z-z,fade=Math.min(1,dist/7,(33-dist)/13);
+   if(fade<=0)continue;
+   const side=k%2?1:-1,x=side*(3+Math.sin(k*71)*1.6);
+   for(let j=0;j<3;j++){
+    stamp(m,x+j*.85,p.y+3.6,z,j===0?3.7:j===1?.36:.84,17,0xffc464,-.57);
+    tone.multiplyScalar(fade*.135*(.85+.15*Math.sin(t*.6+k)));m.setColorAt(m.count-1,tone)
+   }
+  }
+ }
+ for(const c of World.collectibles){
+  if(c.got||c.collected||!c.mesh?.visible||!['lumen','relic'].includes(c.kind))continue;
+  const {x,y,z}=c.mesh.position,d=p.z-z;
+  if(d< -2||d>36||Math.abs(p.x-x)>12||m.count>=110)continue;
+  const rare=c.kind==='relic',w=(rare?1.65:1.12)+.09*Math.sin(t*3+z);
+  stamp(m,x,y,z,w,w,rare?0xffd435:0xff8419);
+  if(q&&Math.sin(t*3.4+z*2.6)>.65)stamp(m,x-.17,y+.19,z+.18,.17,.17,0xfff9aa)
+ }
+ m.visible=m.count>0;m.instanceMatrix.needsUpdate=true;if(m.instanceColor)m.instanceColor.needsUpdate=true
+}
 function lightPatch(o){
  if(!o.userData.trail||!o.material||o.material.userData.dapple)return;
  let m=o.material;m.userData.dapple=true;
@@ -19405,17 +19457,15 @@ function lightPatch(o){
  const old=m.onBeforeCompile,key=m.customProgramCacheKey.bind(m),before=key();
  m.customProgramCacheKey=()=>before+(canopyMode?'Canopy3':'LumenTrail2');
  m.onBeforeCompile=(s,r)=>{
-  old.call(m,s,r);s.uniforms.breeze=clockwork;
+  old.call(m,s,r);s.uniforms.breeze=clockwork;s.uniforms.frondMask={value:canopyMask()};
   s.vertexShader='varying vec2 canopy;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n canopy=position.xz;');
-  s.fragmentShader='varying vec2 canopy; uniform float breeze;\n'+s.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+  s.fragmentShader='varying vec2 canopy; uniform float breeze; uniform sampler2D frondMask;\n'+s.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
     vec2 v=canopy+vec2(.21*sin(.68*breeze+canopy.y*.43),.12*cos(.72*breeze+canopy.x));
-    float leaves=sin(1.35*v.x+v.y*.81)+sin(2.3*v.y-v.x)+.62*cos(v.y*5.6+v.x*3.65)+.25*sin(10.5*v.x-v.y*8.);
-    float shade=smoothstep(-.25,1.2,leaves+.62*sin(.47*v.y));
-    diffuseColor.rgb*=mix(vec3(1.,.97,.91),vec3(.54,.64,.78),shade);`)
-  if(canopyMode)s.fragmentShader=s.fragmentShader.replace('vec3(.54,.64,.78),shade);',`vec3(.48,.61,.8),shade);
-   float gap=smoothstep(.38,1.4,sin(v.x*.53-v.y*.43)+cos(.32*v.y+.24*v.x));
-   float arc=1.-smoothstep(.4,2.1,abs(v.y+28.+.23*v.x+sin(v.x*.45)));
-   diffuseColor.rgb*=mix(vec3(.7,.79,.91),vec3(1.09,1.04,1.),gap)*(1.-.38*arc);`);
+    vec2 uvPalm=v/24.;
+    float leaves=texture2D(frondMask,uvPalm,0.6).r;
+    float openings=smoothstep(-.45,1.05,sin(v.x*.66+v.y*.38)+.7*cos(v.y*.71-v.x*.35));
+    float light=mix(.12,.94,openings)*(.04+.96*leaves);
+    diffuseColor.rgb*=mix(vec3(.13,.28,.42),vec3(1.32,1.12,.87),light);`)
  };m.needsUpdate=true
 }
 function pool(n,shadow){
@@ -19423,14 +19473,14 @@ function pool(n,shadow){
  const ctx=c.getContext('2d'),grad=ctx.createRadialGradient(32,32,0,32,32,32);
  grad.addColorStop(0,'white');grad.addColorStop(.43,shadow?'#ffffffa0':'#ffffffde');grad.addColorStop(1,'#ffffff00');
  ctx.fillStyle=grad;ctx.fillRect(0,0,64,64);
- const mat=new T.MeshBasicMaterial({map:new T.CanvasTexture(c),transparent:true,depthWrite:false,opacity:shadow?.52:.83,toneMapped:false,side:T.DoubleSide});
+ const mat=new T.MeshBasicMaterial({map:new T.CanvasTexture(c),transparent:true,depthWrite:false,opacity:shadow?.72:.83,toneMapped:false,side:T.DoubleSide});
  const m=new T.InstancedMesh(new T.PlaneGeometry(),mat,n);m.name=shadow?'Contact shadows':'Weather and motion';m.frustumCulled=false;m.instanceMatrix.setUsage(T.DynamicDrawUsage);
  m.count=0;m.renderOrder=shadow?1:2;window.RR_bendArt?.(m);return m
 }
 function climate(theme,bins){
  mode=theme;lights();clockwork.value=0;stride=0;wasDown=false;wasSpin=false;dust.forEach(p=>p.life=0);
  if(!air){air=pool(300,false);shade=pool(100,true)}
- air.count=shade.count=0;scene.add(air,shade);living.air=air;living.shade=shade;
+ if(lightCards)lightCards.visible=false;air.count=shade.count=0;scene.add(air,shade);living.air=air;living.shade=shade;
  chimneys.length=0;
  for(const [name,x,y,z] of [['Chalet',-2.3,9.15,-1.1],['Foundry',0,14,0]])
   for(const mat of bins[name]||[])chimneys.push(new T.Vector3(x,y,z).applyMatrix4(mat));
@@ -19461,7 +19511,7 @@ function contacts(){
     let edge=Math.min(s.h.x-Math.abs((s.valley?s.valley.X(-z):s.c.x)-x),depth);
     if(edge>0){hi=top;r=edge}
    }
-   const w=Math.min(r*2,list===World.collectibles?.82:list===World.enemies?1.78:2);
+   const w=Math.min(r*2,list===World.collectibles?.82:list===World.enemies?1.95:2.5);
    if(w>.18)stamp(shade,x,hi+.024,z,w,w*.86,0x241d39)
   }
  }
@@ -19472,7 +19522,7 @@ function breeze(dt){
  dt=Math.min(.07,dt);const t=clockwork.value+=dt,q=tier(),p=Player.pos;
  if(q!==living.quality)lights();
  if(Math.floor(t*18)!==Math.floor((t-dt)*18)||t===dt)contacts();
- air.count=0;
+ air.count=0;radiance(p,q,t);
  const ice=mode==='frost',fire=['factory','core','citadel'].includes(mode),magic=mode==='crystal'||mode==='marsh';
  let n=[10,44,83,126][q];if(!ice)n=Math.ceil(n*.58);
  for(let i=0;i<n;i++){
@@ -19926,6 +19976,7 @@ new T.GLTFLoader().load('assets/atlas/Pawprint.glb',({scene:art})=>{
   if(!o.isMesh)return;
   o.material=o.material.clone();o.material.map.anisotropy=4;
   o.material.userData.rr44=o.userData.rr44=true;
+  if(/Apple/.test(o.name)){o.material.emissiveMap=o.material.map;o.material.emissive.setHex(0xff703b);o.material.emissiveIntensity=.44}
   o.material.roughness=/Apple|Gem/.test(o.name)?.24:.73;
   o.castShadow=o.receiveShadow=true; pawModels[o.name]=o;
  });
@@ -20037,7 +20088,7 @@ function replaceItems(){
 const build=buildLevel;
 const clear=World.clear;
 World.clear=function(){
- World.deltaWater=null;World.deltaRestore=null;clearPaws();window.WorldPass=null;window.Valley?.clearLights?.();window.Valley=null;stage=-1;if(air)scene.remove(air,shade);if(batch.parent)batch.parent.remove(batch);
+ World.deltaWater=null;World.deltaRestore=null;clearPaws();window.WorldPass=null;window.Valley?.clearLights?.();window.Valley=null;stage=-1;if(air)scene.remove(air,shade);if(lightCards)scene.remove(lightCards);if(batch.parent)batch.parent.remove(batch);
  for(const m of batch.children.slice()){batch.remove(m);m.dispose()}
  return clear.apply(this,arguments)
 };
@@ -20048,7 +20099,7 @@ updateCamera=function(dt){
  const v=update.apply(this,arguments);if(World.deltaWater)World.deltaWater(dt||0);if(pawState)tickPaws(dt||0);if(stage===0&&window.Valley?.tick)Valley.tick(dt||.016);if(ready&&stage>=0){
   elapsed+=dt||.016;if(elapsed>.16){refresh();elapsed=0}
   if(Game.state==='complete'){
-    if(air)air.count=0;const p=Player.group.position;
+    if(air)air.count=0;if(lightCards)lightCards.visible=false;const p=Player.group.position;
     Player.model.rotation.y=-.14;
     const offset=camera.aspect>1.24?1.10*camera.aspect:0;
     camera.fov=42;camera.updateProjectionMatrix();
