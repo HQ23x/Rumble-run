@@ -10207,6 +10207,53 @@ function fmtTime(s){ const m=Math.floor(s/60), ss=Math.floor(s%60); return m+':'
 function approach(v,t,a){ if(v<t) return Math.min(t,v+a); if(v>t) return Math.max(t,v-a); return v; }
 
 /* ============================ PHYSICS / COLLISION ============================ */
+// Only the outside of a walkable corridor is guarded. No floor is added over gaps.
+function bankGuard(P,oldX,oldZ,wasGrounded){
+ const W=World, terrain=W.root.userData.bank;
+ if(!terrain||P.dead||P.standingOn?.kind==='moving'||P.standingOn?.kind==='falling')return;
+ const d=-P.pos.z,foot=P.pos.y;
+ let left=Infinity,right=-Infinity,was=null,near=null,dist=Infinity;
+ for(const s of W.solids){
+  if(s.kind!=='plat'&&s.kind!=='conveyor'&&s.kind!=='moving'&&s.kind!=='falling')continue;
+  if(Math.abs(P.pos.z-s.c.z)>s.h.z+.003)continue;
+  const v=s.valley,x=v?v.X(d):s.c.x,y=v?v.Y(d):s.c.y+s.h.y;
+  const l=x-s.h.x,r=x+s.h.x;
+  left=Math.min(left,l);right=Math.max(right,r);
+  if(s.kind==='moving'||s.kind==='falling'||s.rr45||s.h.x<1.25)continue;
+  const delta=foot-y;
+  if(delta<-.55||delta>7.5)continue;
+  const dx=Math.max(l-P.pos.x,P.pos.x-r);
+  if(dx<dist){near=s;dist=dx}
+  if(delta<.65&&oldX>=l-.08&&oldX<=r+.08)was=s
+ }
+ if(!near)return;
+ const walking=wasGrounded&&P.vel.y<=0&&Math.abs(foot-(near.c.y+near.h.y))<.58;
+ const mid=near.valley?near.valley.X(d):near.c.x;
+ const side=walking&&dist>0?Math.sign(P.pos.x-mid):P.pos.x<left?-1:P.pos.x>right?1:0;
+ const center=mid;
+ const margin=.13;
+ const outer=side&&(walking||Math.abs(center+side*near.h.x-(side<0?left:right))<.02);
+ if(outer&&dist<=(walking?1.35:.86)){
+  // Airborne crossings to a nearby branch stay open.
+  if(!wasGrounded||P.vel.y>0){
+   for(const s of W.solids){
+    if(s.kind==='wall'||s.kind==='crate'||Math.abs(s.c.z-P.pos.z)>s.h.z+9)continue;
+    const cx=s.valley?s.valley.X(d):s.c.x;
+    if((cx-center)*side+s.h.x>near.h.x+.45)return
+   }
+  }
+  P.pos.x=center+side*(near.h.x-margin);
+  if(P.vel.x*side>0)P.vel.x=0
+ }else if(outer&&wasGrounded&&P.vel.y<=0&&!was&&P.standingOn){
+  // Walk into a shoulder where two joined sections abruptly narrow.
+  const prev=P.standingOn,px=prev.valley?prev.valley.X(-oldZ):prev.c.x;
+  if((prev.kind==='plat'||prev.kind==='conveyor')&&Math.abs(px-center)<prev.h.x+near.h.x-.1&&Math.abs(prev.c.y+prev.h.y-(near.c.y+near.h.y))<.6&&Math.abs(oldZ-prev.c.z)<=prev.h.z+.03){
+   P.pos.z=oldZ;P.vel.z=0;
+   P.pos.x=clamp(P.pos.x,px-prev.h.x+.04,px+prev.h.x-.04)
+  }
+ }
+}
+
 function updatePlayer(dt){
   const P=Player; if(P.dead) return;
   const wasGrd=P.grounded;
@@ -10242,7 +10289,7 @@ function updatePlayer(dt){
   // variable jump height: releasing jump while still rising shortens the hop
   if(Player.jumping){ if(!Input.jump && P.vel.y>TUNE.jumpCut) P.vel.y=TUNE.jumpCut; if(P.vel.y<=0||P.grounded) Player.jumping=false; }
   const impactVy=P.vel.y; // falling speed this frame (for landing shake)
-  const preX=P.pos.x;
+  const preX=P.pos.x,preZ=P.pos.z;
   P.pos.x+=P.vel.x*dt; P.pos.y+=P.vel.y*dt; P.pos.z+=P.vel.z*dt;
   clampPlayerSide();
   if(Game.levelIdx===0&&window.Valley){
@@ -10254,10 +10301,14 @@ function updatePlayer(dt){
       if(wasGrd&&P.vel.y<=0&&P.standingOn?.valley===v&&d>=v.a&&d<=v.b&&Math.abs(s.c.x-P.pos.x)<s.h.x+.1)P.pos.y=Math.min(P.pos.y,v.Y(d)-.001)
     }
   }
+  if(World.root.userData.bank&&Game.levelIdx!==0){
+    for(const s of World.solids)if(s.trailCurve&&Math.abs(s.c.z-P.pos.z)<s.h.z+1)s.c.x=s.trailCurve(-P.pos.z)
+  }
+  bankGuard(P,preX,preZ,wasGrd);
   // Lateral edge guard: if we were on the ground and a sideways step would leave us with
   // no support at this depth, hold us at the edge. Runs BEFORE collision so grounding is
   // preserved. Forward movement (into pits) and airborne moves (to bonus routes) are free.
-  if(P.grounded && !P.sliding){
+  if(P.grounded && (!P.sliding||World.root.userData.bank)){
     const foot=(P.groundY!=null?P.groundY:P.pos.y);
     if(!hasSupportAt(P.pos.x,P.pos.z,foot) && hasSupportAt(preX,P.pos.z,foot)){ P.pos.x=preX; P.vel.x=0; }
   }
@@ -10282,6 +10333,7 @@ function updatePlayer(dt){
       } else if(px<=pz){ P.pos.x+= dx>0?px:-px; if((dx>0&&P.vel.x<0)||(dx<0&&P.vel.x>0)) P.vel.x=0; }
       else { P.pos.z+= dz>0?pz:-pz; if((dz>0&&P.vel.z<0)||(dz<0&&P.vel.z>0)) P.vel.z=0; }
   }}
+  if(P.grounded||wasGrd&&P.vel.y<=0)bankGuard(P,preX,preZ,wasGrd);
   if(wasGrd===true && P.grounded===false && P.vel.y<=0) P.coyoteTimer=0.12;
   if(P.grounded) P.coyoteTimer=0;
   else if(P.coyoteTimer>0) P.coyoteTimer=Math.max(0,P.coyoteTimer-dt);
@@ -10292,7 +10344,7 @@ function updatePlayer(dt){
     if(impactVy<-7.5 && Particles&&Particles.ring) Particles.ring(P.pos.x,P.pos.y+0.08,P.pos.z,0xe8d8aa);
     if(impactVy<-15) Game.camShake(Math.min(0.7,(-impactVy-15)/22)); P.airJumpsLeft=1; }
   if(P.grounded && P.standingOn && P.standingOn.data.conv){ const c=P.standingOn.data;
-    if(c.convAxis==='z') P.pos.z+=c.conv*dt; else P.pos.x+=c.conv*dt; clampPlayerSide(); }
+    if(c.convAxis==='z') P.pos.z+=c.conv*dt; else P.pos.x+=c.conv*dt; clampPlayerSide();bankGuard(P,preX,preZ,true); }
   if(P.grounded && P.standingOn && P.standingOn.kind==='falling' && !P.standingOn.data.fall){
     P.standingOn.data.timer+=dt; if(P.standingOn.data.timer>0.55){ P.standingOn.data.fall=true; Audio2.noise(0.2,0.2,500); }
     else { P.standingOn.mesh.position.x=P.standingOn.data.base.x+rand(-0.05,0.05); } }
@@ -14216,7 +14268,7 @@ function landscapeBase(root,terrain){
   if(!(w>.1&&d>.1)||Math.abs(x)>89)return null;
   const hw=(Math.abs(cs)*w+Math.abs(sn)*d)*.5,hd=(Math.abs(sn)*w+Math.abs(cs)*d)*.5;
   if(rows.some(r=>Math.abs(r.d+z)<hd+.45&&!r.gap&&r.ri.spans.some(a=>x+hw+.32>a[0]&&x-hw-.32<a[1])))return null;
-  if(sites.some(a=>Math.abs(a.x-x)<(a.hw+hw)*.87&&Math.abs(a.z-z)<(a.hd+hd)*.87))return null;
+  if(sites.some(a=>Math.abs(a.x-x)<a.hw+hw+.15&&Math.abs(a.z-z)<a.hd+hd+.15))return null;
   let lo=Infinity,hi=-Infinity;
   const u=Math.max(3,Math.min(20,Math.ceil(w/.43))),v=Math.max(3,Math.min(20,Math.ceil(d/.43)));
   for(let i=0;i<=u;i++)for(let j=0;j<=v;j++){
@@ -14268,7 +14320,7 @@ function ribbon(a,b,top,w,xf,texName,floor){ const theme=CUR.theme, P45=TH45[the
 function snake(a,b,top,w,amp,per,ph,tex){ const xf=d=>{ const env=Math.sin(Math.PI*clamp((d-a)/(b-a),0,1)); return amp*env*Math.sin((d-a)/per*TAU+(ph||0)); };
   const sl=[]; for(let d=a; d<b-.01; d+=2){ const e=Math.min(b,d+2), m=(d+e)/2, dep=e-d+.04; const me=new THREE.Mesh(BOX(),INVIS()); me.scale.set(w,2,dep); me.position.set(xf(m),top-1,Z(m)); World.root.add(me); const sd=World.addSolid(me,me.position,{x:w/2,y:1,z:dep/2},'plat',{}); sd.rr45smooth=true;sd.ribbonBounds=[Math.min(Z(a),Z(b)),Math.max(Z(a),Z(b))]; me.userData.rr44=true; me.userData.rr44Skinned=true; me.userData.rr44src={tex:texName(tex||TEX.grass)}; sl.push(sd); }
   const th=(RR.THEMES||{})[CUR.theme]||{}; const floor=th.ground?th.ground.y:(th.seaY!=null?th.seaY:-14);
-  const vis=ribbon(a,b,top,w,xf,texName(tex||TEX.grass),floor); sl.forEach(q=>q.rr45vis=vis);
+  const vis=ribbon(a,b,top,w,xf,texName(tex||TEX.grass),floor); sl.forEach(q=>{q.rr45vis=vis;q.trailCurve=xf});
   bonusZone(a,b,amp+w/2+.8); const xAt=d=>xf(d); xAt.trail=(d0,d1,nn)=>{ for(let i=0;i<nn;i++){ const d=lerp(d0,d1,nn>1?i/(nn-1):0); placeLumen({x:xf(d),d,y:top+1.25}); } }; return xAt; }
 /* 1-1 TEACH — a winding forest trail (bent world + snaking path) */
 buildLevel_1_1_LumenTrail=function(L){
@@ -14412,6 +14464,37 @@ window.valleyArt=function(){
     }
     if(!ruin)g.drawImage(c,0,0,768,1536);
     const map=new T.CanvasTexture(canvas);map.encoding=T.sRGBEncoding;map.wrapT=T.RepeatWrapping;map.anisotropy=4;return map
+   }
+   // Carry the same basalt texture from the waterfall cliffs around the tunnel.
+   const face=GrottoMaterial();
+   function GrottoMaterial(){
+    const o=World.root.getObjectByName('Veil Falls bedrock');
+    return o?.material
+   }
+   if(face){
+    const im=kit.Basalt.material.map.image,sz=im.width/2;
+    const cv=document.createElement('canvas');cv.width=cv.height=512;
+    cv.getContext('2d').drawImage(im,6,sz+6,sz-12,sz-12,0,0,512,512);
+    const map=new T.CanvasTexture(cv);map.encoding=T.sRGBEncoding;
+    map.wrapS=map.wrapT=T.MirroredRepeatWrapping;map.anisotropy=4;
+    face.map=map;face.needsUpdate=true
+   }
+   for(const s of [-1,1]){
+    for(let i=0;i<5;i++){
+     const d=1003+i*3.5,x=s*(10.8+.54*sin(d)),y=8.5+2*cos(i*.93+s);
+     put('Basalt',x,-6,d,3.48,y+6,4.73,d);
+     put('Birdnest',x-s*1.65,y-.35,d,1.44,1.41,1.6,d)
+    }
+    for(let i=0;i<5;i++){
+     const d=1004+2.3*i;
+     put('Outcrop',s*8.85,-3,d,2.03,5.2+.92*sin(d),2.66,d);
+     put('Birdnest',s*7.49,1.06,d,.85,.91,.96,d)
+    }
+    for(const d of [1170,1174,1178]){
+     const x=s*11-1.3;
+     put('Basalt',x,-5,d,3.4,14+2*sin(d),4.6,d);
+     put('Birdnest',x-s*2.9,2.67,d,1.12,1.1,1.1,d)
+    }
    }
    const earth=tile(false),slate=tile(true);
    for(const p of V.paths){
@@ -14634,20 +14717,33 @@ window.valleyArt=function(){
   const x=s*(s<0?16:10),d=968+3.8*k,h=12+sin(k)*2;
   crag(x+s*1.5,d,h+7,4.46)
  }
- // Irregular vaulted grotto with continuous winding rock faces.
- const pp=[],cc=[],ii=[];
- for(let i=0;i<=84;i++){
-  const d=1009+1.94*i;
-  for(let j=0;j<=26;j++){
-   const a=PI*(j/26*1.24-.12),r=9+sin(i*.43+j*2)*.54+.47*cos(i*2+j*.87);
-   pp.push(Math.cos(a)*r,1+Math.sin(a)*(r+2.3),-d);
-   const c=rgb(j%5===1?0x3c4169:0x343159).multiplyScalar(.77+.29*sin(i*.32+j));
+ // One continuous surface from the cliff apron to the far side of the ridge.
+ const pp=[],cc=[],uvs=[],ii=[],rings=[];
+ for(const [r,d] of [[36,1025],[28,1016],[22,1010],[16,1007],[12,1006],[9,1007]])rings.push([r,d,1]);
+ for(let k=0;k<=82;k++)rings.push([7.95,1009+1.94*k,0]);
+ for(const [r,d] of [[9,1170],[12,1172],[17,1171],[26,1168],[36,1161]])rings.push([r,d,-1]);
+ const cols=45;
+ for(let i=0;i<rings.length;i++){
+  const [r,d,end]=rings[i],rise=T.MathUtils.smoothstep(d,1063,1102);
+  for(let j=0;j<cols;j++){
+   const a=PI*(j/(cols-1)*1.42-.21),u=cos(a),v=sin(a);
+   const n=.36*sin(4*a+.16*d)+.21*sin(13*a+.43*d)+.18*cos(24*a-.58*d);
+   const radius=r+n*(1+.069*(r-8));
+   const depth=d+(end?end*(1.24*sin(a*5+.21*r)+.62*cos(12*a+r)+.58*sin(21*a)):0);
+   const h=1+2*rise+v*(radius+2.45)+.32*sin(6*a+.4*d);
+   pp.push(u*radius,h,-depth);
+   const light=.76+.16*n+.1*cos(9*a+.54*d);
+   const c=rgb(end?0xfffaf1:0x9aa8cf).multiplyScalar(light);
    cc.push(c.r,c.g,c.b);
-   const v=i*27+j;if(i*j)ii.push(v-28,v-1,v,v-28,v,v-27)
+   uvs.push(a*1.36,(end===1?8-r:end===-1?159+r-8:d-1009)/9);
+   const q=i*cols+j;if(i*j)ii.push(q-cols-1,q-cols,q,q-cols-1,q,q-1)
   }
  }
- const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(pp,3));geo.setAttribute('color',new T.Float32BufferAttribute(cc,3));geo.setIndex(ii);geo.computeVertexNormals();
- mesh(geo,material(0xffffff,{vertexColors:true,side:T.DoubleSide}),0,0,0);
+ const geo=new T.BufferGeometry();
+ for(const [attr,arr,size] of [['position',pp,3],['color',cc,3],['uv',uvs,2]])geo.setAttribute(attr,new T.Float32BufferAttribute(arr,size));
+ geo.setIndex(ii);geo.computeVertexNormals();
+ const lining=new T.MeshLambertMaterial({color:0xffffff,vertexColors:true,side:T.DoubleSide,map:TEX.stone(2,3)});
+ const tunnel=mesh(geo,lining,0,0,0);tunnel.name='Veil Falls bedrock';tunnel.receiveShadow=false;
  const glow=new T.MeshStandardMaterial({color:0x3ab9db,emissive:0x108dbf,emissiveIntensity:.69,roughness:.23,flatShading:true});
  for(let i=0;i<30;i++){
   const s=i%2?1:-1,d=1015+5.2*i,x=s*(6.64+.36*sin(i)),h=bank.hAt(x,d);
@@ -14872,9 +14968,9 @@ function kRun(c,l,o){ o=o||{}; const w=o.w||10, tex=o.tex||c.tex, a=c.d, b=c.d+l
   if(o.apples!==false){ if(xAt) xAt.trail(a+(o.cp?7:2),b-2,Math.max(2,Math.floor(l/5))); else apples(c.x,a+(o.cp?7:2),c.x,b-2,c.top,Math.max(2,Math.floor(l/5))); }
   for(let i=0;i<(o.e||0);i++){ const dd=a+l*(i+1)/((o.e||0)+1); walker(X0(dd)+(i%2?1.2:-1.2),dd,c.top,xAt?1.2:Math.min(2.5,w/2-1)); }
   for(let i=0;i<(o.f||0);i++){ const dd=a+l*(i+.5)/(o.f||1); flyer(X0(dd),dd,c.top); }
-  for(let i=0;i<(o.k||0);i++){ const dd=a+l*(i+1)/((o.k||0)+1); elevCrate(i%3===2?'mystery':'basic',X0(dd)+((i%2)?2.2:-2.2),dd,c.top); }
+  for(let i=0;i<(o.k||0);i++){ const dd=a+l*(i+1)/((o.k||0)+1)+(o.slope?1.3:0); elevCrate(i%3===2?'mystery':'basic',X0(dd)+((i%2)?2.2:-2.2),dd,c.top); }
   for(let i=0;i<(o.pillars||0);i++){ const dd=a+4+(l-8)*(i+.5)/o.pillars; pillar(X0(dd)+(((i*37)%5)-2)*1.4,dd,c.top,o.ptex||((CUR.theme==='jungle'||CUR.theme==='marsh')&&TEX.root?TEX.root:(tex===TEX.wood?TEX.stone:tex))); }
-  for(let i=0;i<(o.stumps||0);i++){ const dd=a+4+(l-8)*(i+.5)/o.stumps; stump(X0(dd)+(i%2?2.4:-2.4),dd,c.top,o.ptex||tex); }
+  for(let i=0;i<(o.stumps||0);i++){ const dd=a+4+(l-8)*(i+.5)/o.stumps; stump(X0(dd)+(i%2?1:-1)*Math.min(2.4,w*.5-2.35),dd,c.top,o.ptex||tex); }
   c.X=xAt; c.Xa=a; c.Xb=b; c.d=b; return c; }
 function kGap(c,g,dy){ const a=c.d; c.d+=g; const t0=c.top; c.top+=(dy||0); arc(c.x,a,c.d,t0,c.top,Math.max(1,Math.round(g/1.6))); return c; }
 function kHops(c,n,o){ o=o||{}; const gap=o.gap||2.6, w=o.w||4, dep=o.dep||4, tex=o.tex||c.tex;
@@ -14889,8 +14985,8 @@ function kNarrow(c,l,o){ o=o||{}; const w=o.w||2.8, seg=o.seg||6, n=Math.max(1,M
   for(let i=0;i<n;i++){ const x=c.x+(o.wave?(i%2?o.wave:-o.wave):0); run(c.d+i*l/n,c.d+(i+1)*l/n,c.top,w,x,tex); if(i%2===0) apples(x,c.d+i*l/n+1,x,c.d+(i+1)*l/n-1,c.top,1); }
   if(o.e) walker(c.x,c.d+l/2,c.top,.4); AUTH.cam.push({a:c.d,b:c.d+l,mode:'shoulder'}); c.d+=l; return c; }
 function kCorridor(c,l,o){ o=o||{}; const w=o.w||7; kRun(c,l,{w,apples:false}); const a=c.d-l; const n=o.n||Math.max(1,Math.floor(l/9));
-  for(let i=0;i<n;i++){ const d=a+5+(l-10)*(n>1?i/(n-1):.5); makeHazard({type:'crusher',x:c.x,d,w:Math.min(w-1,4.2),dep:3,low:c.top+1.0,top:c.top+7,spd:o.spd||1.3,ph:i*1.7}); placeLumen({x:c.x,d:d+3,y:c.top+1.25}); }
-  for(let d=a+2; d<a+l; d+=6) pillar(c.x-(w/2+.5),d,c.top,c.tex,3.4); AUTH.cam.push({a:a-3,b:a+l+2,mode:'side'});
+  for(let i=0;i<n;i++){ const d=a+5+(l-10)*(n>1?i/(n-1):.5); makeHazard({type:'crusher',x:c.X?c.X(d):c.x,d,w:Math.min(w-1,4.2),dep:3,low:c.top+1.0,top:c.top+7,spd:o.spd||1.3,ph:i*1.7}); placeLumen({x:c.X?c.X(d+3):c.x,d:d+3,y:c.top+1.25}); }
+  for(let d=a+2; d<a+l; d+=6) pillar((c.X?c.X(d):c.x)-(w/2+.85),d,c.top,c.tex,3.4); AUTH.cam.push({a:a-3,b:a+l+2,mode:'side'});
   return c; }
 function kClimb(c,n,o){ o=o||{}; const tex=o.tex||c.tex, a0=c.d; if(o.side) AUTH.cam.push({a:a0-2,b:a0+n*6+4,mode:'side'}); for(let i=0;i<n;i++){ c.d+=1.6; c.top+=(o.dy||1.35); const x=o.side?0:(i%2?1:-1)*(o.dx||2.6); smallPlat(c.d+2.2,x,c.top,o.w||4.4,4.4,tex,0xffffff,o.type,o.type==='moving'?{axis:'x',amp:1.2,spd:1,ph:i}:{}); if(i%2) placeLumen({x,d:c.d+2.2,y:c.top+1.25}); c.d+=4.4; }
   c.d+=1.6; return c; }
@@ -15102,7 +15198,7 @@ function kCarts(c,n){ const A=2.2;
 function kShatter(c,n,o){ o=o||{}; return kHops(c,n,{type:'falling',gap:1.7,w:3.4,dep:3.2,tex:TEX.crystal,dx:o.dx||0,tail:2.4}); }
 function kStalac(c,l,n){ const w=7; kRun(c,l,{w,apples:false,noSnake:true}); const a=c.d-l;
   for(let i=0;i<n;i++){ const d=a+5+(l-10)*(n>1?i/(n-1):.5); const hz=makeHazard({type:'crusher',x:c.x,d,w:3.8,dep:3,low:c.top+1.0,top:c.top+7,spd:1.15+i*.15,ph:i*1.7}); rr70Stal(hz); placeLumen({x:c.x,d:d+3,y:c.top+1.25}); }
-  for(let d=a+2; d<a+l; d+=7) pillar(c.x-(w/2+.5),d,c.top,TEX.crystal,3.4); return c; }
+  for(let d=a+2; d<a+l; d+=7) pillar(c.x-(w/2+.85),d,c.top,TEX.crystal,3.4); return c; }
 function kRoofs(c,n,o){ o=o||{};
   for(let i=0;i<n;i++){ const L=12+(i%2)*4; if(i>0) kGap(c,2.8,i%2?1.1:-.9); kRun(c,L,{w:6.5,apples:true,noSnake:true,e:i===1?1:0});
     if(o.chim) stump(c.x+(i%2?1.7:-1.7),c.d-L*.45,c.top,TEX.city); }
@@ -15114,7 +15210,7 @@ function kGears(c,n,o){ o=o||{}; const ax=o.axis||'y';
   c.d+=2.6; return c; }
 function kHammers(c,l,n){ const w=7; kRun(c,l,{w,apples:false,noSnake:true}); const a=c.d-l;
   for(let i=0;i<n;i++){ const d=a+5+(l-10)*(n>1?i/(n-1):.5); const hz=makeHazard({type:'crusher',x:c.x,d,w:3.8,dep:3,low:c.top+1.0,top:c.top+7,spd:1.3+i*.15,ph:i*1.5}); rr70Hammer(hz); placeLumen({x:c.x,d:d+3,y:c.top+1.25}); }
-  for(let d=a+2; d<a+l; d+=7) pillar(c.x-(w/2+.5),d,c.top,TEX.brass,3.4); return c; }
+  for(let d=a+2; d<a+l; d+=7) pillar(c.x-(w/2+.85),d,c.top,TEX.brass,3.4); return c; }
 Object.assign(ACTS,{
   '5-1':[ (c,t)=>kCaps(c,3), (c,t)=>kHops(c,4,{gap:2.5,dx:2,tex:TEX.crystal}), (c,t)=>kRun(c,24,{e:1,pillars:3,ptex:TEX.crystal,apples:true}), (c,t)=>kCaps(c,4,{up:1}), (c,t)=>kStairs(c,3,1) ],
   '5-2':[ (c,t)=>kRails(c,34,{e:1}), (c,t)=>kCarts(c,2), (c,t)=>kRails(c,30,{fall:1}), (c,t)=>kCarts(c,3), (c,t)=>kHops(c,4,{gap:2.4,dx:1.6,tex:TEX.crystal}) ],
@@ -15683,7 +15779,7 @@ function terrainLevel(){ const cfg=TERRAIN.levels[CUR.key]; if(!cfg) return fals
   // per-row path info
   const ground=all.filter(p=>p.w>=5.5||(p.d1-p.d0)>=8||p.s.rr45smooth);
   const rowInfo=d=>{ const cov=ground.filter(p=>d>=p.d0-.05&&d<=p.d1+.05&&Math.abs(p.x)<14); if(!cov.length) return null;
-    const spans=cov.map(p=>{const v=p.s.valley,x=v?v.X(d):p.x;return [x-p.w/2,x+p.w/2,v?v.Y(d):p.top,!!p.s.rr45smooth]}).sort((a,b)=>a[0]-b[0]); return {spans,L:spans[0][0],R:Math.max(...spans.map(s=>s[1])),top:Math.max(...spans.map(s=>s[2]))}; };
+    const spans=cov.map(p=>{const v=p.s.valley,x=v?v.X(d):p.s.trailCurve?p.s.trailCurve(d):p.x;return [x-p.w/2,x+p.w/2,v?v.Y(d):p.top,!!p.s.rr45smooth]}).sort((a,b)=>a[0]-b[0]); return {spans,L:spans[0][0],R:Math.max(...spans.map(s=>s[1])),top:Math.max(...spans.map(s=>s[2]))}; };
   const noise=(x,d)=>Math.sin(x*.21+d*.07)*1.1+Math.sin(x*.47-d*.13)*.55+Math.sin(d*.031+x*.05)*1.6;
   const xsF=[]; for(let x=-90;x<-24;x+=6) xsF.push(x); for(let x=-24;x<=24.01;x+=1.2) xsF.push(+x.toFixed(2)); for(let x=30;x<=90;x+=6) xsF.push(x);
   if(AUTH.ditch){ for(let x=-2.1;x<=2.11;x+=.15) xsF.push(+x.toFixed(2)); xsF.sort((a,b)=>a-b); for(let i=xsF.length-1;i>0;i--) if(xsF[i]-xsF[i-1]<.05) xsF.splice(i,1); }   // fine columns so the ditch gets straight walls
@@ -15885,6 +15981,38 @@ function terrainLevel(){ const cfg=TERRAIN.levels[CUR.key]; if(!cfg) return fals
     const [name,x,y,z]=kitP[i],d=-z;
     if((d>965&&d<1176&&Math.abs(x)<17)||(d>117&&d<181&&Math.abs(x)<13)||(d>1545&&Math.abs(x)<15)||(d>650&&d<728&&Math.abs(x)<11)||((i%2)&&Math.abs(x)>17))kitP.splice(i,1)
   }
+ // Sample the actual terrain after all lateral jitter, including the opposite
+ // bank along bends. Reject unsupported placements and keep the path clear.
+ const corridorBins=new Map();
+ for(const s of World.solids){
+  if(s.kind==='wall'||s.kind==='crate')continue;
+  for(let b=Math.floor((-s.c.z-s.h.z)/4);b<=Math.floor((-s.c.z+s.h.z)/4);b++){
+   if(!corridorBins.has(b))corridorBins.set(b,[]);
+   corridorBins.get(b).push(s)
+  }
+ }
+ bank.clearance=(x,d,r)=>{
+  for(let b=Math.floor((d-r)/4);b<=Math.floor((d+r)/4);b++)for(const s of corridorBins.get(b)||[]){
+   if(Math.abs(s.c.z+d)>s.h.z+r)continue;
+   const cx=s.valley?s.valley.X(d):s.trailCurve?s.trailCurve(d):s.c.x;
+   if(Math.abs(cx-x)<s.h.x+r)return false
+  }
+  return true
+ };
+ let trimmed=0,seated=0;
+ for(let i=kitP.length-1;i>=0;i--){
+  const p=kitP[i],[name,x,y,z,k]=p;
+  if(!/^(Grass_|Clover|Flower|Pebble|Mushroom|Bush|Fern|Rock_|Tree_|CartoonTree_|Pine_|CommonTree_|SnowPine)/.test(name))continue;
+  const tree=/Tree|Pine/.test(name),tiny=/Grass|Clover|Flower|Pebble/.test(name);
+  const h=hAt(x,-z),r=tree?.76*k:tiny?.08:.38*k;
+  if(!Number.isFinite(h)||Math.abs(h-y)>(tree?2:1.1)||!bank.clearance(x,-z,r)||
+      (tree&&Math.abs(hAt(x+r,-z)-hAt(x-r,-z))>1.9)){
+   kitP.splice(i,1);trimmed++;continue
+  }
+  p[2]=h-(tiny?.035:tree?.14:.07)*k;seated++
+ }
+ bank.placement={trimmed,seated};
+
   const supports=World.root.userData.bank.supports;
   for(let i=kitP.length-1;i>=0;i--){
    const p=kitP[i],[name,x,y,z,k,angle]=p;
@@ -19613,7 +19741,14 @@ function terrainPass(L,theme,terrain,bins,add){
     const x=edge+s*off;
     if(window.CAMBLK?.(x,d))return;
     const y=terrain.hAt(x,d);if(!Number.isFinite(y)||y<ri.top-3||y>ri.top+14)return;
-    put(n,x,y+dy,d,k,angle);
+    const rad=({Kapok:1.7,RiverPalm:1.25,SnowFirs:3.7,Stele:1.3,Geode:1.9,IceBloom:1.92,BellTower:2.35,RedKeep:1.85,Boiler:1.97,SolarSpire:1.62}[n]||1)*k;
+    if(terrain.clearance&&!terrain.clearance(x,d,rad))return;
+    if(['BellTower','RedKeep','Boiler','SolarSpire'].includes(n)){
+     const [w,h,f]=({BellTower:[2.41,1.74,-1.3],RedKeep:[1.77,1.77,-2],Boiler:[2.12,1.51,-1],SolarSpire:[1.68,1.68,-1.4]})[n];
+     const base=terrain.supports.seat(n,x,-d,k,angle,{x0:-w,x1:w,z0:-h,z1:h},f,1);
+     if(base==null)return;
+     put(n,x,base,d,k,angle)
+    }else put(n,x,y+dy,d,k,angle);
     shade.push([x,d,k])
    }
    const n=j+(s<0?key:0),q=.95+.24*Math.sin(d*.72+s);
@@ -19716,7 +19851,10 @@ function dress(){
       }
       return
      }
-     const x=edge+s*off,h=terrain.hAt(x,d);
+     const radius=({Orchard:3.7,Willow:3.5,Quartz:3,Glowcaps:3.7,SnowFirs:3.6,Bromeliad:1.25,Heliconia:.83,Pennant:1.38}[name]||.9)*k;
+     const x=edge+s*Math.max(off,radius+.3),h=terrain.hAt(x,d);
+     if(terrain.clearance&&!terrain.clearance(x,d,radius))return;
+     if(Math.abs(terrain.hAt(x+.5*radius,d)-terrain.hAt(x-.5*radius,d))>Math.max(1.4,radius*.86))return;
      if(h<ri.top-2.5||h>ri.top+12)return;
      add(name,x,h+dy,-d,k,-s*.42+.16*Math.sin(d))
     }
@@ -19746,7 +19884,10 @@ function dress(){
   add('SunTemple',0,17.3,-1714,2.37,0);
   for(const side of [-1,1]){
    for(const d of [1560,1630,1676])add('Guardian',side*8.6,d===1560?7.5:d===1630?10.6:12.4,-d,1.16,-side*.34);
-   for(const d of [1018,1045,1081,1110,1140,1160])add('Glowcaps',side*5.8,d<1081?.97:2.74,-d,.64,side);
+   for(const d of [1018,1045,1081,1110,1140,1160]){
+    const x=side*6.98,y=terrain.hAt(x,d),ground=d<1081?1:3;
+    if(Math.abs(y-ground)<1.2)add('Glowcaps',x,y-.09,-d,.49,side)
+   }
    for(const d of [645,732])add('Pennant',side*3.75,5,-d,1.15,side);
   }
  }
@@ -19754,7 +19895,7 @@ function dress(){
  for(const name of ['ClockSpire','Foundry'])for(const a of bins[name]||[]){
   (bins.Escapement??=[]).push(a.clone().multiply(new T.Matrix4().makeTranslation(0,1.52,2.59)).scale(new T.Vector3(.85,.85,.85)))
  }
- if(stage>0&&expanded)terrainPass(L,L.theme,terrain,bins,add);
+ if(stage>0&&expanded){terrainPass(L,L.theme,terrain,bins,add);terrain?.supports.flush()}
  climate(theme,bins);
  for(const [key,matrices] of Object.entries(bins)){
   const src=models[key], m=new T.InstancedMesh(src.geometry,src.material,matrices.length);
@@ -19871,7 +20012,11 @@ function tickPaws(dt){
   const {c,flag,cloth,gem}=f;
   if(c.broken&&!f.saved){
    f.saved=true;World.root.add(flag);flag.position.copy(c.mesh.position);flag.position.y-=.8;
-   flag.position.x+=flag.position.x>0?1:-1;
+   const p=flag.position,deck=World.solids.find(s=>s.kind==='plat'&&Math.abs(s.c.z-p.z)<=s.h.z+.01&&Math.abs((s.valley?s.valley.Y(-p.z):s.c.y+s.h.y)-p.y)<.35&&Math.abs((s.valley?s.valley.X(-p.z):s.c.x)-p.x)<s.h.x+.05);
+   if(deck&&deck.h.x>.88){
+    const mid=deck.valley?deck.valley.X(-p.z):deck.c.x,room=deck.h.x-.84;
+    p.x=clamp(p.x+(p.x>mid?1:-1)*1.45,mid-room,mid+room)
+   }
    Particles.spawn(flag.position.x,flag.position.y+2,flag.position.z,0x59ffe1,16,{spd:3,life:.65})
   }
   if(f.saved)f.open=Math.min(1,f.open+dt*2.6);
@@ -20071,6 +20216,65 @@ body.emberWin #complete.r64on{background:linear-gradient(90deg,transparent 31%,#
 body.emberWin #complete .r64res .card{left:71%;width:min(54vw,535px);padding:clamp(10px,2.3vh,22px)}
 body.emberWin #complete .lines div{gap:5px;align-items:center}body.emberWin #complete .lines b{text-align:right}body.emberWin #complete .lines div:nth-child(2){grid-column:1/-1}body.emberWin #complete .acts .r64b{font-size:clamp(12px,2vw,17px);padding:.55em .8em}
 }
-</style></body>
+</style><style id="rr-menu-refresh">
+body.rr64 .r64home .col{left:calc(env(safe-area-inset-left) + 5vw);width:min(39vw,390px);gap:clamp(6px,1.8vh,15px);align-items:stretch}
+body.rr64 .r64home::before{background:linear-gradient(90deg,#10132a 0%,#10132ae8 22%,#10132a80 43%,transparent 66%),linear-gradient(0deg,#10132a77,transparent 30%)}
+body.rr64 .r64home .r64logo{font-size:clamp(34px,13vh,96px);margin:0;transform:rotate(-3deg)}
+body.rr64 .r64home .r64sub{margin:4px 0 8px;justify-content:flex-start;letter-spacing:.14em}
+body.rr64 .r64home .play,body.rr64 .r64home .stage{width:100%;margin:0;border-radius:14px;min-height:44px}
+body.rr64 .r64home .minis{margin:0;gap:10px}
+body.rr64 .r64home .r64mini{flex:1;flex-direction:row;justify-content:center;min-height:44px;border:1px solid #b5d5e85c;border-radius:12px;background:#18283edb;gap:8px}
+body.rr64 .r64home .r64mini svg{width:22px;height:22px}
+body.rr64 .r64cards{justify-content:safe center;gap:14px;padding:9px 9px 12px;touch-action:pan-x;overscroll-behavior-x:contain}
+body.rr64 .r64card{width:clamp(126px,23vw,260px);border-radius:14px;border-width:2px;scroll-snap-align:center}
+body.rr64 .r64card .img{border-radius:11px 11px 0 0;background-position:center}
+body.rr64 .r64card .txt{padding:8px 6px}
+body.rr64 .r64stages .reset{opacity:.85}
+body.rr64 #settings{background:radial-gradient(ellipse at 75% 0%,#29465b,#10132a 75%)!important;padding:calc(env(safe-area-inset-top) + 8px) calc(env(safe-area-inset-right) + 12px) calc(env(safe-area-inset-bottom) + 8px) calc(env(safe-area-inset-left) + 12px)}
+body.rr64 #settings .panel{width:min(900px,100%)!important;max-height:100%;overflow:auto;touch-action:pan-y;display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 14px;padding:clamp(10px,3vh,24px)!important;border:1px solid #91d8d6!important;border-radius:18px!important;background:#141d35f5!important}
+body.rr64 #settings .panel h2,body.rr64 #settings .panel .row{grid-column:1/-1;margin:0!important}
+body.rr64 #settings .setting{grid-column:auto!important;min-height:44px;padding:7px 10px!important;margin:0!important;background:#22344b;border:1px solid #ffffff20;border-radius:10px;gap:8px;text-align:left}
+body.rr64 #settings .setting label{font-size:clamp(12px,3.2vh,16px)}
+body.rr64 #settings input[type=range]{width:min(40%,150px);touch-action:pan-x}
+body.rr64 #settings select{max-width:52%;min-width:0;font-size:12px!important}
+body.rr64 #settings .toggle{flex:none}
+body.rr64 #settings .btn:focus-visible,body.rr64 #settings .toggle:focus-visible{outline:3px solid #ffe28a;outline-offset:2px}
+#rotate.show{z-index:2147483647!important;background:radial-gradient(ellipse at 50% 30%,#28465c,#10132a 70%);color:#fff4df}
+#rotate .ph{font-size:56px}
+@media(max-height:350px){body.rr64 .r64home .r64logo{font-size:11vh}body.rr64 .r64home .r64sub{margin:0}body.rr64 .r64home .col{gap:5px}body.rr64 #settings .setting{min-height:36px}}
+@media(orientation:portrait){body.rr64 #settings .panel{grid-template-columns:1fr}}
+</style>
+<script id="rr-menu-refresh-js">
+(function(){
+ const rotate=document.getElementById('rotate');
+ const mobile=()=>matchMedia('(pointer:coarse)').matches && Math.min(innerWidth,innerHeight)<700;
+ function sync(){
+  const blocked=mobile()&&innerHeight>innerWidth;
+  if(blocked&&Game.state==='play') Game.togglePause();
+  rotate.classList.toggle('show',blocked);
+  rotate.setAttribute('aria-hidden',String(!blocked));
+ }
+ const original=checkOrientation;
+ checkOrientation=function(){original();sync();};
+ addEventListener('resize',sync);addEventListener('orientationchange',sync);
+ const show=Game.showScreen.bind(Game);
+ Game.showScreen=function(id){const result=show(id);sync();return result;};
+ rotate.setAttribute('role','alert');
+ rotate.querySelector('b').textContent='Turn your phone sideways';
+ rotate.lastElementChild.textContent='Rumble Run is designed for landscape play.';
+ document.querySelectorAll('#settings .setting').forEach(row=>{
+  const label=row.querySelector('label'), control=row.querySelector('input,select,.toggle');
+  if(!label||!control)return;
+  label.htmlFor=control.id;
+  if(control.classList.contains('toggle')){
+   control.tabIndex=0;control.setAttribute('role','switch');control.setAttribute('aria-label',label.textContent);
+   const update=()=>control.setAttribute('aria-checked',String(control.classList.contains('on')));
+   new MutationObserver(update).observe(control,{attributes:true,attributeFilter:['class']});update();
+   control.addEventListener('keydown',e=>{if(e.key===' '||e.key==='Enter'){e.preventDefault();control.click();}});
+  }
+ });
+ sync();
+})();
+</script>
+</body>
 </html>
-
