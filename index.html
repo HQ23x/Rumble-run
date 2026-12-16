@@ -18815,12 +18815,12 @@ body.rr64 #btnJump.pressed{box-shadow:0 1px 0 #a8580c,0 0 0 6px rgba(255,214,90,
     const col=el('div','col');
     col.appendChild(el('div','r64logo','<span><i class="paw">'+ICON.paw+'</i>RUMBLE</span><span>RUN</span>'));
     col.appendChild(el('div','r64sub r64title','The Lumen Trail'));
-    col.appendChild(btn('gold play','Play',()=>click('playBtn')));
-    col.appendChild(btn('stage','Stage Select',()=>click('levelsBtn')));
+    const actions=el('div','trailActions');col.append(actions);actions.appendChild(btn('gold play','Play',()=>click('playBtn')));
+    actions.appendChild(btn('stage','Stage Select',()=>click('levelsBtn')));
     const minis=el('div','minis');
     const m1=el('button','r64mini',ICON.gear+'Settings'); m1.onclick=()=>click('settingsBtn');
     const m2=el('button','r64mini',ICON.pad+'Controls'); m2.onclick=()=>click('howBtn');
-    minis.append(m1,m2); col.appendChild(minis); L.appendChild(col); }
+    m1.title='Settings';m2.title='Controls';minis.append(m1,m2); col.appendChild(minis); L.appendChild(col); }
 
   /* ---------- STAGE SELECT ---------- */
   function worlds(){ const R=(window.RR_route?RR_route():LEVELS.map((_,i)=>i)); const W=[];
@@ -20276,5 +20276,21 @@ body.rr64 #settings .btn:focus-visible,body.rr64 #settings .toggle:focus-visible
  sync();
 })();
 </script>
+<style id="trailhead-home">
+body.rr64 #menu .r64home{background:#163541 url("assets/atlas/Trailhead.jpg") 65% 30%/cover no-repeat!important}
+body.rr64 #menu .r64home:before{background:linear-gradient(105deg,#10112ec9,transparent 62%),linear-gradient(transparent 65%,#13142b88)}
+body.rr64 #menu .r64home .col{inset:0;width:100%;align-items:center;justify-content:center;padding-right:44%;box-sizing:border-box;gap:4vh}
+body.rr64 #menu .r64logo{font-size:min(12vw,21vh,172px);transform:rotate(-7deg) skew(-6deg);width:max-content}
+body.rr64 #menu .r64logo .paw{left:1%}
+body.rr64 #menu .r64logo:after{right:0}
+body.rr64 #menu .r64sub{background:#073842;color:#99ffdf;border:2px solid #60dfbf;padding:.35em 1.25em;transform:rotate(-5deg);border-radius:2em;margin:0;font-size:min(2.3vw,3.8vh,26px);box-shadow:0 4px #11213c}
+#menu .r64sub:before,#menu .r64sub:after{display:none}
+#menu .trailActions{display:flex;gap:1.4vw;margin-top:3vh;align-items:center}
+body.rr64 #menu .trailActions .r64b{border-radius:99px;width:22vw;max-width:310px;padding:0;height:clamp(44px,13vh,90px);font-size:min(2.45vw,5vh,34px);box-shadow:0 5px #101331,0 9px 16px #11142b66}
+body.rr64 #menu .trailActions .play{font-size:min(3.6vw,7vh,50px);box-shadow:0 5px #aa461a,0 8px #251634}
+body.rr64 #menu .minis{position:absolute;right:calc(2vw + var(--sr));top:calc(3vh + var(--st));flex-direction:column}
+body.rr64 #menu .r64mini{border:2px solid #ffedc2;border-radius:50%;font-size:0;gap:0;width:clamp(44px,7vw,68px);aspect-ratio:1;flex:none;box-shadow:0 4px #141534}
+body.rr64 #menu .r64mini svg{width:56%;height:56%}
+</style>
 </body>
 </html>
