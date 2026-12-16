@@ -14524,9 +14524,9 @@ window.valleyArt=function(){
  };
  V.figs=[];V.ledges=[];V.stelae=[];
  const fallback=fn=>(...args)=>{const n=G.children.length;fn(...args);swaps.push([G,G.children.slice(n)])};
- const asset='assets/atlas/Jaguar.glb';
+ const asset=window.rrJagUrl;
  if(!window.jagKit)window.jagKit=new Promise((ok,fail)=>new T.GLTFLoader().load(asset,g=>ok(g.scene),undefined,fail));
- if(!window.canopyKit)window.canopyKit=new Promise((ok,fail)=>new T.GLTFLoader().load('assets/atlas/Canopy.glb',g=>ok(g.scene),undefined,fail)).catch(e=>{window.canopyKit=null;console.warn('Canopy model missing',e)});
+ if(!window.canopyKit)window.canopyKit=new Promise((ok,fail)=>new T.GLTFLoader().load(window.rrCanUrl,g=>ok(g.scene),undefined,fail)).catch(e=>{window.canopyKit=null;console.warn('Canopy model missing',e)});
  Promise.all([window.jagKit,window.canopyKit]).then(scenes=>{for(const scene of scenes)scene?.traverse(o=>{if(o.isMesh){kit[o.name]=o;o.material.userData.rr44=true;o.material.map.anisotropy=4}});install()}).catch(e=>{window.jagKit=null;console.error('Jaguar kit',e)});
 
  const group=(a,b)=>{G=new T.Group();G.name='Veil Falls '+a;G.userData.rr44=true;World.root.add(G);V.groups.push({a,b,G})};
@@ -15893,7 +15893,7 @@ function arenaBowl(cx,cz,R,o){ const rings=[], segs=72; for(let r=0;r<=R+.01;r+=
   const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3)); g.setAttribute('color',new THREE.Float32BufferAttribute(col,3)); g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2)); g.setIndex(idx); g.computeVertexNormals();
   let map=null; try{ if(o.map) map=RR.surfMat(o.map).map; }catch(_){}
   const m=new THREE.MeshStandardMaterial({vertexColors:true,map,roughness:.92,side:THREE.DoubleSide}); m.userData.rr44=true; const mesh=new THREE.Mesh(g,m); mesh.userData.rr44=true; mesh.userData.rr45=true; mesh.frustumCulled=false; World.root.add(mesh);
-  return (x,z)=>{ const r=Math.hypot(x-cx,z-cz); if(r<=R) return 0; const a=(Math.atan2(z-cz,x-cx)+TAU)%TAU, u=r-R; const nz=Math.sin(a*5+r*.2)*.8+Math.sin(a*11-r*.13)*.5+Math.sin(a*2.3+r*.07)*1.4; let h=o.rise*THREE.MathUtils.smoothstep(u,0,9)+nz*THREE.MathUtils.smoothstep(u,2,14)+Math.max(0,u-18)*.35; if(o.gap&&o.gap(a)) h=Math.min(h,-.05+u*.02); return h; }; }
+  return ARENA.surfaceHeight=(x,z)=>{ const r=Math.hypot(x-cx,z-cz); if(r<=R) return 0; const a=(Math.atan2(z-cz,x-cx)+TAU)%TAU, u=r-R; const nz=Math.sin(a*5+r*.2)*.8+Math.sin(a*11-r*.13)*.5+Math.sin(a*2.3+r*.07)*1.4; let h=o.rise*THREE.MathUtils.smoothstep(u,0,9)+nz*THREE.MathUtils.smoothstep(u,2,14)+Math.max(0,u-18)*.35; if(o.gap&&o.gap(a)) h=Math.min(h,-.05+u*.02); return h; }; }
 function forestRing(cx,cz,R,hAt,gapFn){ const trunks=[],crowns=[],under=[],ferns=[],rocks=[]; let sd=11; const rnd=()=>{ sd=(sd*9301+49297)%233280; return sd/233280; };
   const G1=[0x3f8f3a,0x4f9f3a,0x5aae42,0x377f33,0x62b44a]; const pal=a=>a[Math.floor(rnd()*a.length)];
   for(let k=0;k<420;k++){ const a=rnd()*TAU, u=1.5+Math.pow(rnd(),.7)*55; if(gapFn&&gapFn(a)&&u<30) continue; const x=cx+Math.cos(a)*(R+u), z=cz+Math.sin(a)*(R+u), h=hAt(x,z); const sc=(u<8?1.35:1)+rnd()*.7;
@@ -18076,7 +18076,7 @@ const RIG={
   t1: SIDE(-5), t2: SIDE(5), t3: SIDE(-5), up: SIDE(-5,{lookH:2.6}), tower: SIDE(-1,{h:4.6,lookH:3.4,r:14.5}), t4: SIDE(5),
   t5: SIDE(5,{lookH:2.4}), t6: SIDE(-5), final: SIDE(-5), bridge: SIDE(6.5,{r:14.5}),
 };
-const HINT={ start:'1-3 Waterfall Chase — climb the cliff fortress to the gate at the very top!',
+const HINT={ start:'Climb the falls to the gate!',
   t1:'Wet stones are slippery. Pale planks crumble!', t2:'Guards shove you — jump on their heads. Time the fire jets and the sliding ledges.',
   t3:'Up ahead: the walkway is safe, the ledges behind hide a golden apple (double jump).', tower:'The routes rejoin — climb the tower!',
   t4:'The rampart — fire jets, a guard and a bat. Keep climbing!', t5:'Ride the stone lifts up the falls — mind the bat!',
@@ -19195,6 +19195,12 @@ function lights(){
  }
  if(rimLight){rimLight.position.set(6,5,-9);rimLight.intensity=outdoors.includes(mode)?.62:.81}
  if(ambient)ambient.intensity=.115;
+ if(stage>0&&worlds[LEVELS[stage].theme]){
+  const [id,,,warm,cool]=worlds[LEVELS[stage].theme];
+  sun.color.setHex(warm);rimLight.color.setHex(cool);
+  rimLight.intensity=id===4||id===6?.94:.76;
+  if(id===3||id===8||id===6||id===1)ambient.intensity=.215;
+ }
  living.quality=q
 }
 function lightPatch(o){
@@ -19316,6 +19322,233 @@ function breeze(dt){
  }
 }
 
+window.rrJagUrl='assets/atlas/Jaguar.glb';window.rrCanUrl='assets/atlas/Canopy.glb';
+// World materials and landmarks. All added geometry lives in the scenery batch.
+const worlds={
+ jungle:[-1,'Kapok','Birdnest',0xffe5bb,0x95ffe6],
+ temple:[0,'SolarSpire','Aloe',0xffdfa3,0x9decff],
+ factory:[1,'Boiler','Escapement',0xffe1c1,0x7ae6ff],
+ sky:[2,'WindShrine','Pennant',0xfff1cd,0x88cbff],
+ core:[3,'CinderRock','CinderRock',0xffb67d,0x84c2ff],
+ crystal:[4,'Geode','Moonbells',0xb0dfff,0xe29bff],
+ frost:[5,'IceBloom','SnowFirs',0xfff1de,0x95ddff],
+ marsh:[6,'Kapok','Moonbells',0xacf6d5,0xfadc95],
+ clock:[7,'BellTower','Escapement',0xffcb97,0x7adcff],
+ citadel:[8,'RedKeep','CinderRock',0xffb587,0xffad67]
+};
+let expanded=false,request=null;
+const paintMaps=new Map();
+function requestWorlds(){
+ if(request)return;
+ const load=url=>new Promise((ok,fail)=>new T.GLTFLoader().load(url,g=>ok(g.scene),undefined,fail));
+ window.jagKit??=load(window.rrJagUrl);
+ window.canopyKit??=load(window.rrCanUrl);
+ request=Promise.all([load('assets/atlas/Worlds.glb'),window.canopyKit,window.jagKit]).then(all=>{
+  for(const art of all)art.traverse(o=>{
+   if(!o.isMesh)return;
+   const source=o.clone();source.material=o.material.clone();source.material.userData.rr44=true;
+   source.material.map.anisotropy=4;
+   if(/IceBloom|Moonbells|Geode|CinderRock/.test(o.name)){
+    source.material.emissiveMap=source.material.map;
+    source.material.emissive.setHex(o.name==='CinderRock'?0x9d4119:0x648fb2)
+   }
+   if(/Boiler|BellTower|RedKeep/.test(o.name)){source.material.roughness=.48;source.material.metalness=.16}
+   models[o.name]=source
+  });
+  expanded=true;if(ready&&stage>0)dress()
+ }).catch(e=>{console.error('World art',e);request=null;if(stage>0&&ready)dress()})
+}
+function worldTile(id){
+ if(paintMaps.has(id))return paintMaps.get(id);
+ const im=(id<0?models.Kapok:models.Geode).material.map.image,w=im.width/(id<0?2:3);
+ const c=document.createElement('canvas');c.width=c.height=512;
+ const g=c.getContext('2d');
+ g.drawImage(im,id<0?5:(id%3)*w+4,id<0?5:Math.floor(id/3)*w+4,w-9,w-9,0,0,512,512);
+ if([3,4,7].includes(id)){
+  g.fillStyle=({3:'#352c4260',4:'#32458078',7:'#5933394e'})[id];g.fillRect(0,0,512,512)
+ }
+ if(id!==2){
+  const edge=g.createLinearGradient(0,0,512,0);
+  for(const [off,col] of [[0,'#0f23325e'],[.07,'#0c23320a'],[.47,'#ffe5c708'],[.92,'#0c23320a'],[1,'#0f233257']])edge.addColorStop(off,col);
+  g.fillStyle=edge;g.fillRect(0,0,512,512)
+ }
+ const map=new T.CanvasTexture(c);map.name='World floor '+id;map.encoding=T.sRGBEncoding;
+ map.wrapS=map.wrapT=T.MirroredRepeatWrapping;map.anisotropy=4;paintMaps.set(id,map);return map
+}
+function terrainPass(L,theme,terrain,bins,add){
+ const [id,tall,detail]=worlds[theme],floor=worldTile(id),key=Number(L.name[2])||1;
+ const arena=!!(L.arena||L.boss);
+ const tag=window.WorldPass={stage,theme,paths:0,props:0};
+ function put(n,x,y,d,k,a=0){if(!Number.isFinite(y)||!models[n])return;add(n,x,y,-d,k,a);tag.props++}
+ 
+ const night=[1,3,4,6,7,8].includes(id);
+ const ground=World.root;
+ ground.traverse(o=>{
+  if(!o.isMesh||!o.userData.trail||o.userData.finishedPath)return;
+  o.userData.finishedPath=true;
+  const m=o.material,uv=o.geometry.attributes.uv;
+  if(!uv||m.map?.name?.includes('wood'))return;
+  const pos=o.geometry.attributes.position;
+  // Tile in world units so contiguous sections share a seam.
+  for(let i=0;i<pos.count;i++){
+   const u=uv.getX(i),d=-pos.getZ(i);
+   uv.setXY(i,u*(id===1||id===7?2:1),d/(id===1?5.8:id===7?6.9:id===4?12:9.5))
+  }
+  uv.needsUpdate=true;
+  m.map=floor;m.normalMap=null;m.bumpMap=floor;m.bumpScale=id===5?.026:.049;
+  m.roughness=[1,2,5,7,8].includes(id)?.55:.89;m.metalness=[1,7,8].includes(id)?.11:0;
+  m.color.setRGB(.97,1,1.04);m.needsUpdate=true;tag.paths++;
+  if(night){m.emissiveMap=floor;m.emissive.setRGB(.17,.155,.16)}
+ });
+ // Static skins on small platforms. Moving platforms and hazards keep their signals.
+ const clones=new Map();
+ function texture(m){
+  if(!m||!m.isMeshStandardMaterial||m.transparent)return m;
+  if(!clones.has(m)){const a=m.clone();delete a.userData.rrBend;a.userData.rr44=true;a.map=floor;a.normalMap=null;a.bumpMap=floor;a.bumpScale=.028;a.color.setHex(0xffffff);clones.set(m,a)}
+  return clones.get(m)
+ }
+ for(const s of World.solids){
+  if(s.kind!=='plat'||s.round||s.bounce||s.valley||s.h.x<1.12||s.h.z<1)continue;
+  const sk=s.mesh?.getObjectByName('RR44_PLATFORM_SKIN');if(!sk)continue;
+  const top=sk.children[1]?.isMesh&&sk.children[1].geometry.attributes.uv?sk.children[1]:sk.children[0];
+  if(!top||top.userData.floorDone)continue;
+  const m=top.material;
+  if(Array.isArray(m))top.material=[texture(m[0]),...m.slice(1)];else top.material=texture(m);
+  window.RR_bendArt?.(top);top.userData.floorDone=true;tag.paths++
+ }
+ if(L.graybox){
+  // Keep the playable side-view lanes (depth 49–58) free of decoration.
+  for(const s of [-1,1]){
+   for(const d of [4,11,21]){put('Birdnest',s*5.88,.03,d,.77,d);put('RiverPalm',s*7.55,6.45,d,1.05,d)}
+   put('Basalt',s*8,-2,17,1.83,s);
+   put('Kapok',s*10,6,23,1.34)
+  }
+  for(const x of [-53,-39,-28,-9,4,21,39]){
+   put('SolarSpire',x,59,61,1.36,x);put('Birdnest',x+2,60,60,1.65)
+  }
+  for(const x of [-53,-32,-11,19,37])put('RiverPalm',x,-.41,47,1.16,x);
+  // Ground at the mouth of the gorge ends at the lip of each real bank.
+  for(const [near,far] of [[-5.95,11.95],[20.05,31.95]]){
+   const shape=new T.PlaneGeometry(11.9,far-near,18,2),uv=shape.attributes.uv,c=[];
+   for(let k=0;k<uv.count;k++){
+    const u=uv.getX(k);
+    const w=.78+.22*Math.sin(Math.PI*u);
+    c.push(w,w,w)
+   }
+   shape.setAttribute('color',new T.Float32BufferAttribute(c,3));
+   const mat=new T.MeshStandardMaterial({map:floor,bumpMap:floor,bumpScale:.036,roughness:.91,transparent:true,vertexColors:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2});
+   mat.onBeforeCompile=s=>{s.fragmentShader=s.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n diffuseColor.a*=smoothstep(0.04,0.32,min(vUv.x,1.-vUv.x)+.03*sin(19.*vUv.y))*.89;')};
+   const o=new T.Mesh(shape,mat);o.position.set(0,.036,-(near+far)*.5);o.rotation.x=-Math.PI/2;o.receiveShadow=true;ground.add(o);tag.paths++
+  }
+  const art=ground.getObjectByName('GB13_ART');
+  art?.traverse(o=>{
+   if(!o.isMesh||!/Cliff|Rock/.test(o.material.name)||!o.geometry.attributes.uv)return;
+   const a=o.material=o.material.clone();a.bumpMap=worldTile(6);a.bumpScale=.055;
+   a.onBeforeCompile=sh=>{
+    sh.uniforms.rockGrain={value:worldTile(3)};
+    sh.vertexShader='varying vec3 cliffPt;\n'+sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\ncliffPt=(modelMatrix*vec4(position,1.)).xyz;');
+    sh.fragmentShader='uniform sampler2D rockGrain;varying vec3 cliffPt;\n'+sh.fragmentShader.replace('#include <color_fragment>','#include <color_fragment>\nfloat grain=texture2D(rockGrain,vec2(cliffPt.x+cliffPt.z,cliffPt.y)*.21).g;diffuseColor.rgb*=.58+grain*1.65;')
+   };a.userData.rr44=true
+  });
+  return
+ }
+ if(L.gbx){
+  if(L.gbx==='t1'){
+   for(let i=0;i<18;i++)for(const s of [-1,1]){
+    const d=i*11+3,x=s*(13+2*Math.sin(i));put('Outcrop',x,-3,d,2.96,i);
+    put(i%3?'RiverPalm':'Kapok',x,-.42,d,1.2,i)
+   }
+  }else if(L.gbx==='t2'){
+   for(const s of [-1,1]){
+    put('RiverPalm',s*11,-.15,18.8,1.46,s);
+    for(let i=0;i<5;i++)put('Kapok',s*(17+i%2*5),-4,34+i*9,2.6+i*.35,i);
+    for(let i=0;i<4;i++)put('Birdnest',s*(8.9-i*.32),6+i*12,24.4,1.76,i)
+   }
+  }else{
+   for(let i=0;i<12;i++){let x=-23+i*8;put('Basalt',x,-7,31,5.9,i);put('Kapok',x,-.8,31,1.45,x);put('SolarSpire',x,43,25,1.27,x)}
+  }
+  return
+ }
+ if(arena){
+  const a=RR44.x45.arena,R=a?.R||15,center=-(a?.c?.z||-27);
+  for(const side of [-1,1]){
+   for(const d of [6,51,68,80]){
+    put(tall,side*(d===6?7.1:8.8),-.32,d,id===-1?.82:1.05,-side*.43);
+    if(id!==1&&id!==7&&id!==2)put(detail,side*5.38,-.06,d+1.5,id===-1?.71:.46,d)
+   }
+   for(let j=0;j<7;j++){
+    const angle=(j-3)*.39,r=R+7.8,x=side*r*Math.cos(angle),d=center+r*Math.sin(angle);
+    const y=a?.surfaceHeight?.(x,-d)??0;put(tall,x,y-.86,d,1.33+.31*Math.cos(j*3),-angle*side);
+    put(id<0?'Outcrop':'Ledge'+id,x,y-1.8,d,2.36,j)
+   }
+  }
+  return
+ }
+ if(theme==='sky'){
+  delete bins.SkyPavilion;
+  for(let j=0;j<World.length/17;j++)for(const side of [-1,1]){
+   const d=j*18+10,x=side*(17+3*Math.cos(j*1.7+side)+key);
+   if(RR44.x45?.cam?.mode==='side'&&x>0)continue;
+   put('WindShrine',x,Math.sin(j*.77)*4-1,d,1.15+.48*Math.cos(j),.33*j);
+   if(j%3===1)put('SkyPavilion',x*2,2+Math.sin(j)*6,d+6,1.92,j)
+  }
+  return
+ }
+ if(!terrain)return;
+ if(theme==='jungle'){
+  put('StranglerFig',0,.4,13,.81,.18);
+  for(const s of [-1,1])put('Birdnest',s*4.97,-.12,11,1.02,s)
+ }
+ if(theme==='temple'){
+  for(const s of [-1,1])for(const d of [18,112+key*7,290+key*17,512+key*13]){
+   const x=10*s,y=terrain.hAt(x,d);
+   if(!window.CAMBLK?.(x,d)&&y>-1.6&&y<6)put('Stele',x,y-.27,d,1.08,.12*s)
+  }
+ }
+ if(theme==='jungle')for(const o of ground.children)if(/^(CartoonTree_|CommonTree_|Pine_)/.test(o.userData.nkit||''))o.visible=false;
+ let last=-13,j=0;
+ const shade=[];
+ for(const row of terrain.rows){
+  const {d,ri}=row;
+  if(!ri||d<1||row.gap||row.pit>.5||d-last<6.8+.6*key)continue;
+  last=d;j++;
+  for(const s of [-1,1]){
+   const edge=s<0?ri.L:ri.R;
+   function place(n,off,k,dy,angle){
+    const x=edge+s*off;
+    if(window.CAMBLK?.(x,d))return;
+    const y=terrain.hAt(x,d);if(!Number.isFinite(y)||y<ri.top-3||y>ri.top+14)return;
+    put(n,x,y+dy,d,k,angle);
+    shade.push([x,d,k])
+   }
+   const n=j+(s<0?key:0),q=.95+.24*Math.sin(d*.72+s);
+   if(id===-1){
+    place('Birdnest',1.43,.86*q,-.2,d);place(n%2?'RiverPalm':'Kapok',6.3,1.15*q,-.54,d);
+    place('EmeraldRidge',18+3*Math.sin(j),2.15*q,-.62,d);
+    if(n%3===0)place('Outcrop',3.8,1.6,-1.26,d)
+   }else{
+    if(n%3!==0)place('Ledge'+id,3.4,1.72*q,-1.29,d);
+    if(n%3===1||n%7===0)place(tall,5.4+key*.64,1.21*q,-.39,-s*.39);
+    if(n%3===2&&!['clock','factory'].includes(theme))place(detail,2.26,.56*q,-.13,d);
+    if(n%4===1)place(id===6?'EmeraldRidge':tall,17+3*Math.sin(d),2.18*q,-.82,s*.26);
+    if(id===0&&n%6===0)place('Stele',3.86,1.39,-.32,d)
+   }
+  }
+ }
+ // Soft terrain contact tint under each bank cluster.
+ const geo=terrain.geometry;
+ if(geo&&!geo.userData.bankAO){
+  const {position:p,color:c}=geo.attributes;
+  const cells={};for(const a of shade)(cells[Math.floor(a[1]/10)]??=[]).push(a);
+  for(let i=0;i<p.count;i++){
+   const x=p.getX(i),d=-p.getZ(i),b=Math.floor(d/10);let sh=0;
+   for(let j=b-1;j<=b+1;j++)for(const [xx,dd,k] of cells[j]||[])sh=Math.max(sh,.49*(1-((x-xx)**2+(d-dd)**2)/(k*k*6)));
+   if(sh>0)c.setXYZ(i,c.getX(i)*(1-sh),c.getY(i)*(1-sh*.91),c.getZ(i)*(1-sh*.74))
+  }
+  c.needsUpdate=true;geo.userData.bankAO=true
+ }
+}
+
 const sets={
  jungle:['Orchard','Guardian','Bromeliad'], temple:['SunTemple','Guardian','Pennant'],
  factory:['Foundry','ClockSpire','Warden'], sky:['SkyPavilion','SkyPavilion','Pennant'],
@@ -19426,6 +19659,7 @@ function dress(){
  for(const name of ['ClockSpire','Foundry'])for(const a of bins[name]||[]){
   (bins.Escapement??=[]).push(a.clone().multiply(new T.Matrix4().makeTranslation(0,1.52,2.59)).scale(new T.Vector3(.85,.85,.85)))
  }
+ if(stage>0&&expanded)terrainPass(L,L.theme,terrain,bins,add);
  climate(theme,bins);
  for(const [key,matrices] of Object.entries(bins)){
   const src=models[key], m=new T.InstancedMesh(src.geometry,src.material,matrices.length);
@@ -19439,7 +19673,7 @@ function refresh(){
   let n=0;const limit=m.name==='Bromeliad'?39:108;
   for(const a of m.userData.poses){
    const dz=a.elements[14]-camera.position.z;
-   if(Math.abs(dz)<limit&& (dz<14||Game.state==='intro'||Game.cameraMode!=='normal')){m.userData.current[n]=a;m.setMatrixAt(n++,a)}
+   if(Math.abs(dz)<limit&& (stage>0&&LEVELS[stage]?.arena||dz<14||Game.state==='intro'||Game.cameraMode!=='normal')){m.userData.current[n]=a;m.setMatrixAt(n++,a)}
   }
   m.count=n;m.visible=n>0;m.instanceMatrix.needsUpdate=true
  }
@@ -19456,11 +19690,11 @@ function replaceItems(){
 const build=buildLevel;
 const clear=World.clear;
 World.clear=function(){
- window.Valley?.clearLights?.();window.Valley=null;stage=-1;if(air)scene.remove(air,shade);if(batch.parent)batch.parent.remove(batch);
+ window.WorldPass=null;window.Valley?.clearLights?.();window.Valley=null;stage=-1;if(air)scene.remove(air,shade);if(batch.parent)batch.parent.remove(batch);
  for(const m of batch.children.slice()){batch.remove(m);m.dispose()}
  return clear.apply(this,arguments)
 };
-buildLevel=function(idx){const out=build.apply(this,arguments);stage=idx;if(ready)dress();return out};
+buildLevel=function(idx){const out=build.apply(this,arguments);stage=idx;if(idx>0&&!expanded)requestWorlds();if(ready&&(idx===0||expanded))dress();return out};
 let elapsed=0;
 const update=updateCamera;
 updateCamera=function(dt){
@@ -19558,7 +19792,7 @@ new T.GLTFLoader().load('assets/atlas/Trail.glb',({scene:art})=>{
  if(o.name==='Escapement'){mat.metalness=.44;mat.roughness=.33}
  if(/Quartz|SeaGlass|Glowcaps|Compass/.test(o.name)){mat.emissive.setHex(0x152859);mat.emissiveIntensity=.28}
  models[o.name]=o;
- });ready=true;dress()
+ });ready=true;if(stage===0||expanded)dress()
 },undefined,()=>console.warn('Atlas is unavailable. Using original models.'));
 })();
 
