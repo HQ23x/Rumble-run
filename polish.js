@@ -52,11 +52,11 @@ function scanScene(){ // find scatters that have stopped changing
   walk(scene);
 }
 function cullMeshes(lo,hi){ // plain meshes: use render layers so gameplay 'visible' flags stay untouched
-  let hid=0; const walk=o=>{ if(o.isMesh&&!o.isInstancedMesh){ const g=o.geometry; let on=true; if(g){ if(!g.boundingSphere) g.computeBoundingSphere(); sph.copy(g.boundingSphere).applyMatrix4(o.matrixWorld); const r=sph.radius*(o.isSkinnedMesh?1.6:1)+4; if(r<60) on=sph.center.z+r>lo&&sph.center.z-r<hi; }
+  let hid=0; const small=window.RRChunks&&Game.state==='play'&&dirv.z<-.55; const walk=o=>{ if(o.isMesh&&!o.isInstancedMesh){ const g=o.geometry; let on=true; if(g){ if(!g.boundingSphere) g.computeBoundingSphere(); sph.copy(g.boundingSphere).applyMatrix4(o.matrixWorld); const r=sph.radius*(o.isSkinnedMesh?1.6:1)+4; if(r<60){ on=sph.center.z+r>lo&&sph.center.z-r<hi; if(on&&small){ const dz=camera.position.z-sph.center.z, q=sph.radius; if(q<4.5&&dz>(q<1.3?66:q<2.6?84:112)) on=false; } } }
       if(on!==!o.userData.rrFar){ o.userData.rrFar=!on; on?o.layers.enable(0):o.layers.disable(0); } if(!on) hid++; }
     for(const c of o.children) walk(c); };
   if(World.root) walk(World.root); CULL.hidden=hid; }
-function cullTick(dt){ if(!CULL.on||!World.root||Game.state==='menu') return; CULL.age+=dt; if(CULL.age<.7) return; CULL.scan-=dt; if(CULL.scan<=0){ CULL.scan=.6; scanScene(); fixSurfaces(); }
+function cullTick(dt){ if(!CULL.on||!World.root||Game.state==='menu') return; CULL.age+=dt; if(CULL.age<(window.RRChunks?.2:.7)) return; CULL.scan-=dt; if(CULL.scan<=0){ CULL.scan=.6; scanScene(); fixSurfaces(); }
   const [lo,hi]=viewWindow(); const PAD=18;
   CULL.ims.forEach((E,im)=>{ if(!E) return; if(E.ver&&im.instanceMatrix.version!==E.ver){ if(E.whole) im.layers.enable(0); im.userData.rrDyn=true; CULL.ims.set(im,null); return; }
     if(!im.parent){ CULL.ims.delete(im); return; }
