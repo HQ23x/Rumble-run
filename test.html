@@ -4218,6 +4218,7 @@ THREE.DefaultLoadingManager.setURLModifier(u=>(/^(\.\/)?assets\//.test(u)&&u.ind
 } )();
 
 </script>
+<script src="stream.js?v=1"></script>
 <script>
 /* three.js r128 post-processing (MIT, three.js authors) */
 if(window.THREE){
@@ -13569,7 +13570,7 @@ RR.ROSTER=ROSTER;
   const ALT={beetle:'boar',clay:'sentinel',buzzdrone:'drone',puffmoth:'drone',scarab:'drone',kite:'drone',jelly:'drone',owl:'drone',wisp:'drone',gearcopter:'drone',crab:'sentinel',sheep:'boar',penguin:'boar',knight:'sentinel'};
   const FLY={puffmoth:1,scarab:1,drone:1,buzzdrone:1,kite:1,jelly:1,bat:1,owl:1,wisp:1,gearcopter:1,mine:1};
   for(const n of NAMES){ const orig=MODELS[n]; if(!orig) continue;
-    MODELS[n]=function(){ const src=SRC[n]; if(!src) return orig();
+    MODELS[n]=function(){ const src=SRC[n]; if(!src){ if(window.RRStream&&n!=='mine') RRStream.miss(n); return orig(); }
       if(!FIT[n]){ const b=new THREE.Box3().setFromObject(orig()); FIT[n]={h:(b.max.y-b.min.y)*1.08, y:b.min.y}; }
       const f=FIT[n], g=grp(), u=g.userData, body=RIG[n]?rigBody(n,u):src.clone(); if(!RIG[n]) applyDef(body,n,u);
       body.scale.setScalar(f.h); body.position.y=f.y; g.add(body); u.body=body; u.sculpt=true;
@@ -20350,11 +20351,12 @@ body.rr64 #menu .r64mini svg{width:56%;height:56%}
 @media(max-height:360px){body.rr64 #menu .r64logo{font-size:14vh}body.rr64 #menu .r64home .col{gap:6px}}
 </style>
 <style>body.rr64 #menu .trailActions .play{font-size:min(2.7vw,5vh,34px)}</style>
-<script src="polish.js?v=1"></script>
-<script src="bosses.js?v=2"></script>
+<script src="polish.js?v=2"></script>
+<script src="bosses.js?v=3"></script>
 <script src="worlds.js?v=2"></script>
-<script src="look.js?v=3"></script>
-<script src="moments.js?v=1"></script>
-<script src="life.js?v=1"></script>
+<script src="look.js?v=4"></script>
+<script src="moments.js?v=2"></script>
+<script src="life.js?v=2"></script>
+<script src="chunks.js?v=1"></script>
 </body>
 </html>

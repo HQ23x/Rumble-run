@@ -40,7 +40,7 @@ function adopt(im){ // remember a static scatter, sorted along the level
   rows.forEach(([zz,i,rad],k)=>{ mats.set(src.subarray(i*16,i*16+16),k*16); if(cols) cols.set(col.subarray(i*3,i*3+3),k*3); z[k]=zz; r[k]=rad; });
   return {im,n,mats,cols,z,r,maxR:r.reduce((a,b)=>Math.max(a,b),0),lo:1,hi:0,ver:0}; }
 function windowIm(E,lo,hi){ const {im}=E; let a=0,b=E.n; while(a<E.n&&E.z[a]<lo-E.maxR) a++; while(b>a&&E.z[b-1]>hi+E.maxR) b--;
-  im.instanceMatrix.array.set(E.mats.subarray(a*16,b*16)); im.instanceMatrix.needsUpdate=true; if(E.cols){ im.instanceColor.array.set(E.cols.subarray(a*3,b*3)); im.instanceColor.needsUpdate=true; }
+  if(window.RRChunks){ const A=im.instanceMatrix.array, C=E.cols&&im.instanceColor.array; for(let i=b-1,k=0;i>=a;i--,k++){ A.set(E.mats.subarray(i*16,i*16+16),k*16); if(C) C.set(E.cols.subarray(i*3,i*3+3),k*3); } im.userData.rrDesc=true; } else { im.instanceMatrix.array.set(E.mats.subarray(a*16,b*16)); if(E.cols) im.instanceColor.array.set(E.cols.subarray(a*3,b*3)); } im.instanceMatrix.needsUpdate=true; if(E.cols) im.instanceColor.needsUpdate=true;
   im.count=b-a; E.lo=lo; E.hi=hi; E.ver=im.instanceMatrix.version; }
 function restore(E){ E.im.instanceMatrix.array.set(E.mats); E.im.instanceMatrix.needsUpdate=true; if(E.cols){ E.im.instanceColor.array.set(E.cols); E.im.instanceColor.needsUpdate=true; } E.im.count=E.n; }
 const skipGroup=o=>/BACKDROP|ENVIRONMENT/.test(o.name||'');

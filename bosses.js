@@ -10,7 +10,7 @@ const SIZE={boltjaw:.86,prism:.95,yeti:.88,croaker:1,tyrant:.86,baron:.92,rustfi
 /* ---------- loading: a boss is fetched when its arena opens, the rest quietly once the game is idle ---------- */
 const jobs={}; const load=n=>jobs[n]||(jobs[n]=new Promise((ok,no)=>new THREE.GLTFLoader().load(PATH+n+'.glb?v=1',g=>ok(g.scene),undefined,e=>{ delete jobs[n]; no(e); })));
 B.prefetch=()=>Object.values(FILE).concat('props').reduce((p,n)=>p.then(()=>load(n)).then(()=>new Promise(r=>setTimeout(r,400))).catch(()=>{}),Promise.resolve());
-setTimeout(()=>{ if(!(navigator.connection&&navigator.connection.saveData)) B.prefetch(); },9000);
+B.load=load; setTimeout(()=>{ if(!window.RRStream&&!(navigator.connection&&navigator.connection.saveData)) B.prefetch(); },9000);
 /* ---------- materials ---------- */
 function mats(){ const std=o=>{ const m=new THREE.MeshStandardMaterial(Object.assign({vertexColors:true,color:0xffffff},o)); m.userData.rr44=true; return m; };
   const g=new THREE.MeshBasicMaterial({vertexColors:true,toneMapped:false}); g.userData.rr44=true;

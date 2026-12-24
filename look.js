@@ -96,7 +96,7 @@ function shafts(){ if(beams) return beams; bu.n.value=noise(); const g=new THREE
 const _sz=new THREE.Vector2();
 function fit(){ const PO=RR.POST, co=PO&&PO.composer; if(!co||!PO.active) return; const pr=renderer.getPixelRatio(), w=innerWidth, h=innerHeight, key=pr.toFixed(3)+'|'+w+'|'+h; if(K.fitKey===key) return; K.fitKey=key;   // the auto-resolution code could not reach the effects layer, so it kept drawing at the old size
   co.setPixelRatio(pr); co.setSize(w,h); const b=S.quality==='high'?1:.5; PO.bloom.setSize(w*pr*b,h*pr*b); PO.final.uniforms.res.value.set(1/(w*pr),1/(h*pr)); }
-K.fit=()=>fit();
+K.fit=()=>fit(); K.pick=(L)=>pick(L,L.theme||'jungle');
 function sharp(){ const PO=RR.POST; if(!PO||!PO.composer||K.crisp) return; K.crisp=true; const co=PO.composer, cap=renderer.capabilities, gl=renderer.getContext();
   if(cap.isWebGL2&&THREE.WebGLMultisampleRenderTarget){ try{ const a=co.renderTarget1, o={minFilter:THREE.LinearFilter,magFilter:THREE.LinearFilter,format:THREE.RGBAFormat,type:a.texture.type,stencilBuffer:true}; const mk=()=>{ const t=new THREE.WebGLMultisampleRenderTarget(a.width,a.height,o); t.samples=4; return t; }; const t1=mk(), t2=mk();
       gl.getError(); renderer.setRenderTarget(t1); renderer.clear(); const ok=gl.checkFramebufferStatus(gl.FRAMEBUFFER)===gl.FRAMEBUFFER_COMPLETE&&gl.getError()===0; renderer.setRenderTarget(null);
