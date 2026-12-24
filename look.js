@@ -44,6 +44,7 @@ let noiseT=null; function noise(){ if(noiseT) return noiseT; const N=256, d=new 
   const ch=[[4,8,16,32,64],[6,12,24,48,96],[8,16,32,64,128],[16,32,64,128]].map(o=>o.map(lat));
   for(let y=0;y<N;y++) for(let x=0;x<N;x++) for(let c=0;c<4;c++){ let v=0,a=.5,t=0; for(const f of ch[c]){ v+=f(x/N,y/N)*a; t+=a; a*=.55; } d[(y*N+x)*4+c]=Math.max(0,Math.min(255,((v/t-.5)*1.7+.5)*255)); }
   const t=noiseT=new THREE.DataTexture(d,N,N,THREE.RGBAFormat); t.wrapS=t.wrapT=THREE.RepeatWrapping; t.magFilter=THREE.LinearFilter; t.minFilter=THREE.LinearMipmapLinearFilter; t.generateMipmaps=true; t.anisotropy=4; t.needsUpdate=true; return t; }
+K.noise=noise;
 /* ---------- sky ---------- */
 const uT={value:0}; let dome=null;
 function sky(){ if(dome) return dome; const u={top:{value:C(0)},mid:{value:C(0)},hor:{value:C(0)},sunC:{value:C(0)},dir:{value:V3(0,.3,-1)},cA:{value:C(0)},cB:{value:C(0)},amt:{value:.5},stars:{value:0},au:{value:C(0)},auK:{value:0},n:{value:noise()},t:uT};
@@ -90,6 +91,20 @@ function shafts(){ if(beams) return beams; bu.n.value=noise(); const g=new THREE
   const m=new THREE.ShaderMaterial({uniforms:bu,transparent:true,depthWrite:false,side:THREE.DoubleSide,blending:THREE.AdditiveBlending,vertexShader:'attribute vec4 o; uniform vec3 cam; varying vec2 vQ; varying float vF,vS; void main(){ vQ=position.xy+.5; vS=o.w; float z0=cam.z-7.; float z=z0-mod(z0+o.y,55.8); vec3 p=vec3(o.x+position.x*o.z*(1.6-.5*vQ.y)+(vQ.y-.4)*5.5,cam.y-7.+vQ.y*17.,z); vF=smoothstep(7.,16.,cam.z-z)*smoothstep(62.,44.,cam.z-z); gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); }',
    fragmentShader:'uniform vec3 col; uniform float k,t; uniform sampler2D n; varying vec2 vQ; varying float vF,vS; void main(){ float x=vQ.x; float a=smoothstep(0.,.35,x)*smoothstep(1.,.65,x); float s=texture2D(n,vec2(x*.22+vS+t*.004,vS)).g; a*=smoothstep(.28,.7,s)*smoothstep(0.,.30,vQ.y)*smoothstep(1.,.75,vQ.y); gl_FragColor=vec4(col*a*k*vF,1.); }'}); m.userData.rr44=true;
   beams=new THREE.Mesh(g,m); beams.name='RRLook beams'; beams.frustumCulled=false; beams.renderOrder=5; beams.userData.rr44=true; return beams; }
+/* ---------- picture quality: phones were drawing at 1x with a blurry edge filter ----------
+   Real multisampling on the scene (nearly free on phone chips), a sharper resolution range, a light sharpen, and highlights that roll off instead of clipping. */
+const _sz=new THREE.Vector2();
+function fit(){ const PO=RR.POST, co=PO&&PO.composer; if(!co||!PO.active) return; const pr=renderer.getPixelRatio(), w=innerWidth, h=innerHeight, key=pr.toFixed(3)+'|'+w+'|'+h; if(K.fitKey===key) return; K.fitKey=key;   // the auto-resolution code could not reach the effects layer, so it kept drawing at the old size
+  co.setPixelRatio(pr); co.setSize(w,h); const b=S.quality==='high'?1:.5; PO.bloom.setSize(w*pr*b,h*pr*b); PO.final.uniforms.res.value.set(1/(w*pr),1/(h*pr)); }
+K.fit=()=>fit();
+function sharp(){ const PO=RR.POST; if(!PO||!PO.composer||K.crisp) return; K.crisp=true; const co=PO.composer, cap=renderer.capabilities, gl=renderer.getContext();
+  if(cap.isWebGL2&&THREE.WebGLMultisampleRenderTarget){ try{ const a=co.renderTarget1, o={minFilter:THREE.LinearFilter,magFilter:THREE.LinearFilter,format:THREE.RGBAFormat,type:a.texture.type,stencilBuffer:true}; const mk=()=>{ const t=new THREE.WebGLMultisampleRenderTarget(a.width,a.height,o); t.samples=4; return t; }; const t1=mk(), t2=mk();
+      gl.getError(); renderer.setRenderTarget(t1); renderer.clear(); const ok=gl.checkFramebufferStatus(gl.FRAMEBUFFER)===gl.FRAMEBUFFER_COMPLETE&&gl.getError()===0; renderer.setRenderTarget(null);
+      if(ok){ co.renderTarget1.dispose(); co.renderTarget2.dispose(); co.renderTarget1=t1; co.renderTarget2=t2; co.writeBuffer=t1; co.readBuffer=t2; K.msaa=true; } else { t1.dispose(); t2.dispose(); } }catch(e){ console.warn('[look] msaa',e); renderer.setRenderTarget(null); } }
+  const m=PO.final.material; m.uniforms.sharpK={value:.42}; PO.final.uniforms.sharpK=m.uniforms.sharpK;
+  m.fragmentShader=m.fragmentShader.replace('uniform vec2 res;','uniform vec2 res; uniform float sharpK;').replace(/(c=\(lB<mn\|\|lB>mx\)\?A:B; \} else) c=M;/,`$1 { vec3 a1=sm(uv+vec2(0.,-1.)*res),a2=sm(uv+vec2(0.,1.)*res),a3=sm(uv+vec2(-1.,0.)*res),a4=sm(uv+vec2(1.,0.)*res); vec3 lo=min(M,min(min(a1,a2),min(a3,a4))),hi=max(M,max(max(a1,a2),max(a3,a4))); c=clamp(M+(M-(a1+a2+a3+a4)*.25)*sharpK*1.6,lo,hi); c=mix(M,c,.5)+(M-(a1+a2+a3+a4)*.25)*sharpK*.35; }`)
+   .replace('float v=length((uv-.5)','{ float pk=max(c.r,max(c.g,c.b)); if(pk>.70){ float q=pk-.70, np=.70+q/(1.+q*2.4); c*=np/pk; c=mix(c,vec3(np),smoothstep(.9,1.5,pk)*.35); } } float v=length((uv-.5)'); m.needsUpdate=true; }
+if(window.DYNRES&&window.GFX&&GFX.phone){ DYNRES.min=1.2; DYNRES.max=Math.min(window.devicePixelRatio||1,2.25); DYNRES.pr=Math.min(1.6,DYNRES.max); }
 /* ---------- apply ---------- */
 let P=null, theme='jungle', tick=0; const col=new THREE.Color();
 function lights(){ const amb=[],dir=[]; let hemi=null; for(const o of scene.children){ if(o.isAmbientLight) amb.push(o); else if(o.isHemisphereLight) hemi=o; else if(o.isDirectionalLight) dir.push(o); } return {amb,hemi,dir}; }
@@ -102,7 +117,7 @@ function ground(){ World.root&&World.root.traverse(o=>{ if(!o.isMesh||o.userData
 function hold(){ if(!P) return; const l=lights(); // other layers rewrite the lights whenever quality or mood changes, so the palette is re-stated every frame
   if(l.hemi){ l.hemi.color.copy(C2(P.hemi[0])); l.hemi.groundColor.copy(C2(P.hemi[1])); l.hemi.intensity=P.hemi[2]; } const s=(typeof sun!=='undefined'&&sun)||l.dir[0]; if(s){ s.color.copy(C2(P.sun[0])); s.intensity=P.sun[1]; }
   if(scene.fog) scene.fog.color.copy(C2(P.fog)); if(scene.background&&scene.background.isColor) scene.background.copy(C2(P.fog)); renderer.toneMappingExposure=P.exp;
-  const f=RR.POST&&RR.POST.final, on=!!(f&&RR.POST.active); if(on!==K.folded){ K.folded=on; document.body.classList.toggle('rrlook',on); } if(f){ const v=f.uniforms||f.material.uniforms; v.sat.value=P.g[0]*1.02; v.con.value=P.g[1]*1.05; v.vig.value=.16; v.lift.value.set(.010,.008,.022); v.gain.value.set(.945,.93,.92); if(v.fill) v.fill.value=.06; if(v.roll) v.roll.value=0; } }
+  const f=RR.POST&&RR.POST.final, on=!!(f&&RR.POST.active); if(on!==K.folded){ K.folded=on; document.body.classList.toggle('rrlook',on); } if(f){ sharp(); fit(); const v=f.uniforms||f.material.uniforms; if(K.msaa) v.aa.value=0; v.sat.value=P.g[0]*1.02; v.con.value=P.g[1]*1.05; v.vig.value=.16; v.lift.value.set(.010,.008,.022); v.gain.value.set(.945,.93,.92); if(v.fill) v.fill.value=.06; if(v.roll) v.roll.value=0; } }
 const memo=new Map(); const C2=h=>{ let c=memo.get(h); if(!c) memo.set(h,c=C(h)); return c; };
 function clean(){ const E=scene.getObjectByName('RR44_ENVIRONMENT'); if(E) E.children.forEach(o=>{ if(o.isMesh&&o.renderOrder===-1000) o.visible=false; }); const Bk=scene.children.find(o=>o.name==='RR45_BACKDROP'); if(Bk) Bk.children.forEach(o=>{ if(o.isSprite||o.renderOrder===-440) o.visible=false; }); }
 const _bl=buildLevel; buildLevel=function RRLook_build(i){ const r=_bl.apply(this,arguments); try{ if(K.on){ apply(LEVELS[i]||{}); ground(); clean(); } }catch(e){ fail(e); } return r; };
