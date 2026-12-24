@@ -97,6 +97,8 @@ B.tick=function(key,b,dt){ const g=b&&b.mesh, q=g&&g.userData.rrRig; if(!q||!q.N
 const TILT={boltjaw:1.5,prism:1.7,yeti:1.5,croaker:.7,tyrant:2.9,baron:2.0,rustfinal:1.8}; let tilt=0; const _l=new THREE.Vector3(), _cam=updateCamera;
 updateCamera=function RRBoss_camera(dt){ const r=_cam.apply(this,arguments); try{ const b=AR.on&&AR.boss, key=b&&(LEVELS[Game.levelIdx]||{}).arena, want=b&&AR.started&&!b.dead&&AR.cam.init&&TILT[key]||0; tilt+=(want-tilt)*(1-Math.exp(-2.5*(dt||.016))); if(tilt>.02&&AR.cam.init){ _l.copy(AR.cam.look); _l.y+=tilt; camera.lookAt(_l); } }catch(e){} return r; };
 { const A=ARS.colossus, up=A.update; let seen=null; A.update=function(){ const r=up.apply(this,arguments); if(seen!==AR.boss){ seen=AR.boss; try{ clearRim(); }catch(e){} } return r; }; }
+/* a boss model on its own, for story scenes */
+B.actor=key=>load(FILE[key]).then(src=>rig(key,src)); B.act=(key,q,state,t,dt)=>{ q.dt=dt||.016; POSE[key]({state,st:1,atk:9,shield:true,pos:{x:0,y:0,z:0},mesh:q.root},state,q,t,{}); };
 Object.keys(FILE).forEach(key=>{ const A=ARS[key]; if(!A) return; const up=A.update, bd=A.build;
   A.build=function(){ const r=bd.apply(this,arguments); try{ if(AR.boss) attach(key,AR.boss); }catch(e){ B.err=e; console.warn('[bosses]',e); } return r; };
   A.update=function(dt){ const r=up.apply(this,arguments); try{ if(AR.boss) B.tick(key,AR.boss,dt); }catch(e){ if(!B.err){ B.err=e; console.warn('[bosses] tick',e); } } return r; }; });
