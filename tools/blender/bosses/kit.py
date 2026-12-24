@@ -197,7 +197,7 @@ class Boss:
                     n=Vector((0,0,0))
                     for g in v.link_faces:
                         if g is f or f.normal.angle(g.normal,0)<p['ang']: n+=g.normal*g.calc_area()
-                    n=n.normalized() if n.length>1e-9 else f.normal; col=vc[v]
+                    n=n.normalized() if n.length>1e-9 else f.normal; n=p['nrm'](v.co) if p.get('nrm') else n; col=vc[v]
                     k=(v.index,round(n.x,2),round(n.y,2),round(n.z,2))
                     if p['ang']<.1: # facets: each face takes its own shade
                         k=(v.index,f.index); t=.82+.36*((zlib.crc32(b'%d'%(f.index*7+13))%100)/100); col=np.minimum(vc[v]*t*t,1)

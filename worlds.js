@@ -6,16 +6,29 @@ const RR=window.RR44||{}, TA=window.TrailArt, W={err:null,on:true}; window.RRWor
 const PATH='assets/models/worlds/', V='?v=1', fail=e=>{ if(!W.err){ W.err=e; console.warn('[worlds]',e); } };
 let theme='jungle', tick=0;
 /* ---------- scenery ---------- */
-const LOOK={Quartz:[.16,.34],EmberQuartz:[.2,.5],SeaGlass:[.16,.34],Snowdrift:[.5,.1],Glowcaps:[.5,.12],ClockSpire:[.7,0],Foundry:[.62,0],Warden:[.55,0],Airship:[.55,0],SnowFirs:[.9,0],Willow:[.9,0]};   // [roughness, inner light]
+const LOOK={Quartz:[.16,.34],EmberQuartz:[.2,.5],SeaGlass:[.16,.34],Snowdrift:[.5,.1],Glowcaps:[.5,.12],ClockSpire:[.7,0],Foundry:[.62,0],Warden:[.55,0],Airship:[.55,0],SnowFirs:[.9,0],Bromeliad:[.45,0],Heliconia:[.5,0],Orchard:[.72,0],Outcrop:[.85,0],Basalt:[.8,0],Willow:[.9,0]};   // [roughness, inner light]
+const GRAIN={Outcrop:[.55,1.1,2.6],Basalt:[.50,1.0,2.6],Bromeliad:[.16,.1,1.2],Heliconia:[.16,.1,1.4],Quartz:[.10,.0,.5],EmberQuartz:[.10,.0,.5],SeaGlass:[.1,0,1.5],Snowdrift:[.12,.3,1.5],SnowFirs:[.14,.2,.7],Orchard:[.30,.5,.7],Willow:[.30,.5,.6],Airship:[.14,.25,.5],Guardian:[.42,1.0,.9],Warden:[.36,.8,.9],SunTemple:[.42,1.0,.45],CinderRock:[.5,1.1,.6]};   // paint, relief, scale
 function skin(name){ const [rough,inner]=LOOK[name]||[.74,0], m=new THREE.MeshStandardMaterial({vertexColors:true,roughness:rough,metalness:.03}); m.name='World '+name; m.userData.rr44=true;
-  m.onBeforeCompile=sh=>{ sh.vertexShader='attribute float aGlow; varying float vGl;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n vGl=aGlow;');
+  const gr=GRAIN[name]==null?[.34,.55,.55]:GRAIN[name];
+  m.onBeforeCompile=sh=>{ sh.uniforms.gT={value:window.RRLook&&RRLook.noise?RRLook.noise():null}; sh.uniforms.gR={value:new THREE.Vector3(gr[0],gr[1],gr[2])};
+    sh.vertexShader='attribute float aGlow; varying float vGl; varying vec3 vOp,vOn;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n vGl=aGlow; vOp=position; vOn=normal;');
+    sh.fragmentShader=sh.fragmentShader.replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
+ { float hh=gH; vec3 sx=dFdx(-vViewPosition),sy=dFdy(-vViewPosition); vec3 wrA=cross(sy,normal),wrB=cross(normal,sx); float dt=dot(sx,wrA); vec3 g=sign(dt)*(dFdx(hh)*wrA+dFdy(hh)*wrB); normal=normalize(abs(dt)*normal-g*gR.y*.16*smoothstep(45.,8.,vViewPosition.z)); }`)
+     .replace('#include <color_fragment>',`#include <color_fragment>
+ vec3 aN=abs(vOn); vec2 gU=(aN.y>aN.x&&aN.y>aN.z?vOp.xz:aN.x>aN.z?vOp.zy:vOp.xy)*gR.z; vec4 gA=texture2D(gT,gU*.23), gB=texture2D(gT,gU*.9+.31); float gH=gA.g*.6+gB.b*.4; diffuseColor.rgb*=1.+(gH-.5)*2.*gR.x; diffuseColor.rgb*=mix(vec3(1.),mix(vec3(.90,.95,1.10),vec3(1.10,1.03,.90),gA.r),.6);`);
+    sh.fragmentShader='uniform sampler2D gT; uniform vec3 gR; varying vec3 vOp,vOn;\n'+sh.fragmentShader;
     sh.fragmentShader='varying float vGl;\n'+sh.fragmentShader.replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\n totalEmissiveRadiance+=vColor*(smoothstep(.6,1.,vGl)*1.15+'+inner.toFixed(2)+'*step(.1,vGl)); diffuseColor.rgb*=1.-.7*smoothstep(.6,1.,vGl);'); };
   m.customProgramCacheKey=()=>'rrworld'+inner; return m; }
-const art={};
-new THREE.GLTFLoader().load(PATH+'scenery.glb'+V,({scene:s})=>{ try{ s.traverse(o=>{ if(!o.isMesh) return; const g=o.geometry, c=g.attributes.color, n=c.count, C=new Uint16Array(n*3), G=new Float32Array(n), k=c.isInterleavedBufferAttribute?null:c.array;
+const art={}, wild={};   // wild = World 1's own set
+function unpack(o){ const g=o.geometry, c=g.attributes.color, n=c.count, C=new Uint16Array(n*3), G=new Float32Array(n), k=c.isInterleavedBufferAttribute?null:c.array;
     for(let i=0;i<n;i++){ for(let j=0;j<3;j++){ const v=(k?k[i*4+j]:c.data.array[i*c.data.stride+c.offset+j])/255; C[i*3+j]=Math.round(v*v*65535); } G[i]=(k?k[i*4+3]:c.data.array[i*c.data.stride+c.offset+3])/255; }
-    g.setAttribute('color',new THREE.BufferAttribute(C,3,true)); g.setAttribute('aGlow',new THREE.BufferAttribute(G,1)); const m=new THREE.Mesh(g,skin(o.name)); m.name=o.name; m.userData.rr44=true; art[o.name]=m; });
-  for(const name in art){ if(name==='EmberQuartz') continue; let old=TA.models[name]; Object.defineProperty(TA.models,name,{configurable:true,enumerable:true,get:()=>W.on&&theme!=='jungle'?(name==='Quartz'&&(theme==='core'||theme==='citadel')?art.EmberQuartz:art[name]):old,set:v=>{ old=v; }}); } { let k=TA.models.Kapok, lit=null; Object.defineProperty(TA.models,'Kapok',{configurable:true,enumerable:true,get:()=>{ if(!W.on||theme!=='marsh'||!k) return k; if(!lit||lit.geometry!==k.geometry){ lit=k.clone(); lit.material=k.material.clone(); delete lit.material.userData.rrBend; lit.material.color.setRGB(1.9,2.0,1.7); } return lit; },set:v=>{ k=v; }}); }   // the swamp night swallowed these trees
+    g.setAttribute('color',new THREE.BufferAttribute(C,3,true)); g.setAttribute('aGlow',new THREE.BufferAttribute(G,1)); const m=new THREE.Mesh(g,skin(o.name)); m.name=o.name; m.userData.rr44=true; return m; }
+const again=()=>{ if(theme==='jungle'&&TA.batch) TA.batch.children.forEach(o=>{ const w=wild[o.name]; if(w&&o.geometry!==w.geometry){ o.geometry=w.geometry; o.material=w.material; window.RR_bendArt&&RR_bendArt(o); } }); rocks(); };   // set arrived after the level was built
+new THREE.GLTFLoader().load(PATH+'jungle.glb'+V,({scene:s})=>{ try{ s.traverse(o=>{ if(o.isMesh) wild[o.name]=unpack(o); }); W.wild=true; again(); }catch(e){ fail(e); } },undefined,fail);
+/* the smeared rocks along World 1 are placed by another layer: swap their shape, keep every position */
+function rocks(){ if(!W.on||!W.wild||!World.root) return; World.root.traverse(o=>{ if(!o.isInstancedMesh||o.userData.rrWild) return; const n=/^(Outcrop|Basalt):/.exec(o.name||''); if(!n) return; o.userData.rrWild=true; o.geometry=wild[n[1]].geometry; o.material=wild[n[1]].material; window.RR_bendArt&&RR_bendArt(o); }); }
+new THREE.GLTFLoader().load(PATH+'scenery.glb'+V,({scene:s})=>{ try{ s.traverse(o=>{ if(o.isMesh) art[o.name]=unpack(o); });
+  for(const name of new Set([...Object.keys(art),'Bromeliad','Heliconia','Orchard'])){ if(name==='EmberQuartz') continue; let old=TA.models[name]; Object.defineProperty(TA.models,name,{configurable:true,enumerable:true,get:()=>!W.on?old:theme==='jungle'?wild[name]||old:name==='Quartz'&&(theme==='core'||theme==='citadel')?art.EmberQuartz:art[name]||old,set:v=>{ old=v; }}); } { let k=TA.models.Kapok, lit=null; Object.defineProperty(TA.models,'Kapok',{configurable:true,enumerable:true,get:()=>{ if(!W.on||theme!=='marsh'||!k) return k; if(!lit||lit.geometry!==k.geometry){ lit=k.clone(); lit.material=k.material.clone(); delete lit.material.userData.rrBend; lit.material.color.setRGB(1.9,2.0,1.7); } return lit; },set:v=>{ k=v; }}); }   // the swamp night swallowed these trees
   W.ready=true; }catch(e){ fail(e); } },undefined,fail);
 /* ---------- skyline ---------- */
 const DIM={temple:1,factory:.72,sky:1,core:.8,crystal:.62,frost:.95,marsh:.62,clock:.66,citadel:.72}, skies={}; let line=null;
@@ -69,7 +82,7 @@ W.dress=t=>{ const kind=KIND[t], M=new THREE.Matrix4(), done=new Map(); if(kind=
     if(h<1.5){ if(t==='crystal'&&m.emissiveIntensity>.3&&m.emissive.getHex()){ if(!done.has(m)){ const c=m.clone(); delete c.userData.rrBend; c.emissiveIntensity=.16; done.set(m,c); } o.material=done.get(m); window.RR_bendArt&&RR_bendArt(o); } return; }
     if(!done.has(m)) done.set(m,paint(m,kind)); o.material=done.get(m); window.RR_bendArt&&RR_bendArt(o); }); };
 /* ---------- hooks ---------- */
-const _bl=buildLevel; buildLevel=function RRWorlds_build(i){ const L=LEVELS[i]||{}; theme=L.theme||'jungle'; const r=_bl.apply(this,arguments); try{ theme=(RR.ENV&&RR.ENV.theme)||theme; if(theme==='sky'||DIM[theme]) skyline(); W.dress&&W.dress(theme); }catch(e){ fail(e); } return r; };
+const _bl=buildLevel; buildLevel=function RRWorlds_build(i){ const L=LEVELS[i]||{}; theme=L.theme||'jungle'; const r=_bl.apply(this,arguments); try{ theme=(RR.ENV&&RR.ENV.theme)||theme; if(theme==='sky'||DIM[theme]) skyline(); if(theme==='jungle'){ rocks(); setTimeout(rocks,1500); setTimeout(rocks,5000); } W.dress&&W.dress(theme); }catch(e){ fail(e); } return r; };
 const _uc=updateCamera; updateCamera=function RRWorlds_cam(){ const r=_uc.apply(this,arguments); if(theme==='sky'&&!(++tick%30)&&World.root) World.root.traverse(o=>{ if(o.name==='LV_Glow'&&o.isMesh) o.visible=false; }); if(line&&scene.fog) line.material.uniforms.haze.value.copy(scene.fog.color); return r; };
 W.theme=()=>theme;
 })();
