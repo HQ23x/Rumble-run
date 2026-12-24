@@ -6,6 +6,7 @@ const V='?v=1', kit={}, TAU=Math.PI*2, C=h=>new THREE.Color(h).convertSRGBToLine
 const SET={jungle:'jungle',temple:'temple',factory:'factory',crystal:'crystal',frost:'frost',marsh:'marsh',clock:'clock',core:'core',citadel:'core'};
 /* shallow, deep, foam, glow, lava */
 const WATER={jungle:[0x58e8cc,0x08607a,0xf2fffb,.10,0],temple:[0x54dcd0,0x0a5670,0xfff6dc,.08,0],factory:[0xffb23c,0xb42a06,0xffe28a,1,1],crystal:[0x58f0ff,0x2a2cb4,0xe4f4ff,.55,0],frost:[0xaeeaff,0x1e6cb8,0xffffff,.12,0],marsh:[0x6fcfa8,0x0d4a5a,0xe4ffd8,.06,0],clock:[0x66b4d8,0x28245e,0xffe6c0,.12,0],core:[0xffa630,0xa82004,0xffe28a,1,1],citadel:[0xff9628,0x9a1a04,0xffe28a,1,1]};
+if(X.TH45&&X.TH45.sky) { X.TH45.sky.side=0xa898d0; X.TH45.sky.map=null; }
 let theme='jungle', group=null, pools=[], ready=null; const uT={value:0};
 const load=()=>ready||(ready=new Promise(r=>new THREE.GLTFLoader().load('assets/models/worlds/edges.glb'+V,({scene:s})=>{ s.traverse(o=>{ if(o.isMesh) kit[o.name]=W.unpack(o); }); r(true); },undefined,e=>{ fail(e); r(false); })));
 /* ---------- water ---------- */
@@ -18,7 +19,7 @@ function waterMat(){ if(wm) return wm; const u=Object.assign({},wu); u.uRRB=X.be
     void main(){ vec2 p=vP.xz; vec4 m=texture2D(n,p*.050+vec2(t*.010,-t*.014)), k=texture2D(n,p*.13+vec2(-t*.022,t*.017)+m.rg*.06), h=texture2D(n,p*.34+vec2(t*.03,t*.026)+k.rg*.05);
      float d=vD+(k.g-.5)*.35; vec3 V=normalize(cameraPosition-vP); vec3 c; float A;
      if(lava>.5){ vec4 q=texture2D(n,p*.028+vec2(t*.004,-t*.006)); float r=abs(q.r*.6+m.g*.4-.5); float hot=smoothstep(.075,.0,r)+smoothstep(.45,.0,d)*.7; c=mix(b*.16,b*.75,smoothstep(.38,.66,q.b*.6+k.b*.4)); c=mix(c,a*1.25,clamp(hot,0.,1.)); c=mix(c,f*1.35,smoothstep(.85,1.3,hot+k.b*.25)); c*=.92+.12*sin(t*.9+p.y*.2); A=smoothstep(.0,.10,vD); }
-     else { vec3 N=normalize(vec3((k.r-.5)*.55+(h.g-.5)*.35,1.,(k.g-.5)*.55+(h.b-.5)*.35)); float fr=pow(1.-max(dot(N,V),0.),3.); c=mix(a,b,smoothstep(.1,2.3,d)); float ca=pow(1.-abs(k.r+h.g-1.),9.); c+=a*ca*.55*smoothstep(2.6,.4,d)+a*g*.5; c=mix(c,s,fr*.62); float gl=pow(max(dot(reflect(-V,N),normalize(sd)),0.),90.); c+=vec3(1.,.95,.8)*gl*1.4;
+     else { vec3 N=normalize(vec3((k.r-.5)*.55+(h.g-.5)*.35,1.,(k.g-.5)*.55+(h.b-.5)*.35)); float fr=pow(1.-max(dot(N,V),0.),3.); c=mix(a,b,smoothstep(.1,2.3,d)); float ca=pow(1.-abs(k.r+h.g-1.),9.); c+=a*ca*.55*smoothstep(2.6,.4,d)+a*g*.5; c=mix(c,s,fr*.62); vec4 z=texture2D(n,p*.95+vec2(-t*.05,t*.04)+h.rg*.08); vec3 N2=normalize(vec3((h.r-.5)*.30+(z.g-.5)*.75,1.,(h.b-.5)*.30+(z.r-.5)*.75)); float gl=pow(max(dot(reflect(-V,N2),normalize(sd)),0.),70.); c+=vec3(1.,.95,.8)*smoothstep(.35,.9,gl)*.55*smoothstep(60.,8.,vF);
       float w1=smoothstep(.10,.02,abs(d-.34-.10*sin(t*1.3+p.x*.6+p.y*.4))), w0=smoothstep(.20,.05,d+(h.r-.5)*.25); c=mix(c,f,clamp(w0+w1*.6*smoothstep(.35,.6,h.b+.12),0.,1.)*.92); A=mix(.72,.96,smoothstep(.2,2.,d)); A=max(A,w0)*smoothstep(-.02,.10,vD+.02); }
      A*=1.-vE; c=mix(c,fogC,smoothstep(fogN,fogF,vF)); if(A<.01) discard; gl_FragColor=vec4(c,A);
      #include <tonemapping_fragment>
