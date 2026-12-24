@@ -45,6 +45,9 @@ let noiseT=null; function noise(){ if(noiseT) return noiseT; const N=256, d=new 
   for(let y=0;y<N;y++) for(let x=0;x<N;x++) for(let c=0;c<4;c++){ let v=0,a=.5,t=0; for(const f of ch[c]){ v+=f(x/N,y/N)*a; t+=a; a*=.55; } d[(y*N+x)*4+c]=Math.max(0,Math.min(255,((v/t-.5)*1.7+.5)*255)); }
   const t=noiseT=new THREE.DataTexture(d,N,N,THREE.RGBAFormat); t.wrapS=t.wrapT=THREE.RepeatWrapping; t.magFilter=THREE.LinearFilter; t.minFilter=THREE.LinearMipmapLinearFilter; t.generateMipmaps=true; t.anisotropy=4; t.needsUpdate=true; return t; }
 K.noise=noise;
+/* cut-out leaves and grass: their edges are blended by the same smoothing as everything else instead of being cut hard */
+try{ if(typeof WebGL2RenderingContext!=='undefined') THREE.ShaderChunk.alphatest_fragment='#ifdef ALPHATEST\n { float aW=max(fwidth(diffuseColor.a),.0001); diffuseColor.a=clamp((diffuseColor.a-float(ALPHATEST))/aW+.5,0.,1.); if(diffuseColor.a<.02) discard; }\n#endif'; }catch(e){}
+function soft(root){ root&&root.traverse(o=>{ if(!o.isMesh) return; [].concat(o.material).forEach(m=>{ if(m&&m.alphaTest>0&&!m.transparent&&!m.alphaToCoverage){ m.alphaToCoverage=true; if(m.map&&m.map.anisotropy<4){ m.map.anisotropy=4; m.map.needsUpdate=!!m.map.image; } } }); }); }
 /* ---------- sky ---------- */
 const uT={value:0}; let dome=null;
 function sky(){ if(dome) return dome; const u={top:{value:C(0)},mid:{value:C(0)},hor:{value:C(0)},sunC:{value:C(0)},dir:{value:V3(0,.3,-1)},cA:{value:C(0)},cB:{value:C(0)},amt:{value:.5},stars:{value:0},au:{value:C(0)},auK:{value:0},n:{value:noise()},t:uT};
@@ -63,9 +66,9 @@ function sky(){ if(dome) return dome; const u={top:{value:C(0)},mid:{value:C(0)}
   dome=new THREE.Mesh(new THREE.SphereGeometry(50,40,24),m); dome.name='RRLook sky'; dome.renderOrder=-999; dome.frustumCulled=false; dome.userData.rr44=true; return dome; }
 /* ---------- ground: sunlit colour patches on the flats, layered rock on the banks, glowing veins where it is hot ---------- */
 const G={ // flat a,b,c | wall dark,light | glow,amount | how much of the old texture colour stays
- jungle:[0x3c9424,0x84cc2c,0xb8b838,0x5a3a24,0xb08450,0,0,.62], temple:[0xd8943c,0xf4c468,0x84a03c,0x843c20,0xe49a4c,0,0,.30], factory:[0x4c5474,0x7c84a0,0xb0683c,0x302c48,0x7c5c64,0xff7a20,1.0,.34], sky:[0x6cc060,0xb8e07c,0xf4e8c0,0x8478b0,0xe4d4ee,0,0,.40],
- core:[0x443454,0x6c4860,0x302440,0x241c34,0x6c4058,0xff6a14,2.2,.16], crystal:[0x2c4c9c,0x6c50c8,0x1c8ca4,0x1c1c58,0x5c54b8,0x38e0ff,1.7,.22], frost:[0xe4f2ff,0xffffff,0xb4d4f8,0x3a78c4,0xc0e4fc,0,0,.34], marsh:[0x2f8a48,0x7cc048,0x2a6a5c,0x40302c,0x7c7848,0x9cff8c,.18,.42],
- clock:[0x846078,0xb8888c,0x6c5c94,0x44345c,0xa46c6c,0xffb450,.16,.45], citadel:[0x40304c,0x644050,0x2c2038,0x201828,0x643848,0xff5a14,2.0,.18]};
+ jungle:[0x3c9424,0x84cc2c,0xb8b838,0x5a3a24,0xb08450,0,0,.62], temple:[0xd8943c,0xf4c468,0x84a03c,0x843c20,0xe49a4c,0,0,.30], factory:[0x50586e,0x78809a,0x6a6478,0x302c48,0x7c5c64,0xff7a20,.12,.22], sky:[0x6cc060,0xb8e07c,0xf4e8c0,0x8478b0,0xe4d4ee,0,0,.40],
+ core:[0x443454,0x6c4860,0x302440,0x241c34,0x6c4058,0xff6a14,2.2,.16], crystal:[0x1c2a64,0x3a3080,0x145a70,0x14143c,0x4640a0,0x38e0ff,1.5,.16], frost:[0xe4f2ff,0xffffff,0xb4d4f8,0x3a78c4,0xc0e4fc,0,0,.34], marsh:[0x2f8a48,0x7cc048,0x2a6a5c,0x40302c,0x7c7848,0x9cff8c,.18,.42],
+ clock:[0x545880,0x8480a4,0x464a78,0x302c50,0x6c6088,0xffb450,.10,.22], citadel:[0x40304c,0x644050,0x2c2038,0x201828,0x643848,0xff5a14,2.0,.18]};
 const gu={ga:{value:C(0)},gb:{value:C(0)},gc:{value:C(0)},wa:{value:C(0)},wb:{value:C(0)},gl:{value:C(0)},gk:{value:new THREE.Vector2()},gn:{value:null},gt:uT,gs:{value:0}};
 function earth(m){ if(!m||m.userData.rrEarth||!m.isMeshStandardMaterial) return; m.userData.rrEarth=true; const prev=m.onBeforeCompile, pk=m.customProgramCacheKey?m.customProgramCacheKey():'';
   m.onBeforeCompile=function(sh,r){ if(prev) prev.call(this,sh,r); Object.assign(sh.uniforms,gu);
@@ -96,7 +99,7 @@ function shafts(){ if(beams) return beams; bu.n.value=noise(); const g=new THREE
 const _sz=new THREE.Vector2();
 function fit(){ const PO=RR.POST, co=PO&&PO.composer; if(!co||!PO.active) return; const pr=renderer.getPixelRatio(), w=innerWidth, h=innerHeight, key=pr.toFixed(3)+'|'+w+'|'+h; if(K.fitKey===key) return; K.fitKey=key;   // the auto-resolution code could not reach the effects layer, so it kept drawing at the old size
   co.setPixelRatio(pr); co.setSize(w,h); const b=S.quality==='high'?1:.5; PO.bloom.setSize(w*pr*b,h*pr*b); PO.final.uniforms.res.value.set(1/(w*pr),1/(h*pr)); }
-K.fit=()=>fit();
+K.fit=()=>fit(); K.pick=(L)=>pick(L,L.theme||'jungle');
 function sharp(){ const PO=RR.POST; if(!PO||!PO.composer||K.crisp) return; K.crisp=true; const co=PO.composer, cap=renderer.capabilities, gl=renderer.getContext();
   if(cap.isWebGL2&&THREE.WebGLMultisampleRenderTarget){ try{ const a=co.renderTarget1, o={minFilter:THREE.LinearFilter,magFilter:THREE.LinearFilter,format:THREE.RGBAFormat,type:a.texture.type,stencilBuffer:true}; const mk=()=>{ const t=new THREE.WebGLMultisampleRenderTarget(a.width,a.height,o); t.samples=4; return t; }; const t1=mk(), t2=mk();
       gl.getError(); renderer.setRenderTarget(t1); renderer.clear(); const ok=gl.checkFramebufferStatus(gl.FRAMEBUFFER)===gl.FRAMEBUFFER_COMPLETE&&gl.getError()===0; renderer.setRenderTarget(null);
@@ -118,7 +121,7 @@ function apply(L){ theme=(RR.ENV&&RR.ENV.theme)||L.theme||'jungle'; if(L.theme==
   const g=G[theme]||G.jungle; gu.gn.value=noise(); ['ga','gb','gc','wa','wb'].forEach((k,i)=>gu[k].value.copy(j(g[i]))); gu.gl.value.copy(j(g[5])); gu.gk.value.set(g[6],g[7]); gu.gs.value=theme==='frost'?.5:0;
   const a=A[theme]||A.jungle; au.col.value.copy(j(a[0])); au.mv.value.set(a[2],a[3],a[4],theme==='frost'?80:62); motes().geometry.setDrawRange(0,a[1]); if(air.parent!==scene) scene.add(air); air.visible=S.quality!=='low'; K.sweep=0;
   const bk={jungle:.30,marsh:.20}[theme]||0; bu.k.value=bk; bu.col.value.copy(j(P.sun[0])); if(bk&&S.quality!=='low'&&!L.arena){ shafts().visible=true; if(beams.parent!==scene) scene.add(beams); } else if(beams) beams.visible=false; }
-function ground(){ World.root&&World.root.traverse(o=>{ if(!o.isMesh||o.userData.trail) return; const m=o.material; if(!m||Array.isArray(m)) return; if((o.userData.rr63s||o.name==='LV_Rocks')&&m.vertexColors) earth(m); }); const E=scene.getObjectByName('RR44_ENVIRONMENT'); if(E) E.children.forEach(o=>{ if(o.isMesh&&o.renderOrder===-5&&o.material.isMeshStandardMaterial) earth(o.material); }); }
+function ground(){ soft(World.root); soft(scene.getObjectByName('AtlasScenery')); World.root&&World.root.traverse(o=>{ if(!o.isMesh||o.userData.trail) return; const m=o.material; if(!m||Array.isArray(m)) return; if((o.userData.rr63s||o.name==='LV_Rocks')&&m.vertexColors) earth(m); }); const E=scene.getObjectByName('RR44_ENVIRONMENT'); if(E) E.children.forEach(o=>{ if(o.isMesh&&o.renderOrder===-5&&o.material.isMeshStandardMaterial) earth(o.material); }); }
 function hold(){ if(!P) return; const l=lights(); // other layers rewrite the lights whenever quality or mood changes, so the palette is re-stated every frame
   if(l.hemi){ l.hemi.color.copy(C2(P.hemi[0])); l.hemi.groundColor.copy(C2(P.hemi[1])); l.hemi.intensity=P.hemi[2]; } const s=(typeof sun!=='undefined'&&sun)||l.dir[0]; if(s){ s.color.copy(C2(P.sun[0])); s.intensity=P.sun[1]; }
   if(scene.fog) scene.fog.color.copy(C2(P.fog)); if(scene.background&&scene.background.isColor) scene.background.copy(C2(P.fog)); renderer.toneMappingExposure=P.exp;

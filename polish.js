@@ -40,7 +40,7 @@ function adopt(im){ // remember a static scatter, sorted along the level
   rows.forEach(([zz,i,rad],k)=>{ mats.set(src.subarray(i*16,i*16+16),k*16); if(cols) cols.set(col.subarray(i*3,i*3+3),k*3); z[k]=zz; r[k]=rad; });
   return {im,n,mats,cols,z,r,maxR:r.reduce((a,b)=>Math.max(a,b),0),lo:1,hi:0,ver:0}; }
 function windowIm(E,lo,hi){ const {im}=E; let a=0,b=E.n; while(a<E.n&&E.z[a]<lo-E.maxR) a++; while(b>a&&E.z[b-1]>hi+E.maxR) b--;
-  im.instanceMatrix.array.set(E.mats.subarray(a*16,b*16)); im.instanceMatrix.needsUpdate=true; if(E.cols){ im.instanceColor.array.set(E.cols.subarray(a*3,b*3)); im.instanceColor.needsUpdate=true; }
+  if(window.RRChunks){ const A=im.instanceMatrix.array, C=E.cols&&im.instanceColor.array; for(let i=b-1,k=0;i>=a;i--,k++){ A.set(E.mats.subarray(i*16,i*16+16),k*16); if(C) C.set(E.cols.subarray(i*3,i*3+3),k*3); } im.userData.rrDesc=true; } else { im.instanceMatrix.array.set(E.mats.subarray(a*16,b*16)); if(E.cols) im.instanceColor.array.set(E.cols.subarray(a*3,b*3)); } im.instanceMatrix.needsUpdate=true; if(E.cols) im.instanceColor.needsUpdate=true;
   im.count=b-a; E.lo=lo; E.hi=hi; E.ver=im.instanceMatrix.version; }
 function restore(E){ E.im.instanceMatrix.array.set(E.mats); E.im.instanceMatrix.needsUpdate=true; if(E.cols){ E.im.instanceColor.array.set(E.cols); E.im.instanceColor.needsUpdate=true; } E.im.count=E.n; }
 const skipGroup=o=>/BACKDROP|ENVIRONMENT/.test(o.name||'');
@@ -52,11 +52,11 @@ function scanScene(){ // find scatters that have stopped changing
   walk(scene);
 }
 function cullMeshes(lo,hi){ // plain meshes: use render layers so gameplay 'visible' flags stay untouched
-  let hid=0; const walk=o=>{ if(o.isMesh&&!o.isInstancedMesh){ const g=o.geometry; let on=true; if(g){ if(!g.boundingSphere) g.computeBoundingSphere(); sph.copy(g.boundingSphere).applyMatrix4(o.matrixWorld); const r=sph.radius*(o.isSkinnedMesh?1.6:1)+4; if(r<60) on=sph.center.z+r>lo&&sph.center.z-r<hi; }
+  let hid=0; const small=window.RRChunks&&Game.state==='play'&&dirv.z<-.55; const walk=o=>{ if(o.isMesh&&!o.isInstancedMesh){ const g=o.geometry; let on=true; if(g){ if(!g.boundingSphere) g.computeBoundingSphere(); sph.copy(g.boundingSphere).applyMatrix4(o.matrixWorld); const r=sph.radius*(o.isSkinnedMesh?1.6:1)+4; if(r<60){ on=sph.center.z+r>lo&&sph.center.z-r<hi; if(on&&small){ const dz=camera.position.z-sph.center.z, q=sph.radius; if(q<4.5&&dz>(q<1.3?66:q<2.6?84:112)) on=false; } } }
       if(on!==!o.userData.rrFar){ o.userData.rrFar=!on; on?o.layers.enable(0):o.layers.disable(0); } if(!on) hid++; }
     for(const c of o.children) walk(c); };
   if(World.root) walk(World.root); CULL.hidden=hid; }
-function cullTick(dt){ if(!CULL.on||!World.root||Game.state==='menu') return; CULL.age+=dt; if(CULL.age<.7) return; CULL.scan-=dt; if(CULL.scan<=0){ CULL.scan=.6; scanScene(); fixSurfaces(); }
+function cullTick(dt){ if(!CULL.on||!World.root||Game.state==='menu') return; CULL.age+=dt; if(CULL.age<(window.RRChunks?.2:.7)) return; CULL.scan-=dt; if(CULL.scan<=0){ CULL.scan=.6; scanScene(); fixSurfaces(); }
   const [lo,hi]=viewWindow(); const PAD=18;
   CULL.ims.forEach((E,im)=>{ if(!E) return; if(E.ver&&im.instanceMatrix.version!==E.ver){ if(E.whole) im.layers.enable(0); im.userData.rrDyn=true; CULL.ims.set(im,null); return; }
     if(!im.parent){ CULL.ims.delete(im); return; }
