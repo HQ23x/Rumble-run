@@ -23,6 +23,7 @@ const art={}, wild={};   // wild = World 1's own set
 function unpack(o){ const g=o.geometry, c=g.attributes.color, n=c.count, C=new Uint16Array(n*3), G=new Float32Array(n), k=c.isInterleavedBufferAttribute?null:c.array;
     for(let i=0;i<n;i++){ for(let j=0;j<3;j++){ const v=(k?k[i*4+j]:c.data.array[i*c.data.stride+c.offset+j])/255; C[i*3+j]=Math.round(v*v*65535); } G[i]=(k?k[i*4+3]:c.data.array[i*c.data.stride+c.offset+3])/255; }
     g.setAttribute('color',new THREE.BufferAttribute(C,3,true)); g.setAttribute('aGlow',new THREE.BufferAttribute(G,1)); const m=new THREE.Mesh(g,skin(o.name)); m.name=o.name; m.userData.rr44=true; return m; }
+W.unpack=unpack;
 const again=()=>{ if(theme==='jungle'&&TA.batch) TA.batch.children.forEach(o=>{ const w=wild[o.name]; if(w&&o.geometry!==w.geometry){ o.geometry=w.geometry; o.material=w.material; window.RR_bendArt&&RR_bendArt(o); } }); rocks(); };   // set arrived after the level was built
 new THREE.GLTFLoader().load(PATH+'jungle.glb'+V,({scene:s})=>{ try{ s.traverse(o=>{ if(o.isMesh) wild[o.name]=unpack(o); }); W.wild=true; again(); }catch(e){ fail(e); } },undefined,fail);
 /* the smeared rocks along World 1 are placed by another layer: swap their shape, keep every position */
