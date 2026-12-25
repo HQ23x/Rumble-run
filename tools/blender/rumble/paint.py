@@ -1,5 +1,11 @@
 import sys
 from fine import *
+import labels
+_n0=normals
+def normals(P,F):
+    N=_n0(P,F);k=labels.HN[:,None]
+    if len(P)!=len(k):return N
+    e=(P-labels.HC)/np.array([.205,.212,.222])**2;e/=np.linalg.norm(e,axis=1,keepdims=True)+1e-9;N=N*(1-k)+e*k;return N/(np.linalg.norm(N,axis=1,keepdims=True)+1e-9)
 import xatlas
 from scipy.ndimage import map_coordinates,gaussian_filter
 d=build();np.savez('geo.npz',P=P,F=F,N=normals(P,F))
@@ -58,9 +64,13 @@ cl=W[:,ix('shirt')]+W[:,ix('scarf')];Lc[:,0]+=cl*(wv(1300)*1.3+mott*3);hgt+=cl*w
 le=W[:,[ix('vest'),ix('glove'),ix('boot'),ix('belt')]].sum(1);gr=fbm(pos,150)-.5;scr=np.clip(fbm(pos*np.array([1,.25,1]),90)-.62,0,1)*4;edge=np.clip(-curv,0,1);Lc[:,0]+=le*(gr*9+mott*5);Lc+=(le*np.clip(edge*1.3+scr*.6,0,1))[:,None]*np.array([17,4,9]);hgt+=le*gr*.0011
 cl=W[:,ix('sole')];Lc[:,0]+=cl*(np.where(y<.012,-22,0)+(np.sin(np.arctan2(x-np.sign(x)*.19,z-.05)*46)*2.5)-14*np.clip((.016-abs(y-.034))/.004,0,0)+mott*4);Lc[:,0]-=cl*9*np.exp(-((y-.036)/.0035)**2)
 bt=W[:,ix('boot')];mud=np.clip((.13-y)/.07,0,1)*np.clip(fbm(pos,40)*1.8-.55,0,1);Lc+=(bt*mud*.45)[:,None]*(lab([(176,128,82)])-Lc)
-# brows, painted new and the same on both sides
-for sgn in(-1,1):
-    px=(x*sgn-.048)/.112;cy=1.628+.020*np.sin(np.clip(px,0,1)*np.pi)-.020*np.clip(px,0,1);th=.0105*np.clip(np.sin(np.clip(px,0.03,1)*np.pi)**.55,0,1)*(1.15-.55*np.clip(px,0,1));e=(abs(y-cy)-th)+fine_*.0012;k=np.clip(.5-e/.0022,0,1)*((px>0)&(px<1)&(z>.08)&(y<1.68))*W[:,ix('fur')];Lc+=k[:,None]*(lab([pal['brow']])-Lc)
+# stitching and hems along the edges of cloth and leather
+HWt=ip(d['HW']);
+for k,lv,col in(('vest',.70,(206,158,98)),('scarf',.70,(150,14,16)),('glove',.72,(196,140,84)),('belt',.66,(170,116,66))):
+    v=HWt[:,ix(k)];on=W[:,ix(k)]>.9;gd=np.clip(1-abs(v-lv)/.022,0,1)*on;dash=np.clip((np.sin((y*1.0+x*.8+z*.8)*(430 if k!='scarf' else 0)+(0 if k!='scarf' else 1.6))+.35)*3,0,1);Lc+=(gd*dash*(.8 if k!='scarf' else .5))[:,None]*(lab([col])-Lc);hgt+=gd*dash*.0006
+    eg=np.clip(1-abs(v-.56)/.05,0,1)*on;Lc[:,0]+=eg*5;hgt+=on*np.clip((v-.5)/.12,0,1)*.0011
+sf=W[:,ix('shirt')];Lc[:,0]+=sf*((fbm(pos*np.array([1,.35,1]),16)-.5)*13);hgt+=sf*fbm(pos*np.array([1,.35,1]),16)*.004
+sc=W[:,ix('scarf')];Lc[:,0]+=sc*((fbm(pos*np.array([.6,1,.6]),20)-.5)*10);hgt+=sc*fbm(pos*np.array([.6,1,.6]),20)*.003
 # soft dark line where materials meet, and shade in the hollows
 mx=H.max(1);seam=np.clip((.86-mx)*2.2,0,1)*np.where(wf+wc>.95,0,1);Lc[:,0]-=seam*13
 sh=np.clip((1-ao)*1.25-.12,0,1);Lc[:,0]*=1-sh*.42;Lc[:,1]+=sh*5*(furm>.3);Lc[:,0]-=np.clip(curv,0,1.2)*7
@@ -88,4 +98,4 @@ Y=P[:,1];AX=abs(P[:,0]);far=np.clip(((1.70-Y)/.17),0,1);far=np.maximum(far,np.cl
 for _ in range(6):k=.5*k+.5*np.asarray(L1@k)
 k*=np.where(ear>.02,1,0);iL,iR,iH=names.index('EarL'),names.index('EarR'),names.index('Head');lside=np.sign(P[WD[:,iL]>.3,0].mean());hd_=(Y>1.235)&(WD[:,[iL,iR,iH]].sum(1)>.3)
 e=np.zeros_like(WD);e[:,iH]=1-k;m=np.sign(P[:,0])==lside;e[m,iL]=k[m];e[~m,iR]=k[~m];hh=hd_&((ear>.02)|(WD[:,[iL,iR]].sum(1)>.02));WD[hh]=e[hh]
-np.savez('mesh.npz',P=P[vm],N=normals(P,F)[vm],UV=uv,F=fi,W=WD[vm]);print('done')
+np.savez('mesh_w.npz',WD=WD,names=np.array(names));np.savez('geo.npz',P=P,F=F,N=normals(P,F));np.savez('mesh.npz',P=P[vm],N=normals(P,F)[vm],UV=uv,F=fi,W=WD[vm]);print('done')

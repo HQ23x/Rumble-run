@@ -8,9 +8,9 @@ def build():
     global names_
     p,f,fu,ext=P,F,FU,[normals(P,F),capv.astype(float)[:,None]]
     for _ in range(2):p,f,fu,ext=sub(p,f,fu,ext)
-    n=len(p);S=np.zeros((n,3));cn=np.zeros(n);bad=fu[:,0,0]<-.5
+    n=len(p);S=np.zeros((n,3));cn=np.zeros(n);bad=fu[:,0,0]<-.5;fu_i=f
     for k in range(3):
-        b=np.full(3,.15);b[k]=.7;c=samp(np.einsum('i,fij->fj',b,fu));c[bad]=(96,88,56);np.add.at(S,f[:,k],c);np.add.at(cn,f[:,k],1)
+        b=np.full(3,.15);b[k]=.7;c=samp(np.einsum('i,fij->fj',b,fu));c[bad]=np.where((p[fu_i[bad][:,0]][:,1]>1.3)[:,None],[[232,132,44]],[[96,88,56]]);np.add.at(S,f[:,k],c);np.add.at(cn,f[:,k],1)
     c=S/np.maximum(cn,1)[:,None];A=adj(f,n)
     x,y,z=p.T;ax=abs(x);C=lab(c)
     head=(y>1.24)|((y>1.17)&(z>.12)&(ax<.2));earz=(ax>.13)&(y>1.235)&(z<.12)&~((ax<.23)&(y<1.29));arm=(ax>.15)&(y>.93)&(y<1.29)&~earz;belt=(y>.832)&(y<.925)
@@ -25,13 +25,22 @@ def build():
     names+=['belt'];D=np.c_[D,np.where(belt&(ax<.2),6.,1e3)];m=(ax<.062)&(z>.1)&(y>.836)&(y<.94);D[m]=1e3;D[m,ix('metal')]=0
     S=np.exp(-np.minimum(D,900)/7)+1e-9;S/=S.sum(1,keepdims=True);Q=S.copy()
     for _ in range(34):Q=S**.35*(.02+np.asarray(A@Q))**1.7;Q/=Q.sum(1,keepdims=True)
-    H=np.eye(len(names))[Q.argmax(1)]
+    q=Q.argmax(1);ear_=(q==ix('ear'))&(y<1.36)&(ax<.25);q[ear_]=ix('fur');mz=(y>1.25)&(y<1.425)&(z>.08)&(ax<np.interp(y,[1.25,1.30,1.36,1.40,1.425],[.06,.13,.205,.2,.17]))&(q==ix('fur'));q[mz]=ix('cream');q[(q==ix('shirt'))&(ax>.128)]=ix('vest');q[(y>1.58)&(q==ix('cream'))]=ix('fur')
+    keepl=np.isin(q,[ix(k) for k in('nose','metal','eye','mouth')]);q0=q.copy()
+    for _ in range(7):                      # borders shrink to clean curves
+        H=np.eye(len(names))[q]
+        for _ in range(9):H=np.asarray(A@H)
+        q1=H.argmax(1);q=np.where(keepl|np.isin(q1,[ix(k) for k in('nose','metal','eye','mouth')]),q0,q1)
+    bs=np.isin(q,[ix('boot'),ix('sole')]);q[bs]=np.where(y[bs]>.062,ix('boot'),ix('sole'))
+    H=np.eye(len(names))[q]
+    global HW;HW=H.copy()
+    for _ in range(26):HW=.4*HW+.6*np.asarray(A@HW)
     for _ in range(7):H=.4*H+.6*np.asarray(A@H)
     L2=H.argmax(1)
     # colour smoothed inside each region only = "clean" version of what was there; the rest is kept as detail
     G=C.copy();w=np.ones(n);E=sp.coo_matrix(A);keep=L2[E.row]==L2[E.col];A2=sp.csr_matrix((E.data[keep],(E.row[keep],E.col[keep])),(n,n));dg=np.maximum(np.asarray(A2.sum(1)).ravel(),1e-6);A2=sp.diags(1/dg)@A2
     for _ in range(40):G=.4*G+.6*np.asarray(A2@G)
-    return dict(p=p,f=f,fu=fu,n=ext[0]/np.linalg.norm(ext[0],axis=1,keepdims=True),cap=ext[1][:,0],H=H,L=L2,G=G,C=C,names=names,A=A)
+    return dict(p=p,f=f,fu=fu,n=ext[0]/np.linalg.norm(ext[0],axis=1,keepdims=True),cap=ext[1][:,0],H=H,HW=HW,L=L2,G=G,C=C,names=names,A=A)
 if __name__=='__main__':
     d=build();pal=np.array([(240,140,44),(250,222,172),(122,58,36),(34,30,34),(20,160,255),(255,0,160),(120,255,120),(214,38,34),(255,255,255),(160,90,255),(0,200,200),(104,104,66),(110,60,36),(255,240,0),(255,160,255),(60,60,255)]);print({k:int((d['L']==i).sum()) for i,k in enumerate(d['names'])})
     p,f=d['p'],d['f'];im=np.zeros((900,1800,3),np.uint8);fn=np.cross(p[f[:,1]]-p[f[:,0]],p[f[:,2]]-p[f[:,0]]);fn/=np.linalg.norm(fn,axis=1,keepdims=True)+1e-12;fl=d['L'][f[:,0]]
