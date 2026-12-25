@@ -4219,6 +4219,8 @@ THREE.DefaultLoadingManager.setURLModifier(u=>(/^(\.\/)?assets\//.test(u)&&u.ind
 
 </script>
 <script src="pace.js?v=1"></script>
+<script src="ambient.js?v=1"></script>
+<script src="vendor/meshopt_simplifier.js"></script>
 <script src="stream.js?v=2"></script>
 <script>
 /* three.js r128 post-processing (MIT, three.js authors) */
@@ -18387,18 +18389,20 @@ const _rs=Game.respawn; Game.respawn=function(){ const r=_rs.apply(this,argument
 
   /* ---- close-up grain: 3-octave triplanar value noise + macro tint (+ cracks on rock) + bump from the noise gradient.
      Chains any earlier onBeforeCompile (the world bend), so it composes with it. Phones on "low" skip the bump. ---- */
+  let lvTex=null; function lvNoise(){ if(lvTex) return lvTex; const N=128, d=new Uint8Array(N*N*4); let s=12345; for(let i=0;i<N*N;i++){ s=(s*16807)%2147483647; d[i*4]=d[i*4+1]=d[i*4+2]=s>>>8&255; d[i*4+3]=255; } lvTex=new THREE.DataTexture(d,N,N,THREE.RGBAFormat); lvTex.wrapS=lvTex.wrapT=THREE.RepeatWrapping; lvTex.magFilter=lvTex.minFilter=THREE.LinearFilter; lvTex.generateMipmaps=false; lvTex.needsUpdate=true; return lvTex; }
   function detailMat(m,kind){ const tier=tierNow(), bump=tier!=='low', fine=tier==='high'||tier==='ultra';
     (Array.isArray(m)?m:[m]).forEach(mm=>{ if(!mm||mm.userData.lvDetail||!mm.isMeshStandardMaterial) return; mm.userData.lvDetail=true;
       const prev=mm.onBeforeCompile, prevKey=mm.customProgramCacheKey&&mm.customProgramCacheKey!==THREE.Material.prototype.customProgramCacheKey?mm.customProgramCacheKey.bind(mm):null;
-      mm.onBeforeCompile=function(sh,r){ if(prev) prev.call(this,sh,r);
+      mm.onBeforeCompile=function(sh,r){ if(prev) prev.call(this,sh,r); sh.uniforms.lvN={value:lvNoise()};
         sh.vertexShader=sh.vertexShader.replace('#include <common>',`#include <common>
 varying vec3 vLvP; varying vec3 vLvN;`).replace('#include <worldpos_vertex>',`#include <worldpos_vertex>
 vLvP=(modelMatrix*vec4(transformed,1.0)).xyz; vLvN=normalize(mat3(modelMatrix)*objectNormal);`);
         sh.fragmentShader=sh.fragmentShader.replace('#include <common>',`#include <common>
 varying vec3 vLvP; varying vec3 vLvN;
-float lvH(vec2 p){ p=mod(p,289.0); return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
-float lvV(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.0-2.0*f); return mix(mix(lvH(i),lvH(i+vec2(1.0,0.0)),f.x),mix(lvH(i+vec2(0.0,1.0)),lvH(i+vec2(1.0,1.0)),f.x),f.y); }
-float lvT(vec3 p,vec3 w){ return lvV(p.yz)*w.x+lvV(p.xz)*w.y+lvV(p.xy)*w.z; }
+uniform sampler2D lvN;   // the same value noise, looked up instead of worked out: one read replaces four sine hashes
+float lvV(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.0-2.0*f); return texture2D(lvN,(i+f+.5)*.0078125).r; }
+float lvT(vec3 p,vec3 w){ float s=0.,q=0.; if(w.x>.04){ s+=lvV(p.yz)*w.x; q+=w.x; } if(w.y>.04){ s+=lvV(p.xz)*w.y; q+=w.y; } if(w.z>.04){ s+=lvV(p.xy)*w.z; q+=w.z; } return s/max(q,.001); }
+vec3 lvD(vec3 w){ return w.x>w.y&&w.x>w.z?vec3(1.,0.,0.):w.y>w.z?vec3(0.,1.,0.):vec3(0.,0.,1.); }
 float lvB(vec3 p,vec3 w){ float h=lvT(p*8.3,w)*.6+lvT(p*23.0,w)*.4;${kind==='rock'?' h-=.9*pow(1.0-abs(2.0*lvT(p*1.7,w)-1.0),6.0);':''} return h; }`)
         .replace('#include <map_fragment>',`#include <map_fragment>
 { vec3 w=abs(vLvN); w=w*w*w; w/=(w.x+w.y+w.z+1e-4);
@@ -18407,9 +18411,9 @@ float lvB(vec3 p,vec3 w){ float h=lvT(p*8.3,w)*.6+lvT(p*23.0,w)*.4;${kind==='roc
   diffuseColor.rgb*=(.84+.32*d)*(.92+.16*mac);${kind==='rock'?`
   float cr=pow(1.0-abs(2.0*lvT(vLvP*1.7,w)-1.0),6.0); diffuseColor.rgb*=1.0-.3*cr;`:''} }`)
         .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
-${bump?`{ vec3 w=abs(vLvN); w=w*w*w; w/=(w.x+w.y+w.z+1e-4); float e=.035;
+${bump?`if(vViewPosition.z<34.){ vec3 w=lvD(abs(vLvN)); float e=.035;
   float h0=lvB(vLvP,w); vec3 g=vec3(lvB(vLvP+vec3(e,0.,0.),w)-h0, lvB(vLvP+vec3(0.,e,0.),w)-h0, lvB(vLvP+vec3(0.,0.,e),w)-h0)/e;
-  vec3 gv=(viewMatrix*vec4(g,0.)).xyz; normal=normalize(normal-${kind==='rock'?'.05':'.03'}*(gv-dot(gv,normal)*normal)); }`:''}`); };
+  vec3 gv=(viewMatrix*vec4(g,0.)).xyz; normal=normalize(normal-${kind==='rock'?'.05':'.03'}*smoothstep(34.,22.,vViewPosition.z)*(gv-dot(gv,normal)*normal)); }`:''}`); };
       mm.customProgramCacheKey=function(){ return (prevKey?prevKey():'')+'|lvd'+(kind||'')+tier; }; mm.needsUpdate=true; }); }
   RR63.detailMat=detailMat;
 
@@ -20365,6 +20369,7 @@ body.rr64 #menu .r64mini svg{width:56%;height:56%}
 <script src="moments.js?v=2"></script>
 <script src="life.js?v=4"></script>
 <script src="chunks.js?v=1"></script>
-<script src="gfx.js?v=2"></script>
+<script src="lod.js?v=1"></script>
+<script src="gfx.js?v=3"></script>
 </body>
 </html>
