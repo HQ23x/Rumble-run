@@ -10273,7 +10273,7 @@ function updatePlayer(dt){
   const dot=P.vel.x*targVX + P.vel.z*targVZ;
   const acc=acc0*((dot<0)?1.8:1);
   P.vel.x=approach(P.vel.x,targVX,acc*dt); P.vel.z=approach(P.vel.z,targVZ,acc*dt);
-  if(P.grounded && Input.left===false && Input.right===false) P.vel.x *= 0.72;
+  if(P.grounded && Math.abs(d.x)<.04 && !P.sliding) P.vel.x *= Math.pow(0.72,dt*60);   // settle sideways drift only when no side input is held (stick or keys)
   if(d.x===0&&d.z===0&&P.grounded&&!P.sliding){ const f=TUNE.friction*dt*TUNE.maxSpeed; P.vel.x=approach(P.vel.x,0,f); P.vel.z=approach(P.vel.z,0,f); }
   if(P.sliding){ const keep=Math.pow(0.64,dt); P.vel.x*=keep; P.vel.z*=keep; }
   if(Input.consumeJump()) P.jumpBuf=TUNE.buffer; else P.jumpBuf=Math.max(0,P.jumpBuf-dt);
@@ -18824,7 +18824,7 @@ body.rr64 #btnJump.pressed{box-shadow:0 1px 0 #a8580c,0 0 0 6px rgba(255,214,90,
     const col=el('div','col');
     col.appendChild(el('div','r64logo','<span><i class="paw">'+ICON.paw+'</i>RUMBLE</span><span>RUN</span>'));
     col.appendChild(el('div','r64sub r64title','The Lumen Trail'));
-    const actions=el('div','trailActions');col.append(actions);actions.appendChild(btn('gold play','Play Test 13',()=>click('playBtn')));
+    const actions=el('div','trailActions');col.append(actions);actions.appendChild(btn('gold play','Play Test 14',()=>click('playBtn')));
     actions.appendChild(btn('stage','Stage Select',()=>click('levelsBtn')));
     const minis=el('div','minis');
     const m1=el('button','r64mini',ICON.gear+'Settings'); m1.onclick=()=>click('settingsBtn');
