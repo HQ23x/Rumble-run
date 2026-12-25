@@ -102,6 +102,7 @@ function tuneStage(){ const t=themeOf(), l=LOOK[t]||{}; uFill.value=l.fill||0; u
 }
 
 /* props with near-black baked colours, and surface relief so strong it sparkles */
+const sameKey=k=>()=>k;
 const lifted=new WeakMap(), calmed=new WeakSet();
 function darkSum(g){ if(g.userData.rrLum!=null) return g.userData.rrLum; const a=g.attributes.color; if(!a) return g.userData.rrLum=9; const n=a.count, st=Math.max(1,n/240|0), k=a.normalized&&!a.isInterleavedBufferAttribute?1/(a.array instanceof Uint8Array?255:a.array instanceof Uint16Array?65535:1):1; let t=0,c=0; for(let i=0;i<n;i+=st){ t+=(a.getX(i)+a.getY(i)+a.getZ(i))*k; c++; } return g.userData.rrLum=t/c; }
 // the Volcano pass paints a rock texture onto the kit's shared material; kit models have no UVs, so they went black in every later stage
@@ -109,7 +110,7 @@ function cleanKit(){ const K=window.RR_NKIT; if(K) for(const n in K.parts) for(c
 function fixSurfaces(){ cleanKit(); const th=themeOf(); if(th==='jungle') return; const foes=new Set((World.enemies||[]).map(e=>e.mesh)); if(ARENA_BOSS()) foes.add(ARENA_BOSS());
   const walk=o=>{ if(foes.has(o)||skipGroup(o)) return; if(o.isMesh&&!o.isSkinnedMesh&&!o.userData.rrSurf){ o.userData.rrSurf=true; const one=m=>{ if(!m||!m.isMeshStandardMaterial) return m;
         if(!calmed.has(m)){ calmed.add(m); if(m.bumpMap) m.bumpScale*=.6; if(m.normalMap&&m.roughness>=.85) m.normalScale.multiplyScalar(.6); }
-        if(m.vertexColors&&o.geometry.attributes.color&&!o.isInstancedMesh){ const l=darkSum(o.geometry); if(l>.001&&l<.3){ let c=lifted.get(m); if(!c){ c=m.clone(); c.onBeforeCompile=m.onBeforeCompile; const key=m.customProgramCacheKey(); c.customProgramCacheKey=()=>key; c.color.multiplyScalar(Math.min(4,.48/l)); lifted.set(m,c); calmed.add(c); } return c; } }
+        if(m.vertexColors&&o.geometry.attributes.color&&!o.isInstancedMesh){ const l=darkSum(o.geometry); if(l>.001&&l<.3){ let c=lifted.get(m); if(!c){ c=m.clone(); c.onBeforeCompile=m.onBeforeCompile; const key=m.customProgramCacheKey(); c.customProgramCacheKey=sameKey(key); c.color.multiplyScalar(Math.min(4,.48/l)); lifted.set(m,c); calmed.add(c); } return c; } }
         return m; };
       o.material=Array.isArray(o.material)?o.material.map(one):one(o.material); }
     for(const c of o.children) walk(c); };
