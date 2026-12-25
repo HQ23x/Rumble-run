@@ -97,11 +97,11 @@ function shafts(){ if(beams) return beams; bu.n.value=noise(); const g=new THREE
 /* ---------- picture quality: phones were drawing at 1x with a blurry edge filter ----------
    Real multisampling on the scene (nearly free on phone chips), a sharper resolution range, a light sharpen, and highlights that roll off instead of clipping. */
 const _sz=new THREE.Vector2();
-function fit(){ const PO=RR.POST, co=PO&&PO.composer; if(!co||!PO.active) return; const pr=renderer.getPixelRatio(), w=innerWidth, h=innerHeight, key=pr.toFixed(3)+'|'+w+'|'+h; if(K.fitKey===key) return; K.fitKey=key;   // the auto-resolution code could not reach the effects layer, so it kept drawing at the old size
+function fit(){ if(window.RRGfx&&RRGfx.on) return; const PO=RR.POST, co=PO&&PO.composer; if(!co||!PO.active) return; const pr=renderer.getPixelRatio(), w=innerWidth, h=innerHeight, key=pr.toFixed(3)+'|'+w+'|'+h; if(K.fitKey===key) return; K.fitKey=key;   // the auto-resolution code could not reach the effects layer, so it kept drawing at the old size
   co.setPixelRatio(pr); co.setSize(w,h); const b=S.quality==='high'?1:.5; PO.bloom.setSize(w*pr*b,h*pr*b); PO.final.uniforms.res.value.set(1/(w*pr),1/(h*pr)); }
-K.fit=()=>fit(); K.pick=(L)=>pick(L,L.theme||'jungle');
+K.fit=()=>fit(); K.sharp=()=>sharp(); K.pick=(L)=>pick(L,L.theme||'jungle');
 function sharp(){ const PO=RR.POST; if(!PO||!PO.composer||K.crisp) return; K.crisp=true; const co=PO.composer, cap=renderer.capabilities, gl=renderer.getContext();
-  if(cap.isWebGL2&&THREE.WebGLMultisampleRenderTarget){ try{ const a=co.renderTarget1, o={minFilter:THREE.LinearFilter,magFilter:THREE.LinearFilter,format:THREE.RGBAFormat,type:a.texture.type,stencilBuffer:true}; const mk=()=>{ const t=new THREE.WebGLMultisampleRenderTarget(a.width,a.height,o); t.samples=4; return t; }; const t1=mk(), t2=mk();
+  if(!(window.RRGfx&&!RRGfx.off)&&cap.isWebGL2&&THREE.WebGLMultisampleRenderTarget){ try{ const a=co.renderTarget1, o={minFilter:THREE.LinearFilter,magFilter:THREE.LinearFilter,format:THREE.RGBAFormat,type:a.texture.type,stencilBuffer:true}; const mk=()=>{ const t=new THREE.WebGLMultisampleRenderTarget(a.width,a.height,o); t.samples=4; return t; }; const t1=mk(), t2=mk();
       gl.getError(); renderer.setRenderTarget(t1); renderer.clear(); const ok=gl.checkFramebufferStatus(gl.FRAMEBUFFER)===gl.FRAMEBUFFER_COMPLETE&&gl.getError()===0; renderer.setRenderTarget(null);
       if(ok){ co.renderTarget1.dispose(); co.renderTarget2.dispose(); co.renderTarget1=t1; co.renderTarget2=t2; co.writeBuffer=t1; co.readBuffer=t2; K.msaa=true; } else { t1.dispose(); t2.dispose(); } }catch(e){ console.warn('[look] msaa',e); renderer.setRenderTarget(null); } }
   const m=PO.final.material; m.uniforms.sharpK={value:.42}; PO.final.uniforms.sharpK=m.uniforms.sharpK;

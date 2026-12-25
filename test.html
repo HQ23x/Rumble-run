@@ -4218,6 +4218,7 @@ THREE.DefaultLoadingManager.setURLModifier(u=>(/^(\.\/)?assets\//.test(u)&&u.ind
 } )();
 
 </script>
+<script src="pace.js?v=1"></script>
 <script src="stream.js?v=1"></script>
 <script>
 /* three.js r128 post-processing (MIT, three.js authors) */
@@ -17718,7 +17719,7 @@ const DYNRES={ on:false, pr:1.35, min:1.0, max:1.0 };
   let ready=false;
   let last=performance.now(), acc=0, frames=0, good=0;
   (function tick(now){ requestAnimationFrame(tick);
-    const dt=now-last; last=now; DYNRES.on=auto()&&S.quality!=='low';
+    const dt=now-last; last=now; if(window.RRGfx&&RRGfx.on){ DYNRES.on=false; return; } DYNRES.on=auto()&&S.quality!=='low';
     if(!ready){ if(typeof renderer==='undefined'||!renderer) return; ready=true; if(DYNRES.on){ try{ applyQuality(); }catch(e){} setPR(DYNRES.pr); } }
     if(!DYNRES.on || typeof Game==='undefined' || Game.state!=='play' || document.hidden || dt>250){ acc=0; frames=0; return; }
     acc+=dt; frames++; if(acc<2000) return;
@@ -18816,7 +18817,7 @@ body.rr64 #btnJump.pressed{box-shadow:0 1px 0 #a8580c,0 0 0 6px rgba(255,214,90,
     const col=el('div','col');
     col.appendChild(el('div','r64logo','<span><i class="paw">'+ICON.paw+'</i>RUMBLE</span><span>RUN</span>'));
     col.appendChild(el('div','r64sub r64title','The Lumen Trail'));
-    const actions=el('div','trailActions');col.append(actions);actions.appendChild(btn('gold play','Play Test 9',()=>click('playBtn')));
+    const actions=el('div','trailActions');col.append(actions);actions.appendChild(btn('gold play','Play Test 10',()=>click('playBtn')));
     actions.appendChild(btn('stage','Stage Select',()=>click('levelsBtn')));
     const minis=el('div','minis');
     const m1=el('button','r64mini',ICON.gear+'Settings'); m1.onclick=()=>click('settingsBtn');
@@ -20354,13 +20355,14 @@ body.rr64 #menu .r64mini svg{width:56%;height:56%}
 <script src="polish.js?v=2"></script>
 <script src="bosses.js?v=3"></script>
 <script src="worlds.js?v=3"></script>
-<script src="look.js?v=4"></script>
+<script src="look.js?v=6"></script>
 <script src="ground.js?v=2"></script>
 <script src="wild.js?v=4"></script>
 <script src="map.js?v=2"></script>
-<script src="maplife.js?v=1"></script>
+<script src="maplife.js?v=2"></script>
 <script src="moments.js?v=2"></script>
 <script src="life.js?v=4"></script>
 <script src="chunks.js?v=1"></script>
+<script src="gfx.js?v=1"></script>
 </body>
 </html>
