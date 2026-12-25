@@ -14,7 +14,7 @@ const T={
  frost:{near:[['S_Drift',.4,.8,4,1.1],['Rock_Ice_2',.4,.8,3,.8],['IceShards',.4,.7,3,.8],['S_Log',.5,.7,1,1.2]],mid:[['CartoonTree_SnowPine_lo',.7,1.2,8,2],['S_IceSpikes',.5,.9,2,1.6],['S_Snowman',.9,1.1,1,.9],['Rock_Ice_3',1.2,2,2,1.8]],far:[['CartoonTree_SnowPine',1.1,2,9],['S_Cabin',1.1,1.5,2],['S_IceSpikes',1.2,2,2]]},
  marsh:{near:[['Reeds',.8,1.5,7,.5],['M_Toadstools',.5,.9,2,.8],['Fern_1',.5,.9,3,1],['Log_Mossy',.7,1.1,1,1.2],['Grass_Wispy_Tall',.8,1.3,4,.6]],mid:[['CartoonTree_Swamp_lo',.8,1.3,6,2.2],['Log_Mossy',1.3,2,2,1.7],['M_LanternPost',1,1.3,2,.6],['Prop_Stump',1,1.7,2,1.2]],far:[['CartoonTree_Swamp',1.2,2.2,7],['M_Mangrove',1.1,1.9,5]]},
  clock:{near:[['Crates',.45,.7,3,1],['Rock_Grey_2',.35,.7,3,.8],['Rock_Grey_1',.35,.6,3,.9],['Grass_Wispy_Tall',.6,.9,2,.6]],mid:[['Building_1',.7,.95,4,2],['K_Lamp',1,1.2,4,.6],['Chimney',.6,.9,2,1.1],['K_PipeStack',.9,1.2,1,1.3]],far:[['K_House',1.2,1.8,7],['K_RoofRow',1.1,1.6,4],['K_ClockFacade',1.2,1.7,3],['K_ClockTower',.8,1.2,1],['Building_2',1.2,1.7,3]]}};
-T.citadel=T.core;
+T.citadel=T.core; K.T=T;
 const NEAR=[58,14], MID=46;   // how far ahead real models are kept
 /* ---------- pictures of the far models ---------- */
 let rt=null, pm=null; const PN=8, TW=256, TH=256; const pu={map:{value:null},fogC:{value:C(0)},fogN:{value:60},fogF:{value:220},cut:{value:0},t:{value:0}};
