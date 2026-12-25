@@ -17358,7 +17358,7 @@ else addEventListener('DOMContentLoaded',()=>setTimeout(bootWhenReady,60));
    ===================================================================== */
 (function installRR50Rumble(){
 if(typeof Player==='undefined' || !window.THREE || !THREE.GLTFLoader) return;
-const URL='assets/models/rumble/rumble_hd.glb';
+const URL='assets/models/rumble/rumble_v3.glb';
 const HEIGHT=2.85, FOOT_Y=-.114;          // game-space size of the hero (was 2.39; ~20% bigger for readability)
 const SRC_HEIGHT=1.8;                     // the Mixamo export is 1.8 m tall, feet at 0 (tools/blender/export_mixamo.py)
 let SRC=null, CLIPS={}, holder=null, mixer=null, actions={}, cur=null, curName='', wasAir=false, landT=0, wasVine=false, offT=0, slipW=0, slipT=0, lastAirJ=null, djT=0, idleT=0, fidget='';
@@ -17534,7 +17534,7 @@ function attachFace(fs_, tex){
   fs_.traverse(o=>{ if(o.isMesh){ o.castShadow=false; o.receiveShadow=true; o.frustumCulled=false; } });
   FACE.on=!!(P.eye_L&&P.lid_L&&P.mouth); console.log('[RR50] face on', FACE.on, 'mouth fill', hit+'/'+(L.length/7));
 }
-function builtinFace(){ const P=FACE.p; for(const n of ['eye_L','eye_R','lid_L','lid_R','shine_L','shine_R','Tongue']){ const o=SRC.getObjectByName(n); if(o){ P[n]=o; o.userData.base={p:o.position.clone(), r:o.rotation.clone()}; } }
+function builtinFace(){ const P=FACE.p; for(const n of ['eye_L','eye_R','lid_L','lid_R','shine_L','shine_R','Tongue','brow_L','brow_R']){ const o=SRC.getObjectByName(n); if(o){ P[n]=o; o.userData.base={p:o.position.clone(), r:o.rotation.clone()}; } }
   SRC.traverse(o=>{ if(o.isMesh&&!o.isSkinnedMesh){ o.castShadow=false; o.frustumCulled=false; } }); FACE.builtin=true; FACE.lidCol=1; FACE.on=!!(P.eye_L&&P.lid_L); }
 const fl=(a,b,k)=>a+(b-a)*k;
 function faceTick(dt){
@@ -20366,7 +20366,7 @@ body.rr64 #menu .r64mini svg{width:56%;height:56%}
 <script src="wild.js?v=4"></script>
 <script src="map.js?v=2"></script>
 <script src="maplife.js?v=2"></script>
-<script src="hero.js?v=2"></script>
+<script src="hero.js?v=3"></script>
 <script src="moments.js?v=2"></script>
 <script src="life.js?v=4"></script>
 <script src="chunks.js?v=1"></script>
