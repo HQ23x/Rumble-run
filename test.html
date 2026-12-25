@@ -2329,7 +2329,7 @@ THREE.DefaultLoadingManager.setURLModifier(u=>(/^(\.\/)?assets\//.test(u)&&u.ind
 			this.nodeNamesUsed = {}; // Use an THREE.ImageBitmapLoader if imageBitmaps are supported. Moves much of the
 			// expensive work of uploading a texture to the GPU off the main thread.
 
-			if ( typeof createImageBitmap !== 'undefined' && /Firefox/.test( navigator.userAgent ) === false ) {
+			if ( ! window.RR_NOBITMAP && typeof createImageBitmap !== 'undefined' && /Firefox/.test( navigator.userAgent ) === false ) {
 
 				this.textureLoader = new THREE.ImageBitmapLoader( this.options.manager );
 
@@ -4219,7 +4219,7 @@ THREE.DefaultLoadingManager.setURLModifier(u=>(/^(\.\/)?assets\//.test(u)&&u.ind
 
 </script>
 <script src="pace.js?v=1"></script>
-<script src="stream.js?v=1"></script>
+<script src="stream.js?v=2"></script>
 <script>
 /* three.js r128 post-processing (MIT, three.js authors) */
 if(window.THREE){
@@ -13585,7 +13585,7 @@ RR.ROSTER=ROSTER;
         if(e.state==='charge' && !FLY[n]) body.rotation.x=lerp(body.rotation.x,.15,dt*6); else body.rotation.x=lerp(body.rotation.x,0,dt*6); };
       return g; };
   }
-  window.RR51={src:SRC, make:m=>MODELS[m](), alt:m=>ALT[m]&&SRC[ALT[m]]?ALT[m]:null};
+  window.RR51={src:SRC, rig:RIG, make:m=>MODELS[m](), alt:m=>ALT[m]&&SRC[ALT[m]]?ALT[m]:null};
 })();
 function anySupportUnder(x,z){ return (World.solids||[]).some(s=>s.kind!=='crate'&&Math.abs(x-s.c.x)<=s.h.x&&Math.abs(z-s.c.z)<=s.h.z); }
 
@@ -15590,14 +15590,7 @@ function nkitBuild(place){   // place: [[name,x,y,z,scale,rotY], ...] -> one Ins
   return n; }
 // ---- blade grass: thousands of real blades in chunks, root-to-tip colour, wind sway, fade with distance; amount set by the graphics tier ----
 const GRASS={ t:{value:0}, far:{value:30}, cam:{value:new THREE.Vector3()}, chunks:[] }; window.GRASS=GRASS;
-function grassField(rows,hAt,spanAt,extra){
-  const tier=(window.GFX&&GFX.tier)||'med';   // blades per m², band width each side of the path, view distance, blade segments
-  const T={low:{den:14,band:9,far:26,seg:2,wide:1.4}, med:{den:12,band:10,far:34,seg:2}, high:{den:24,band:20,far:55,seg:3}, ultra:{den:40,band:28,far:75,seg:4}}[tier]||{den:12,band:8,far:30,seg:2};
-  if(!GRASS.geo||GRASS.seg!==T.seg){ GRASS.seg=T.seg; const P=[],U=[],N=[],I=[]; const n=T.seg;
-    for(let k=0;k<=n;k++){ const v=k/n, w=.085*(1-v*.9); P.push(-w,v,0, w,v,0); U.push(0,v,1,v); N.push(0,1,0,0,1,0); }
-    for(let k=0;k<n;k++){ const a=k*2; I.push(a,a+1,a+2, a+1,a+3,a+2); }
-    const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.Float32BufferAttribute(P,3)); g.setAttribute('uv',new THREE.Float32BufferAttribute(U,2));
-    g.setAttribute('normal',new THREE.Float32BufferAttribute(N,3)); g.setIndex(I); GRASS.geo=g; }
+function grassMat(){   // on its own, so the material does not keep the first level alive
   if(!GRASS.mat){ const m=new THREE.MeshLambertMaterial({color:0xffffff,side:THREE.DoubleSide}); m.userData.rr44=true;
     m.onBeforeCompile=sh=>{ sh.uniforms.gT=GRASS.t; sh.uniforms.gFar=GRASS.far; sh.uniforms.gCam=GRASS.cam;
       sh.vertexShader='uniform float gT; uniform float gFar; uniform vec3 gCam; varying float vH;\n'+sh.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
@@ -15608,6 +15601,16 @@ function grassField(rows,hAt,spanAt,extra){
       sh.fragmentShader='#undef DOUBLE_SIDED\nvarying float vH;\n'+sh.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
         diffuseColor.rgb = mix(diffuseColor.rgb*vec3(.4,.55,.38), diffuseColor.rgb, smoothstep(0.0,.9,vH))*.78;`); };
     GRASS.mat=m; }
+}
+function grassField(rows,hAt,spanAt,extra){
+  const tier=(window.GFX&&GFX.tier)||'med';   // blades per m², band width each side of the path, view distance, blade segments
+  const T={low:{den:14,band:9,far:26,seg:2,wide:1.4}, med:{den:12,band:10,far:34,seg:2}, high:{den:24,band:20,far:55,seg:3}, ultra:{den:40,band:28,far:75,seg:4}}[tier]||{den:12,band:8,far:30,seg:2};
+  if(!GRASS.geo||GRASS.seg!==T.seg){ GRASS.seg=T.seg; const P=[],U=[],N=[],I=[]; const n=T.seg;
+    for(let k=0;k<=n;k++){ const v=k/n, w=.085*(1-v*.9); P.push(-w,v,0, w,v,0); U.push(0,v,1,v); N.push(0,1,0,0,1,0); }
+    for(let k=0;k<n;k++){ const a=k*2; I.push(a,a+1,a+2, a+1,a+3,a+2); }
+    const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.Float32BufferAttribute(P,3)); g.setAttribute('uv',new THREE.Float32BufferAttribute(U,2));
+    g.setAttribute('normal',new THREE.Float32BufferAttribute(N,3)); g.setIndex(I); GRASS.geo=g; }
+  grassMat();
   GRASS.far.value=T.far; GRASS.chunks=[];
   const LC=h=>new THREE.Color(h).convertSRGBToLinear();
   const TIPS=[0x218654,0x4aa745,0x207449,0x72b638,0x389d56,0x8bc844].map(LC), FLW=[0x9a6ae8,0x7a5ad8,0xf0d040].map(LC);   // a sprinkle of purple/yellow 'flowers'
@@ -18817,7 +18820,7 @@ body.rr64 #btnJump.pressed{box-shadow:0 1px 0 #a8580c,0 0 0 6px rgba(255,214,90,
     const col=el('div','col');
     col.appendChild(el('div','r64logo','<span><i class="paw">'+ICON.paw+'</i>RUMBLE</span><span>RUN</span>'));
     col.appendChild(el('div','r64sub r64title','The Lumen Trail'));
-    const actions=el('div','trailActions');col.append(actions);actions.appendChild(btn('gold play','Play Test 10',()=>click('playBtn')));
+    const actions=el('div','trailActions');col.append(actions);actions.appendChild(btn('gold play','Play Test 11',()=>click('playBtn')));
     actions.appendChild(btn('stage','Stage Select',()=>click('levelsBtn')));
     const minis=el('div','minis');
     const m1=el('button','r64mini',ICON.gear+'Settings'); m1.onclick=()=>click('settingsBtn');
@@ -20352,8 +20355,8 @@ body.rr64 #menu .r64mini svg{width:56%;height:56%}
 @media(max-height:360px){body.rr64 #menu .r64logo{font-size:14vh}body.rr64 #menu .r64home .col{gap:6px}}
 </style>
 <style>body.rr64 #menu .trailActions .play{font-size:min(2.7vw,5vh,34px)}</style>
-<script src="polish.js?v=2"></script>
-<script src="bosses.js?v=3"></script>
+<script src="polish.js?v=3"></script>
+<script src="bosses.js?v=4"></script>
 <script src="worlds.js?v=3"></script>
 <script src="look.js?v=6"></script>
 <script src="ground.js?v=2"></script>
@@ -20363,6 +20366,6 @@ body.rr64 #menu .r64mini svg{width:56%;height:56%}
 <script src="moments.js?v=2"></script>
 <script src="life.js?v=4"></script>
 <script src="chunks.js?v=1"></script>
-<script src="gfx.js?v=1"></script>
+<script src="gfx.js?v=2"></script>
 </body>
 </html>
