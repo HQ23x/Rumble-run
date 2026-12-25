@@ -17,6 +17,7 @@ def loops(F):
         while b!=s and b in nx:l.append(b);b=nx.pop(b)
         out.append(l)
     return out
+c_,l_=sp.csgraph.connected_components(adj(F2,len(P)));bg=np.bincount(l_).argmax();kk=l_[F2[:,0]]==bg;F2=F2[kk];FU2=FU2[kk]
 newP=[P];newF=[];cap=set();N0=len(P);k=N0;src=[]
 for l in loops(F2):
     print('hole',len(l),P[l].mean(0).round(2));
@@ -50,6 +51,38 @@ sh=sm(.10,.15,ax)*sm(.30,.24,ax)*sm(1.0,1.06,y)*sm(1.30,1.24,y);
 for _ in range(10):P+=((A1@P)-P)*sh[:,None]*.45
 q=sm(.12,.17,ax)*sm(.36,.30,ax)*sm(.95,1.0,y)*sm(1.32,1.26,y)   # softer bending where the arm meets the vest
 for _ in range(14):WD+=((A1@WD)-WD)*q[:,None]*.5
+# ---- repair 3: the lumpy hair comes off (new hair is modelled in fluff.py); the skull closes over smoothly
+import scipy.sparse.linalg as sla
+x,y,z=P.T;ax=abs(x);el=np.sqrt((x/.205)**2+((y-1.478)/.212)**2+((z+.004)/.222)**2);eline=np.interp(y,[1.2,1.35,1.45,1.6,1.72,1.8],[.24,.235,.20,.158,.122,.11])
+hr=(y>1.583)&(el>1.02)&(ax<np.where(y>1.62,eline+.012,eline-.004))|(y>1.70)&(ax<.135)|(y>1.568)&(z>.06)&(ax<.135);
+for _ in range(4):hr=hr|(np.asarray(A1@hr.astype(float))>.01)&(y>1.575)&(ax<eline+.002)
+c,lb=sp.csgraph.connected_components(sp.csr_matrix(A1[hr][:,hr]));ii=np.where(hr)[0];hr|=(y>1.722)|((y>1.57)&(y<1.66)&(z>.10)&(ax<.12))
+cen=np.array([0,1.478,-.004]);RD=np.array([.205,.212,.222]);hr|=np.linalg.norm(P-np.array([-.078,1.61,.19]),axis=1)<.034
+hr|=np.asarray(A1@hr.astype(float))>.34;F2=F[~hr[F].any(1)];FU2=FU[~hr[F].any(1)]
+c_,l_=sp.csgraph.connected_components(adj(F2,n));bg=np.bincount(l_[F2[:,0]]).argmax();kk=l_[F2[:,0]]==bg;F2=F2[kk];FU2=FU2[kk]
+newP=[P];newF=[];k=n;HNx=[np.zeros(n)];ap=np.array([0,1.69,.01]);proj=lambda q,f:cen+(q-cen)*(1+(1/np.linalg.norm((q-cen)/RD,axis=-1,keepdims=True)-1)*f)
+for l in loops(F2):
+    ring=np.array(l);c=P[ring].mean(0)
+    if len(l)<3:continue
+    big=len(l)>40;R=26 if big else max(1,len(l)//6);prev=ring;print('skull loop',len(l),c.round(2));ce=ap if big else c;B0=P[ring].copy()
+    for q in range(1,R+1):
+        f=1-q/(R+1);g_=1-f
+        if big:
+            B0=.5*B0+.25*(np.roll(B0,1,0)+np.roll(B0,-1,0));d0=(B0-cen)/RD;d1=(ce-cen)/RD;d=d0*f+d1/np.linalg.norm(d1)*g_*np.linalg.norm(d0,axis=1,keepdims=True);e0=np.linalg.norm(d0,axis=1,keepdims=True);d=d/np.linalg.norm(d,axis=1,keepdims=True)*(e0+(1-e0)*min(1,g_*3.2));new=cen+d*RD
+        else:new=c+(P[ring]-c)*f
+        newP.append(new);HNx.append(np.full(len(ring),min(1,g_*4)));cur=np.arange(k,k+len(ring));k+=len(ring)
+        for a in range(len(ring)):
+            b=(a+1)%len(ring);newF+=[(prev[b],prev[a],cur[a]),(prev[b],cur[a],cur[b])]
+        prev=cur
+    newP.append((cen+(ap-cen)/np.linalg.norm((ap-cen)/RD) if big else c)[None]);HNx.append(np.ones(1))
+    for a in range(len(ring)):newF.append((prev[(a+1)%len(ring)],prev[a],k))
+    k+=1
+P=np.concatenate(newP);ad=len(P)-n;hd1=np.zeros((ad,len(names)));hd1[:,names.index('Head')]=1;WD=np.concatenate([WD,hd1]);VC=np.concatenate([VC,np.tile([[232,132,44]],(ad,1))]);capv=np.concatenate([capv,np.ones(ad,bool)]);w=np.concatenate(HNx);newF=np.array(newF,int);F=np.concatenate([F2,newF]);FU=np.concatenate([FU2,np.full((len(newF),3,2),-1.)]);n=len(P)
+use=np.unique(F);mp=-np.ones(n,int);mp[use]=np.arange(len(use));P=P[use];WD=WD[use];VC=VC[use];capv=capv[use];w=w[use];F=mp[F];n=len(P);A1=adj(F,n)
+sw=((w>0)&(P[:,1]>1.5)).astype(float)
+for _ in range(4):sw=np.maximum(sw,np.asarray(A1@sw)*.9)
+for _ in range(30):P+=((A1@P)-P)*sw[:,None]*.5
+HN=np.where(P[:,1]>1.5,w*0,0);HC=cen
 # ---- regions
 x,y,z=P.T;ax=abs(x)
 names_=['fur','cream','ear','nose','brow','mouth','eye','scarf','shirt','vest','glove','pants','boot','sole','metal']
