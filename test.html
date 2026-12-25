@@ -15591,6 +15591,7 @@ function nkitBuild(place){   // place: [[name,x,y,z,scale,rotY], ...] -> one Ins
       World.root.add(im); n+=arr.length; } }
   return n; }
 // ---- blade grass: thousands of real blades in chunks, root-to-tip colour, wind sway, fade with distance; amount set by the graphics tier ----
+const TL=/[?&]oldlook/.test(location.search)?1:.5;
 const GRASS={ t:{value:0}, far:{value:30}, cam:{value:new THREE.Vector3()}, chunks:[] }; window.GRASS=GRASS;
 function grassMat(){   // on its own, so the material does not keep the first level alive
   if(!GRASS.mat){ const m=new THREE.MeshLambertMaterial({color:0xffffff,side:THREE.DoubleSide}); m.userData.rr44=true;
@@ -15601,28 +15602,28 @@ function grassMat(){   // on its own, so the material does not keep the first le
         float w=sin(gT*1.7+ip.x*.35+ip.z*.22)*.6+sin(gT*2.9+ip.x*.9-ip.z*.6)*.25;
         float b=uv.y*uv.y; transformed.z+=w*.55*b; transformed.x+=w*.18*b;`);
       sh.fragmentShader='#undef DOUBLE_SIDED\nvarying float vH;\n'+sh.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
-        diffuseColor.rgb = mix(diffuseColor.rgb*vec3(.4,.55,.38), diffuseColor.rgb, smoothstep(0.0,.9,vH))*.78;`); };
+        diffuseColor.rgb = mix(diffuseColor.rgb*${/[?&]oldlook/.test(location.search)?'vec3(.4,.55,.38)':'vec3(.66,.76,.62)'}, diffuseColor.rgb, smoothstep(0.0,.9,vH))*${/[?&]oldlook/.test(location.search)?'.78':'.82'};`); };
     GRASS.mat=m; }
 }
 function grassField(rows,hAt,spanAt,extra){
   const tier=(window.GFX&&GFX.tier)||'med';   // blades per m², band width each side of the path, view distance, blade segments
-  const T={low:{den:14,band:9,far:26,seg:2,wide:1.4}, med:{den:12,band:10,far:34,seg:2}, high:{den:24,band:20,far:55,seg:3}, ultra:{den:40,band:28,far:75,seg:4}}[tier]||{den:12,band:8,far:30,seg:2};
+  const T={low:{den:14,band:9,far:26,seg:2,wide:1.4}, med:/[?&]oldlook/.test(location.search)?{den:12,band:10,far:34,seg:2}:{den:10,band:10,far:36,seg:3}, high:{den:24,band:20,far:55,seg:3}, ultra:{den:40,band:28,far:75,seg:4}}[tier]||{den:12,band:8,far:30,seg:2};
   if(!GRASS.geo||GRASS.seg!==T.seg){ GRASS.seg=T.seg; const P=[],U=[],N=[],I=[]; const n=T.seg;
-    for(let k=0;k<=n;k++){ const v=k/n, w=.085*(1-v*.9); P.push(-w,v,0, w,v,0); U.push(0,v,1,v); N.push(0,1,0,0,1,0); }
+    for(let k=0;k<=n;k++){ const v=k/n, w=/[?&]oldlook/.test(location.search)?.085*(1-v*.9):.060*Math.sqrt(Math.max(0,1-v*v*.985)); P.push(-w,v,0, w,v,0); U.push(0,v,1,v); N.push(0,1,0,0,1,0); }
     for(let k=0;k<n;k++){ const a=k*2; I.push(a,a+1,a+2, a+1,a+3,a+2); }
     const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.Float32BufferAttribute(P,3)); g.setAttribute('uv',new THREE.Float32BufferAttribute(U,2));
     g.setAttribute('normal',new THREE.Float32BufferAttribute(N,3)); g.setIndex(I); GRASS.geo=g; }
   grassMat();
   GRASS.far.value=T.far; GRASS.chunks=[];
   const LC=h=>new THREE.Color(h).convertSRGBToLinear();
-  const TIPS=[0x218654,0x4aa745,0x207449,0x72b638,0x389d56,0x8bc844].map(LC), FLW=[0x9a6ae8,0x7a5ad8,0xf0d040].map(LC);   // a sprinkle of purple/yellow 'flowers'
+  const TIPS=(TL===1?[0x218654,0x4aa745,0x207449,0x72b638,0x389d56,0x8bc844]:[0x4c9c46,0x59a848,0x479444,0x6ab24a,0x529f48,0x74b84e]).map(LC), FLW=[0x9a6ae8,0x7a5ad8,0xf0d040].map(LC);   // a sprinkle of purple/yellow 'flowers'
   const M4=new THREE.Matrix4(), Q=new THREE.Quaternion(), E=new THREE.Euler(), Sv=new THREE.Vector3(), Pv=new THREE.Vector3();
   let seed=1337; const r=()=>{ seed=(seed*16807)%2147483647; return seed/2147483647; };
   const rsp=j=>{ const a=rows[j-1], b=rows[j+1]; return a&&b?Math.min(1,(b.d-a.d)/2.4):1; };   // rows are finer where the path changes: fewer blades per row there
   const CH=12; let total=0, chunk=[];   // a chunk = 12 terrain rows (~14 m): one InstancedMesh, hidden when off screen or beyond view distance
   const flush=()=>{ if(!chunk.length) return; const im=new THREE.InstancedMesh(GRASS.geo,GRASS.mat,chunk.length); im.userData.rr44=true; im.userData.rr45=true; im.name='RR_GRASS';
     let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9,z0=1e9,z1=-1e9;
-    chunk.forEach((b,i)=>{ E.set(b[4],b[3],b[5]); Q.setFromEuler(E); Sv.set(b[6],b[7],b[6]); Pv.set(b[0],b[1],b[2]); M4.compose(Pv,Q,Sv); im.setMatrixAt(i,M4); im.setColorAt(i,b[8]);
+    chunk.forEach((b,i)=>{ E.set(b[4]*TL,b[3],b[5]*TL); Q.setFromEuler(E); Sv.set(b[6],b[7]*(TL<1?1.5:1),b[6]); Pv.set(b[0],b[1],b[2]); M4.compose(Pv,Q,Sv); im.setMatrixAt(i,M4); im.setColorAt(i,b[8]);
       x0=Math.min(x0,b[0]);x1=Math.max(x1,b[0]);y0=Math.min(y0,b[1]);y1=Math.max(y1,b[1]+1);z0=Math.min(z0,b[2]);z1=Math.max(z1,b[2]); });
     im.receiveShadow=false; im.castShadow=false; im.frustumCulled=false;
     im.userData.cullS=new THREE.Sphere(new THREE.Vector3((x0+x1)/2,(y0+y1)/2,(z0+z1)/2),Math.hypot(x1-x0,y1-y0,z1-z0)/2+1);
@@ -15718,7 +15719,7 @@ function blvWaterMat(){ if(blvWaterMat.m) return blvWaterMat.m;
   return blvWaterMat.m=m; }
 function blvGrass(meshes){ const tier=(window.GFX&&GFX.tier)||'med', den={low:1.2,med:2.4,high:4.5,ultra:7}[tier]||2.4;
   const sol=World.solids.filter(s=>s.blv||s.rr45), LC=h=>new THREE.Color(h).convertSRGBToLinear();
-  const TIPS=[0x218654,0x4aa745,0x207449,0x72b638,0x389d56,0x8bc844].map(LC), FLW=[0x9a6ae8,0x7a5ad8,0xf0d040].map(LC);
+  const TIPS=(TL===1?[0x218654,0x4aa745,0x207449,0x72b638,0x389d56,0x8bc844]:[0x4c9c46,0x59a848,0x479444,0x6ab24a,0x529f48,0x74b84e]).map(LC), FLW=[0x9a6ae8,0x7a5ad8,0xf0d040].map(LC);
   let seed=771; const r=()=>{ seed=(seed*16807)%2147483647; return seed/2147483647; };
   const onTrail=(x,y,z)=>sol.some(s=>Math.abs(x-s.c.x)<s.h.x+.25&&Math.abs(z-s.c.z)<s.h.z+.25&&s.c.y+s.h.y>y-.6);
   const bins={}, a=new THREE.Vector3(), b=new THREE.Vector3(), c=new THREE.Vector3(), e1=new THREE.Vector3(), e2=new THREE.Vector3(), nn=new THREE.Vector3();
@@ -18399,6 +18400,8 @@ varying vec3 vLvP; varying vec3 vLvN;`).replace('#include <worldpos_vertex>',`#i
 vLvP=(modelMatrix*vec4(transformed,1.0)).xyz; vLvN=normalize(mat3(modelMatrix)*objectNormal);`);
         sh.fragmentShader=sh.fragmentShader.replace('#include <common>',`#include <common>
 varying vec3 vLvP; varying vec3 vLvN;
+
+#define LVQ ${/[?&]oldlook/.test(location.search)?'1.':'.30'}
 uniform sampler2D lvN;   // the same value noise, looked up instead of worked out: one read replaces four sine hashes
 float lvV(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.0-2.0*f); return texture2D(lvN,(i+f+.5)*.0078125).r; }
 float lvT(vec3 p,vec3 w){ float s=0.,q=0.; if(w.x>.04){ s+=lvV(p.yz)*w.x; q+=w.x; } if(w.y>.04){ s+=lvV(p.xz)*w.y; q+=w.y; } if(w.z>.04){ s+=lvV(p.xy)*w.z; q+=w.z; } return s/max(q,.001); }
@@ -18413,7 +18416,7 @@ float lvB(vec3 p,vec3 w){ float h=lvT(p*8.3,w)*.6+lvT(p*23.0,w)*.4;${kind==='roc
         .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
 ${bump?`if(vViewPosition.z<34.){ vec3 w=lvD(abs(vLvN)); float e=.035;
   float h0=lvB(vLvP,w); vec3 g=vec3(lvB(vLvP+vec3(e,0.,0.),w)-h0, lvB(vLvP+vec3(0.,e,0.),w)-h0, lvB(vLvP+vec3(0.,0.,e),w)-h0)/e;
-  vec3 gv=(viewMatrix*vec4(g,0.)).xyz; normal=normalize(normal-${kind==='rock'?'.05':'.03'}*smoothstep(34.,22.,vViewPosition.z)*(gv-dot(gv,normal)*normal)); }`:''}`); };
+  vec3 gv=(viewMatrix*vec4(g,0.)).xyz; normal=normalize(normal-${kind==='rock'?'.05':'.03'}*LVQ*smoothstep(34.,22.,vViewPosition.z)*(gv-dot(gv,normal)*normal)); }`:''}`); };
       mm.customProgramCacheKey=function(){ return (prevKey?prevKey():'')+'|lvd'+(kind||'')+tier; }; mm.needsUpdate=true; }); }
   RR63.detailMat=detailMat;
 
@@ -20361,8 +20364,8 @@ body.rr64 #menu .r64mini svg{width:56%;height:56%}
 <style>body.rr64 #menu .trailActions .play{font-size:min(2.7vw,5vh,34px)}</style>
 <script src="polish.js?v=3"></script>
 <script src="bosses.js?v=4"></script>
-<script src="worlds.js?v=3"></script>
-<script src="look.js?v=6"></script>
+<script src="worlds.js?v=4"></script>
+<script src="look.js?v=7"></script>
 <script src="ground.js?v=2"></script>
 <script src="wild.js?v=4"></script>
 <script src="map.js?v=2"></script>
@@ -20373,5 +20376,6 @@ body.rr64 #menu .r64mini svg{width:56%;height:56%}
 <script src="chunks.js?v=2"></script>
 <script src="lod.js?v=2"></script>
 <script src="gfx.js?v=4"></script>
+<script src="clean.js?v=1"></script>
 </body>
 </html>
