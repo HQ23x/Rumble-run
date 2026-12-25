@@ -36,7 +36,7 @@ const D={
  clock3:{sky:[0x080420,0x40168c,0xff4cb4],s:[0xffe0f8,.34,.3],cl:[0xc050d0,0x1c0c4c,.5],st:1,sun:[0xd8b8ff,1.7],hemi:[0x7c80ff,0x8c2c84,1.0],fog:0x5a2494,exp:1.16,g:[1.18,1.12]},
  citadel1:{sky:[0x0c0624,0x641848,0xff6c30],s:[0xffb050,.10,-.15],cl:[0xff6a38,0x2c0814,.85],sun:[0xffc090,1.95],hemi:[0x9084e8,0x8c3c40,1.0],fog:0x64243c,exp:1.12,g:[1.16,1.16]}
 };
-K.D=D;
+K.D=D; K.gu=()=>gu;
 const THEME_N={jungle:3,temple:3,factory:3,sky:2,core:1,crystal:3,frost:3,marsh:3,clock:3,citadel:1};
 function pick(L,theme){ const key=(L.name||'').split(' ')[0]; if(theme==='jungle') return D[key]||D[{'T-1':'1-2','T-2':'1-1','T-3':'1-2','1-B':'1-3'}[key]||'1-1']; const n=THEME_N[theme]||1; let i=L.arena?Math.min(2,n):Number(key[2])||1; if(theme==='sky') i=Math.min(i,2); return D[theme+Math.min(i,n)]; }
 /* ---------- shared noise: r,g,b,a = four octaves mixes, tiles ---------- */
