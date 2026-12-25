@@ -36,6 +36,7 @@ const D={
  clock3:{sky:[0x080420,0x40168c,0xff4cb4],s:[0xffe0f8,.34,.3],cl:[0xc050d0,0x1c0c4c,.5],st:1,sun:[0xd8b8ff,1.7],hemi:[0x7c80ff,0x8c2c84,1.0],fog:0x5a2494,exp:1.16,g:[1.18,1.12]},
  citadel1:{sky:[0x0c0624,0x641848,0xff6c30],s:[0xffb050,.10,-.15],cl:[0xff6a38,0x2c0814,.85],sun:[0xffc090,1.95],hemi:[0x9084e8,0x8c3c40,1.0],fog:0x64243c,exp:1.12,g:[1.16,1.16]}
 };
+K.D=D; K.gu=()=>gu;
 const THEME_N={jungle:3,temple:3,factory:3,sky:2,core:1,crystal:3,frost:3,marsh:3,clock:3,citadel:1};
 function pick(L,theme){ const key=(L.name||'').split(' ')[0]; if(theme==='jungle') return D[key]||D[{'T-1':'1-2','T-2':'1-1','T-3':'1-2','1-B':'1-3'}[key]||'1-1']; const n=THEME_N[theme]||1; let i=L.arena?Math.min(2,n):Number(key[2])||1; if(theme==='sky') i=Math.min(i,2); return D[theme+Math.min(i,n)]; }
 /* ---------- shared noise: r,g,b,a = four octaves mixes, tiles ---------- */
@@ -69,12 +70,12 @@ const G={ // flat a,b,c | wall dark,light | glow,amount | how much of the old te
  jungle:[0x3c9424,0x84cc2c,0xb8b838,0x5a3a24,0xb08450,0,0,.62], temple:[0xd8943c,0xf4c468,0x84a03c,0x843c20,0xe49a4c,0,0,.30], factory:[0x50586e,0x78809a,0x6a6478,0x302c48,0x7c5c64,0xff7a20,.12,.22], sky:[0x6cc060,0xb8e07c,0xf4e8c0,0x8478b0,0xe4d4ee,0,0,.40],
  core:[0x443454,0x6c4860,0x302440,0x241c34,0x6c4058,0xff6a14,2.2,.16], crystal:[0x1c2a64,0x3a3080,0x145a70,0x14143c,0x4640a0,0x38e0ff,1.5,.16], frost:[0xe4f2ff,0xffffff,0xb4d4f8,0x3a78c4,0xc0e4fc,0,0,.34], marsh:[0x2f8a48,0x7cc048,0x2a6a5c,0x40302c,0x7c7848,0x9cff8c,.18,.42],
  clock:[0x545880,0x8480a4,0x464a78,0x302c50,0x6c6088,0xffb450,.10,.22], citadel:[0x40304c,0x644050,0x2c2038,0x201828,0x643848,0xff5a14,2.0,.18]};
-const gu={ga:{value:C(0)},gb:{value:C(0)},gc:{value:C(0)},wa:{value:C(0)},wb:{value:C(0)},gl:{value:C(0)},gk:{value:new THREE.Vector2()},gn:{value:null},gt:uT,gs:{value:0}};
+const gu={gq:{value:/[?&]oldlook/.test(location.search)?0:1},ga:{value:C(0)},gb:{value:C(0)},gc:{value:C(0)},wa:{value:C(0)},wb:{value:C(0)},gl:{value:C(0)},gk:{value:new THREE.Vector2()},gn:{value:null},gt:uT,gs:{value:0}};
 function earth(m){ if(!m||m.userData.rrEarth||!m.isMeshStandardMaterial) return; m.userData.rrEarth=true; const prev=m.onBeforeCompile, pk=m.customProgramCacheKey?m.customProgramCacheKey():'';
   m.onBeforeCompile=function(sh,r){ if(prev) prev.call(this,sh,r); Object.assign(sh.uniforms,gu);
     sh.vertexShader='varying vec3 vEp,vEn;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n{ vec4 q=vec4(transformed,1.); vec3 w=objectNormal;\n#ifdef USE_INSTANCING\n q=instanceMatrix*q; w=mat3(instanceMatrix)*w;\n#endif\n vEp=(modelMatrix*q).xyz; vEn=mat3(modelMatrix)*w; }');
-    sh.fragmentShader='varying vec3 vEp,vEn; uniform vec3 ga,gb,gc,wa,wb,gl; uniform vec2 gk; uniform sampler2D gn; uniform float gt,gs;\n'+sh.fragmentShader.replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
-{ vec3 N=normalize(vEn); vec4 n1=texture2D(gn,vEp.xz*.017), n2=texture2D(gn,vEp.xz*.085+.37); vec3 c0=diffuseColor.rgb; float l=dot(c0,vec3(.3,.59,.11)); float det=clamp(l*2.6+.42,.40,1.45);
+    sh.fragmentShader='varying vec3 vEp,vEn; uniform vec3 ga,gb,gc,wa,wb,gl; uniform vec2 gk; uniform sampler2D gn; uniform float gt,gs,gq;\n'+sh.fragmentShader.replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
+{ vec3 N=normalize(vEn); vec4 n1=texture2D(gn,vEp.xz*.017), n2=texture2D(gn,vEp.xz*.085+.37); vec3 c0=diffuseColor.rgb; float l=dot(c0,vec3(.3,.59,.11)); float det=clamp(l*2.6+.42,.40,1.45); if(gq>.5) det=mix(1.,det,.30);
  float fl=smoothstep(.50,.80,N.y+(n2.b-.5)*.22); vec3 f=mix(ga,gb,smoothstep(.34,.66,n1.r*.6+n2.g*.4)); f=mix(f,gc,smoothstep(.56,.70,n1.g*.7+n2.r*.3)*.8);
  vec2 wu=vec2((abs(N.x)>abs(N.z)?vEp.z:vEp.x)*.045,vEp.y*.10); vec4 n3=texture2D(gn,wu); float band=.5+.5*sin(vEp.y*2.1+n3.r*7.); vec3 w=mix(wa,wb,clamp(.18+.45*band+.75*(n3.g-.4),0.,1.)); w*=.86+.28*smoothstep(.40,.60,n3.b);
  vec3 e=mix(w,f,fl)*det; diffuseColor.rgb=mix(e,c0,gk.y);
