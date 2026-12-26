@@ -15270,7 +15270,7 @@ function camOverride(dt){ CAMS.zw=1; const m=camZone(), P0=Player.pos;
   const k=1-Math.exp(-dt*5); CAMS.pos.lerp(want,k); CAMS.look.lerp(look,1-Math.exp(-dt*7));
   const e=CAMS.blend*CAMS.blend*(3-2*CAMS.blend); const f=new THREE.Vector3(); camera.getWorldDirection(f); const baseLook=camera.position.clone().addScaledVector(f,10);
   camera.position.lerp(CAMS.pos,e); camera.lookAt(baseLook.lerp(CAMS.look,e)); }
-const _ucam=updateCamera; updateCamera=function RR45_updateCamera(dt){ _ucam.apply(this,arguments); try{ camOverride(dt||.016); }catch(e){ console.warn('[RR45] cam',e); } try{ if(typeof bendTick==='function') bendTick(dt||.016); }catch(e){} try{ if(ARENA.on) arenaCamera(dt||.016); }catch(e){ console.warn('[RR45] arenacam',e); } try{ backdropTick(); }catch(e){} };
+const _ucam=updateCamera; updateCamera=function RR45_updateCamera(dt){ _ucam.apply(this,arguments); try{ camOverride(dt||.016); }catch(e){ console.warn('[RR45] cam',e); } try{ window.RR_camClear&&RR_camClear(dt||.016); }catch(e){} try{ if(typeof bendTick==='function') bendTick(dt||.016); }catch(e){} try{ if(ARENA.on) arenaCamera(dt||.016); }catch(e){ console.warn('[RR45] arenacam',e); } try{ backdropTick(); }catch(e){} };
 // camera-relative remap for the side/front views. The mapping is latched while the stick/keys are held and only switches once they are
 // released, so a held direction never flips meaning when the camera swings. Side view: left/right on the stick wins (back/forward),
 // up/down only counts when the stick is mostly vertical, so a diagonal like up-left still walks back instead of cancelling out.
@@ -18898,7 +18898,7 @@ body.rr64 #btnJump.pressed{box-shadow:0 1px 0 #a8580c,0 0 0 6px rgba(255,214,90,
     const col=el('div','col');
     col.appendChild(el('div','r64logo','<span><i class="paw">'+ICON.paw+'</i>RUMBLE</span><span>RUN</span>'));
     col.appendChild(el('div','r64sub r64title','The Lumen Trail'));
-    const actions=el('div','trailActions');col.append(actions);actions.appendChild(btn('gold play','Play Test 24',()=>click('playBtn')));
+    const actions=el('div','trailActions');col.append(actions);actions.appendChild(btn('gold play','Play Test 25',()=>click('playBtn')));
     actions.appendChild(btn('stage','Stage Select',()=>click('levelsBtn')));
     const minis=el('div','minis');
     const m1=el('button','r64mini',ICON.gear+'Settings'); m1.onclick=()=>click('settingsBtn');
@@ -20453,6 +20453,6 @@ body.rr64 #menu .r64mini svg{width:56%;height:56%}
 <script src="paper.js?v=6"></script>
 <script src="notes.js?v=1"></script>
 <script src="kits.js?v=4"></script>
-<script src="garden.js?v=8"></script>
+<script src="garden.js?v=9"></script>
 </body>
 </html>
