@@ -1,7 +1,7 @@
 /* Rumble Run - the paper look, taken from the 3D Paper Trails level: every surface is one flat, warm colour cut from card,
    with a little fibre and a few folded facets, one soft sun and one sky light. Lawns are open: no grass blades, plants stand in clumps.
    One short shader replaces the many long ones, so it is also much lighter on the graphics chip.  Off unless the address has ?paper. */
-(function(){ 'use strict'; const K={err:null,on:/[?&]paper/.test(location.search),n:0,cut:0}; window.RRPaper=K; if(!K.on) return; const fail=e=>{ if(!K.err){ K.err=e; console.warn('[paper]',e); } };
+(function(){ 'use strict'; const K={err:null,on:/[?&](paper|garden)/.test(location.search),garden:/[?&]garden/.test(location.search),n:0,cut:0}; window.RRPaper=K; if(!K.on) return; const fail=e=>{ if(!K.err){ K.err=e; console.warn('[paper]',e); } };
 const X=()=>window.RR44&&RR44.x45, L=h=>new THREE.Color(h).convertSRGBToLinear();
 /* ---------- card: fibre (r,g slope, b tone, a mottle) and folds (r,g tilt, b tone, a crease line) ---------- */
 function grid(n,s){ const v=new Float32Array(n*n); let r=s*7919+13; for(let i=0;i<v.length;i++){ r=(Math.imul(r,1103515245)+12345)&0x7fffffff; v[i]=(r>>8&65535)/65535; } return (x,y)=>{ const X=x*n,Y=y*n,i=Math.floor(X),j=Math.floor(Y); let f=X-i,g=Y-j; f=f*f*(3-2*f); g=g*g*(3-2*g); const q=(a,b)=>v[((b%n+n)%n)*n+((a%n+n)%n)]; return (q(i,j)*(1-f)+q(i+1,j)*f)*(1-g)+(q(i,j+1)*(1-f)+q(i+1,j+1)*f)*g; }; }
@@ -25,7 +25,11 @@ uniform vec3 diffuse; uniform vec3 emissive; uniform float opacity;
 #include <lights_pars_begin>
 #include <fog_pars_fragment>
 #include <shadowmap_pars_fragment>
-varying vec3 vWp; varying vec3 vWn; varying float vH; varying vec3 vViewPosition; uniform sampler2D uFb; uniform sampler2D uFd; uniform vec4 uLeaf; uniform vec4 uWay; uniform float uAmb,uSat; uniform vec4 uLawn,uRock;
+varying vec3 vWp; varying vec3 vWn; varying float vH; varying vec3 vViewPosition;
+#ifdef PP_EDGE
+ varying float vE;
+#endif
+ uniform sampler2D uFb; uniform sampler2D uFd; uniform vec4 uLeaf; uniform vec4 uWay; uniform float uAmb,uSat; uniform vec4 uLawn,uRock;
 void main(){ vec4 diffuseColor=vec4(diffuse,opacity);
 #ifdef USE_MAP
  vec4 tx=texture2D(map,vUv,PP_BIAS); tx=mapTexelToLinear(tx); diffuseColor.rgb*=tx.rgb;
@@ -42,24 +46,33 @@ void main(){ vec4 diffuseColor=vec4(diffuse,opacity);
 #if PP_FACET>0
  { vec3 g=normalize(cross(dFdx(vWp),dFdy(vWp))); g*=sign(dot(g,n)+.0001); n=normalize(mix(n,g,float(PP_FACET)*.01)); }
 #endif
+#ifdef PP_EDGE
+ { float w=max(fwidth(vE),.001), cut=1.-smoothstep(.022,.022+w*1.4+.012,vE); diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*1.35+.085,cut*.85); }
+#endif
  vec3 a=abs(n); vec2 q=a.y>.62?vWp.xz:(a.x>a.z?vWp.zy:vWp.xy); vec4 fb=texture2D(uFb,q*.33), fm=texture2D(uFb,q*.061+.37);
  vec3 c=diffuseColor.rgb; float lu=dot(c,vec3(.25,.62,.13));
 #if PP_KIND!=2
- float gr=clamp((c.g-max(c.r*.96,c.b))/max(c.g,.001)*3.2,0.,1.)*uLeaf.w; c=mix(c,lu*uLeaf.rgb*1.18,gr); c=mix(vec3(lu),c,uSat+.12*gr);
+ float gr=clamp((c.g-max(c.r*.96,c.b))/max(c.g,.001)*3.2,0.,1.)*uLeaf.w;
+#ifndef PP_EDGE
+ c=mix(c,lu*uLeaf.rgb*1.18,gr);
+#endif 
+#ifndef PP_EDGE
+ c=mix(vec3(lu),c,uSat+.12*gr);
+#endif
 #endif
 #if PP_KIND==4
  { vec4 g1=texture2D(uFd,q*.031), g2=texture2D(uFb,q*.017+.2); c*=1.+(g1.b-.5)*.13+(g2.a-.5)*.30; c=mix(c,c*vec3(1.22,1.16,1.02),g1.a*.34*gr); lu=dot(c,vec3(.25,.62,.13)); }
 #endif
 #if PP_KIND==4 || PP_KIND==3
  c=mix(c,uLawn.rgb*(.80+.55*clamp(lu*2.6,0.,1.)),gr/max(uLeaf.w,.01)*uLawn.w);
-#elif PP_KIND==0
+#elif PP_KIND==0 && !defined(PP_EDGE)
  c=mix(c,c*1.75+uLawn.rgb*.09,gr*.9);
 #endif
 #if PP_KIND==1
  { float ch=1.-min(c.r,min(c.g,c.b))/max(max(c.r,max(c.g,c.b)),.001); c=mix(c,uRock.rgb*(.55+1.5*clamp(lu*1.6,0.,1.)),uRock.w*(1.-gr)*(1.-.55*ch)); }
 #endif
 #if PP_KIND==3
- { float up=smoothstep(.55,.85,n.y); vec4 fd=texture2D(uFd,q*.085); vec3 w=uWay.rgb*(.88+.40*(fd.b-.5)+.28*clamp(lu*2.,0.,1.)); c=mix(c,w,uWay.w*up*(1.-gr)); c=mix(c,c*1.30+.05,fd.a*.8*up); }
+ { float up=smoothstep(.55,.85,n.y); vec4 fd=texture2D(uFd,q*.085); vec3 w=uWay.rgb*(.84+.78*(fd.b-.5)+.28*clamp(lu*2.,0.,1.)); c=mix(c,w,uWay.w*up*(1.-gr)); c=mix(c,c*1.30+.05,fd.a*.8*up); }
 #endif
 #if PP_KIND==1
  { vec4 fd=texture2D(uFd,q*.11); c*=1.+(fd.b-.5)*.34; c=mix(c,c*1.25+.02,fd.a*.35); vec2 t=(fd.rg-.5)*.42; n=normalize(n+(a.y>.62?vec3(t.x,0.,t.y):a.x>a.z?vec3(0.,t.y,t.x):vec3(t.x,t.y,0.))); }
@@ -102,7 +115,7 @@ void main(){ vec4 diffuseColor=vec4(diffuse,opacity);
 #include <encodings_fragment>
 #include <fog_fragment>
 }`;
-function dress(m,kind,facet,bias){ const B=X()&&X().bend; if(!B) return false; m.userData.rr44=true; m.userData.rrBend=true; m.rrPaper=true; m.userData.dapple=true; m.normalMap=null; m.bumpMap=null; m.roughnessMap=m.metalnessMap=m.aoMap=m.envMap=null; m.flatShading=false; m.roughness=1; m.metalness=0; m.needsUpdate=true; const glow=m.emissiveMap?0:1; m.emissiveMap=null; const mot=kind===4?.26:.16;
+function dress(m,kind,facet,bias,edge){ const B=X()&&X().bend; if(!B) return false; m.userData.rr44=true; m.userData.rrBend=true; m.rrPaper=true; m.userData.dapple=true; m.normalMap=null; m.bumpMap=null; m.roughnessMap=m.metalnessMap=m.aoMap=m.envMap=null; m.flatShading=false; m.roughness=1; m.metalness=0; m.needsUpdate=true; const glow=m.emissiveMap?0:1; m.emissiveMap=null; const mot=kind===4?.26:.16;
   m.onBeforeCompile=sh=>{ Object.assign(sh.uniforms,{uFb:U.fb,uFd:U.fd,uLeaf:U.leaf,uWay:U.way,uAmb:U.amb,uSat:U.sat,uLawn:U.lawn,uRock:U.rock,uRRB:B.u,uRRC:B.cu,uRRT:B.tx}); let v=sh.vertexShader; v=v.replace('#include <project_vertex>',`vec4 mvPosition=vec4(transformed,1.); vec3 rn=objectNormal;
 #ifdef USE_INSTANCING
  mvPosition=instanceMatrix*mvPosition; mat3 im=mat3(instanceMatrix); rn/=vec3(dot(im[0],im[0]),dot(im[1],im[1]),dot(im[2],im[2])); rn=im*rn;
@@ -113,8 +126,9 @@ function dress(m,kind,facet,bias){ const B=X()&&X().bend; if(!B) return false; m
 #else
  vH=9.;
 #endif
- vWn=mat3(modelMatrix)*rn; rrW.xyz=rrWarp(rrW.xyz); mvPosition=viewMatrix*rrW; gl_Position=projectionMatrix*mvPosition;`); sh.vertexShader=B.glsl+'varying vec3 vWp; varying vec3 vWn; varying float vH;\n'+v; sh.fragmentShader=`#define PP_KIND ${kind}\n#define PP_FACET ${facet}\n#define PP_BIAS ${bias.toFixed(1)}\n#define PP_MOT ${mot}\n#define PP_GLOW ${glow}.\n`+FS; };
-  m.customProgramCacheKey=()=>'paper|'+[kind,facet,bias,mot,glow].join(); K.n++; return true; }
+ vWn=mat3(modelMatrix)*rn; rrW.xyz=rrWarp(rrW.xyz); mvPosition=viewMatrix*rrW; gl_Position=projectionMatrix*mvPosition;`); if(edge) v='attribute float aE; varying float vE;\n'+v.replace('#include <begin_vertex>','#include <begin_vertex>\n vE=aE;'); sh.vertexShader=B.glsl+'varying vec3 vWp; varying vec3 vWn; varying float vH;\n'+v; sh.fragmentShader=`#define PP_KIND ${kind}\n#define PP_FACET ${facet}\n#define PP_BIAS ${bias.toFixed(1)}\n#define PP_MOT ${mot}\n#define PP_GLOW ${glow}.\n${edge?'#define PP_EDGE\n':''}`+FS; };
+  m.customProgramCacheKey=()=>'paper|'+[kind,facet,bias,mot,glow,edge?'e':''].join(); K.n++; return true; }
+K.dress=dress; K.seen=m=>seen.add(m); K.fibres=()=>{ if(!U.fb.value){ U.fb.value=fibre(); U.fd.value=folds(); } };
 /* kinds: 0 card  1 folded rock  2 keeps its own colours (crates, signs, fruit)  3 path  4 lawn */
 const OWN=/pawcrate|chest|beacon|pennon|seagem|apple|spring|relic|flag|banner|sign|bird|wild|gem|coin|orb|fairy|bell|lamp|neon|window|glow|lava|waterfall|falls|magma/i, ROCK=/outcrop|basalt|rock|stone|cliff|ledge|brink|footing|spire|obelisk|stele|ruin|pebble|boulder|crusher/i;
 const seen=new WeakSet(), T=new THREE.Color(); function kindOf(o,m){ const nm=(o.userData.nkit||'')+' '+(o.name||''); if(OWN.test(nm)) return [2,0,-.5]; if(o.userData.finishedPath||o.userData.trail||m.bumpMap&&m.vertexColors&&!m.name) return [3,0,6]; const w=m.map&&m.map.image&&m.map.image.width||512; if(/^RR44_(grass|sand|snow|moss|ash|crystal|marsh|dirt|mud)/i.test(m.name||'')||(!m.name&&m.map&&m.vertexColors&&!o.isInstancedMesh&&(o.geometry.index||{count:0}).count>40000)) return [4,0,5]; if(/^RR44_/.test(m.name||'')) return /wood|plank/i.test(m.name)?[0,0,3]:[3,0,4]; if(ROCK.test(nm+' '+(m.name||''))) return [1,55,w>900?3.4:3]; if(m.alphaTest>0) return [0,0,2]; return [0,w>900&&m.map?35:25,m.map?(w>900?2.6:2.4):0]; }
@@ -125,7 +139,7 @@ function paint(){ const f=o=>{ if(o.isMesh&&!o.isSkinnedMesh&&!(o.renderOrder<0&
 const SMALL=/^(Grass|Clover|Flower|Fern|Plant|Mushroom|Pebble|D_Tuft|Petal)/, MID=/Bromeliad|Heliconia|^RRG [KAP]_|Aloe|Bush_Common/; const hs=(a,b)=>{ const s=Math.sin(a*127.1+b*311.7)*43758.5453; return s-Math.floor(s); };
 const clump=(x,z,s)=>{ const u=x/s,v=z/s,i=Math.floor(u),j=Math.floor(v); let d=9; for(let a=-1;a<=1;a++) for(let b=-1;b<=1;b++){ const p=i+a+.2+.6*hs(i+a,j+b), q=j+b+.2+.6*hs(j+b+9,i+a+4); d=Math.min(d,Math.hypot(p-u,q-v)*(.75+.7*hs(i+a+3,j+b+8))); } return d; };
 function clear(){ const G=window.GRASS||(typeof GRASS!=='undefined'?GRASS:null); if(G&&G.chunks&&G.chunks.length){ for(const c of G.chunks) c.parent&&c.parent.remove(c); G.chunks=[]; }
-  const M=new THREE.Matrix4(), V=new THREE.Vector3(); const f=o=>{ if(o.isInstancedMesh&&!o.userData.rrThin&&!o.userData.rrLodOf){ const n=o.userData.nkit||o.name||'', s=SMALL.test(n)?.36:MID.test(n)?.46:0; if(s&&(o.count||o.userData.poses)){ o.userData.rrThin=1; o.updateWorldMatrix(true,false); const P=o.userData.poses, keep=m=>{ V.setFromMatrixPosition(m).applyMatrix4(o.matrixWorld); return clump(V.x,V.z,s<.4?8.5:11)<s*(Math.abs(V.x)<8.5?1.3:.9); }; if(P){ const q=P.filter(keep); K.cut+=P.length-q.length; P.length=0; P.push(...q); if(o.userData.current&&o.userData.current.length>P.length) o.userData.current.length=0; o.count=Math.min(o.count,P.length); } else { let k=0; const C=o.instanceColor; for(let i=0;i<o.count;i++){ o.getMatrixAt(i,M); if(!keep(M)) continue; if(k!==i){ o.setMatrixAt(k,M); if(C){ C.array.copyWithin(k*3,i*3,i*3+3); } } k++; } K.cut+=o.count-k; o.count=k; o.instanceMatrix.needsUpdate=true; if(C) C.needsUpdate=true; } } } for(const c of o.children) f(c); }; if(World.root) f(World.root); const A=scene.getObjectByName('AtlasScenery'); A&&f(A);
+  const M=new THREE.Matrix4(), V=new THREE.Vector3(); const f=o=>{ if(o.isInstancedMesh&&!o.userData.rrThin&&!o.userData.rrLodOf){ const n=o.userData.nkit||o.name||'', s=SMALL.test(n)?.36:MID.test(n)?.46:(K.garden&&window.RRGarden&&RRGarden.old.test(n))?9:0; if(s&&(o.count||o.userData.poses)){ o.userData.rrThin=1; o.updateWorldMatrix(true,false); const P=o.userData.poses, keep=m=>{ V.setFromMatrixPosition(m).applyMatrix4(o.matrixWorld); if(K.garden&&window.RRGarden&&RRGarden.owns(V,n)) return false; return clump(V.x,V.z,s<.4?8.5:11)<s*(Math.abs(V.x)<8.5?1.3:.9); }; if(P){ const q=P.filter(keep); K.cut+=P.length-q.length; P.length=0; P.push(...q); if(o.userData.current&&o.userData.current.length>P.length) o.userData.current.length=0; o.count=Math.min(o.count,P.length); } else { let k=0; const C=o.instanceColor; for(let i=0;i<o.count;i++){ o.getMatrixAt(i,M); if(!keep(M)) continue; if(k!==i){ o.setMatrixAt(k,M); if(C){ C.array.copyWithin(k*3,i*3,i*3+3); } } k++; } K.cut+=o.count-k; o.count=k; o.instanceMatrix.needsUpdate=true; if(C) C.needsUpdate=true; } } } for(const c of o.children) f(c); }; if(World.root) f(World.root); const A=scene.getObjectByName('AtlasScenery'); A&&f(A);
   { const o=scene.getObjectByName('Trail light'); if(o) o.material.opacity=.25; }
   for(const n of['RRLook beams']){ const o=scene.getObjectByName(n); if(o&&/jungle|temple|marsh|sky|frost/.test(K.theme||'')) { const u=o.material.uniforms; if(!o.userData.rrDim){ o.userData.rrDim=1; for(const k in u) if(/^(k|al|op|a|str|pw)$/.test(k)&&typeof u[k].value==='number') u[k].value*=.6; } } } }
 const go=()=>{ if(!X()||!X().bend||!World.root) return; if(!U.fb.value){ U.fb.value=fibre(); U.fd.value=folds(); } try{ palette(); clear(); paint(); }catch(e){ fail(e); } };
