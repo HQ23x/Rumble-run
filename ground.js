@@ -13,10 +13,10 @@ const load=()=>ready||(ready=new Promise(r=>new THREE.GLTFLoader().load('assets/
 const wu={a:{value:C(0)},b:{value:C(0)},f:{value:C(0)},s:{value:C(0)},g:{value:.1},lava:{value:0},t:uT,n:{value:null},fogC:{value:C(0)},fogN:{value:50},fogF:{value:200},sd:{value:new THREE.Vector3(0,.4,-1)}}; let wm=null;
 function waterMat(){ return wm||(wm=mkWater(wu)); }
 K.water=(o)=>mkWater(Object.assign({a:{value:C(0)},b:{value:C(0)},f:{value:C(0)},s:{value:C(0)},g:{value:.1},lava:{value:0},t:{value:0},n:{value:RRLook.noise()},fogC:{value:C(0)},fogN:{value:50},fogF:{value:200},sd:{value:new THREE.Vector3(0,.4,-1)}},o||{}));
-function mkWater(src){ let wm; const u=Object.assign({},src); u.uRRB=X.bend?X.bend.u:{value:new THREE.Vector4()}; u.uRRC=X.bend?X.bend.cu:{value:new THREE.Vector4(1,1,1,1)};
+function mkWater(src){ let wm; const u=Object.assign({},src); u.uRRB=X.bend?X.bend.u:{value:new THREE.Vector4()}; u.uRRC=X.bend?X.bend.cu:{value:new THREE.Vector4(1,0,0,0)}; u.uRRT=X.bend.tx;
   wm=new THREE.ShaderMaterial({uniforms:u,transparent:true,depthWrite:false,side:THREE.DoubleSide,
-   vertexShader:`attribute float dep,edge; varying vec3 vP; varying float vD,vE,vF; uniform vec4 uRRB,uRRC; float rrC(float z){ return uRRC.x*sin(z*6.2831853/uRRC.y)+uRRC.z*sin(z*6.2831853/uRRC.w+1.7); }
-    void main(){ vec4 w=modelMatrix*vec4(position,1.); vP=w.xyz; vD=dep; vE=edge; float zz=uRRB.x+clamp(w.z-uRRB.x,-60.,160.); w.x+=uRRB.w*(rrC(zz)-uRRB.y-uRRB.z*(zz-uRRB.x)); vec4 q=viewMatrix*w; vF=-q.z; gl_Position=projectionMatrix*q; }`,
+   vertexShader:X.bend.glsl+`attribute float dep,edge; varying vec3 vP; varying float vD,vE,vF;
+    void main(){ vec4 w=modelMatrix*vec4(position,1.); vP=w.xyz; vD=dep; vE=edge; w.xyz=rrWarp(w.xyz); vec4 q=viewMatrix*w; vF=-q.z; gl_Position=projectionMatrix*q; }`,
    fragmentShader:`varying vec3 vP; varying float vD,vE,vF; uniform vec3 a,b,f,s,fogC,sd; uniform float g,lava,t,fogN,fogF; uniform sampler2D n;
     void main(){ vec2 p=vP.xz; vec4 m=texture2D(n,p*.050+vec2(t*.010,-t*.014)), k=texture2D(n,p*.13+vec2(-t*.022,t*.017)+m.rg*.06), h=texture2D(n,p*.34+vec2(t*.03,t*.026)+k.rg*.05);
      float d=vD+(k.g-.5)*.35; vec3 V=normalize(cameraPosition-vP); vec3 c; float A;
