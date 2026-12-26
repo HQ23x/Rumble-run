@@ -14402,7 +14402,7 @@ buildLevel_1_1_LumenTrail=function(L){
  p=path(655,723,0,0,4,4,5,0,'wood');trail(p,[660,667,675,682,689,696,703,710,718]);box(p,678,1.1);guard(p,699,0,.8);
  p=path(723,792,0,0,4,4,12,-6);trail(p,[728,734,741,748,755,762,770,777]);guard(p,747,-1);box(p,759,3,'mystery');cp(p,783);
  chain(792,4,[[0,5,7,8,3],[0,6,7,8,3],[0,7,7,8,3],[0,8,7,8,3],[0,9,7,8,3]],'wood');
- AUTH.cam.push({a:793,b:845,mode:'side'});
+ AUTH.cam.push({a:793,b:845,mode:'rise'});
  p=path(850,887,0,0,9,9,12);trail(p,[855,862,869,876,883]);box(p,865,-3);box(p,865,3);
  p=path(887,953,0,0,9,1,11,6);trail(p,[891,897,903,909,915,921,927,933,939,945,950]);
  p=path(953,1015,0,0,1,1,13);cp(p,958);trail(p,[964,971,978,985,992,999,1006,1012]);
@@ -14984,15 +14984,15 @@ function kHops(c,n,o){ o=o||{}; const gap=o.gap||2.6, w=o.w||4, dep=o.dep||4, te
     if(o.f&&i%o.f===o.f-1) flyer(x,d,c.top);
     c.d+=dep; }
   c.d+=(o.tail==null?2.6:o.tail); if(o.dy) {} return c; }
-function kStairs(c,n,dy,o){ const a=c.d; kHops(c,n,Object.assign({gap:2,dep:5,w:5,dy},o||{})); if(!(o&&o.dx)&&!(o&&o.side===false)) AUTH.cam.push({a:a-2,b:c.d+2,mode:'side'}); return c; }
+function kStairs(c,n,dy,o){ const a=c.d; kHops(c,n,Object.assign({gap:2,dep:5,w:5,dy},o||{})); if(!(o&&o.dx)&&!(o&&o.side===false)) AUTH.cam.push({a:a-2,b:c.d+2,mode:'rise'}); return c; }
 function kNarrow(c,l,o){ o=o||{}; const w=o.w||2.8, seg=o.seg||6, n=Math.max(1,Math.round(l/seg)), tex=o.tex||c.tex;
   for(let i=0;i<n;i++){ const x=c.x+(o.wave?(i%2?o.wave:-o.wave):0); run(c.d+i*l/n,c.d+(i+1)*l/n,c.top,w,x,tex); if(i%2===0) apples(x,c.d+i*l/n+1,x,c.d+(i+1)*l/n-1,c.top,1); }
   if(o.e) walker(c.x,c.d+l/2,c.top,.4); AUTH.cam.push({a:c.d,b:c.d+l,mode:'shoulder'}); c.d+=l; return c; }
 function kCorridor(c,l,o){ o=o||{}; const w=o.w||7; kRun(c,l,{w,apples:false}); const a=c.d-l; const n=o.n||Math.max(1,Math.floor(l/9));
   for(let i=0;i<n;i++){ const d=a+5+(l-10)*(n>1?i/(n-1):.5); makeHazard({type:'crusher',x:c.X?c.X(d):c.x,d,w:Math.min(w-1,4.2),dep:3,low:c.top+1.0,top:c.top+7,spd:o.spd||1.3,ph:i*1.7}); placeLumen({x:c.X?c.X(d+3):c.x,d:d+3,y:c.top+1.25}); }
-  for(let d=a+2; d<a+l; d+=6) pillar((c.X?c.X(d):c.x)-(w/2+.85),d,c.top,c.tex,3.4); AUTH.cam.push({a:a-3,b:a+l+2,mode:'side'});
+  for(let d=a+2; d<a+l; d+=6) pillar((c.X?c.X(d):c.x)-(w/2+.85),d,c.top,c.tex,3.4); AUTH.cam.push({a:a-3,b:a+l+2,mode:'rise'});
   return c; }
-function kClimb(c,n,o){ o=o||{}; const tex=o.tex||c.tex, a0=c.d; if(o.side) AUTH.cam.push({a:a0-2,b:a0+n*6+4,mode:'side'}); for(let i=0;i<n;i++){ c.d+=1.6; c.top+=(o.dy||1.35); const x=o.side?0:(i%2?1:-1)*(o.dx||2.6); smallPlat(c.d+2.2,x,c.top,o.w||4.4,4.4,tex,0xffffff,o.type,o.type==='moving'?{axis:'x',amp:1.2,spd:1,ph:i}:{}); if(i%2) placeLumen({x,d:c.d+2.2,y:c.top+1.25}); c.d+=4.4; }
+function kClimb(c,n,o){ o=o||{}; const tex=o.tex||c.tex, a0=c.d; if(o.side) AUTH.cam.push({a:a0-2,b:a0+n*6+4,mode:'rise'}); for(let i=0;i<n;i++){ c.d+=1.6; c.top+=(o.dy||1.35); const x=o.side?0:(i%2?1:-1)*(o.dx||2.6); smallPlat(c.d+2.2,x,c.top,o.w||4.4,4.4,tex,0xffffff,o.type,o.type==='moving'?{axis:'x',amp:1.2,spd:1,ph:i}:{}); if(i%2) placeLumen({x,d:c.d+2.2,y:c.top+1.25}); c.d+=4.4; }
   c.d+=1.6; return c; }
 function kSplit(c,l,o){ o=o||{}; const h=o.h||4.5, a=c.d, tex=o.tex||c.tex;
   elevCrate('bounce',-3.4,a+2.5,c.top); run(a,a+5,c.top,10,0,tex);
@@ -15002,7 +15002,7 @@ function kSplit(c,l,o){ o=o||{}; const h=o.h||4.5, a=c.d, tex=o.tex||c.tex;
 function kPads(c,l,o){ o=o||{}; const lanes=o.lanes||[-3.4,0,3.4], sp=o.sp||5.6; let i=0;
   for(let d=c.d+2; d<c.d+l-3; d+=sp){ lanes.forEach((x,j)=>{ if((i+j)%2===0||lanes.length===1) smallPlat(d+1.8,x,.45,3.6,3.6,TEX.swamp,0xffffff); }); if(i%2===0) placeLumen({x:lanes[i%lanes.length],d:d+1.8,y:1.8}); i++; }
   bonusZone(c.d,c.d+l,6.5); c.d+=l; return c; }
-function kLifts(c,n,tex){ const a=c.d; for(let i=0;i<n;i++){ c.d+=2.2; smallPlat(c.d+2,0,c.top,4.2,4,tex||c.tex,0xffffff,'moving',{axis:'y',amp:1.1,spd:.9,ph:i*1.6}); c.d+=4; c.top+=1.6; } c.d+=2.2; c.top-=1.6; AUTH.cam.push({a:a-2,b:c.d+2,mode:'side'}); return c; }
+function kLifts(c,n,tex){ const a=c.d; for(let i=0;i<n;i++){ c.d+=2.2; smallPlat(c.d+2,0,c.top,4.2,4,tex||c.tex,0xffffff,'moving',{axis:'y',amp:1.1,spd:.9,ph:i*1.6}); c.d+=4; c.top+=1.6; } c.d+=2.2; c.top-=1.6; AUTH.cam.push({a:a-2,b:c.d+2,mode:'rise'}); return c; }
 function kFin(c,l,o){ o=o||{}; kRun(c,l,Object.assign({w:12},o)); finish(c.d+2,c.d-6,c.top); World.length=c.d+2; return c; }
 /* ---------- PLACEMENT KIT — every object has a job ----------
    line  : apples on the racing line (show the way)          life : mystery crate right BEFORE a hard section
@@ -15256,7 +15256,7 @@ function camZone(){ if(typeof Game==='undefined'||Game.state!=='play'||Player.de
   if(SP.ride&&SP.ride.on) return 'shoulder';
   let best=null, bw=0; for(const z of AUTH.cam){ const w=clamp(Math.min((d-(z.a-5))/7,(z.b+5-d)/7),0,1); if(w>bw){ bw=w; best=z.mode; } }
   CAMS.zw=bw; return best; }
-const CAM_TIP={side:'Side view — → or ↑ moves forward', front:'Run toward the camera — hold ↓!', shoulder:''};
+const CAM_TIP={side:'', front:'Run toward the camera — hold ↓!', shoulder:''};
 function camOverride(dt){ CAMS.zw=1; const m=camZone(), P0=Player.pos;
   if(m&&m!==CAMS.mode&&CAMS.blend>.05&&CAMS.mode){ CAMS.blend=Math.max(0,CAMS.blend-dt*3); } else if(m){ if(!CAMS.mode||CAMS.blend<=0){ CAMS.pos.copy(camera.position); const f=new THREE.Vector3(); camera.getWorldDirection(f); CAMS.look.copy(camera.position).addScaledVector(f,10); } CAMS.mode=m; const tw=CAMS.zw==null?1:CAMS.zw; CAMS.blend+=clamp(tw-CAMS.blend,-dt*1.6,dt*1.6); }
   else CAMS.blend=Math.max(0,CAMS.blend-dt*1.4);
@@ -15264,6 +15264,7 @@ function camOverride(dt){ CAMS.zw=1; const m=camZone(), P0=Player.pos;
   if(m&&CAM_TIP[m]&&!CAMS.told[m+CUR.key]){ CAMS.told[m+CUR.key]=1; try{ Game.hint(CAM_TIP[m]); }catch(_){} }
   let want,look; const M2=CAMS.mode;
   if(M2==='side'){ want=new THREE.Vector3(P0.x+15,P0.y+3.4,P0.z-3.5); look=new THREE.Vector3(P0.x,P0.y+1.5,P0.z-4.5); }
+  else if(M2==='rise'){ want=new THREE.Vector3(P0.x*.75+1.6,P0.y+5.9,P0.z+9.2); look=new THREE.Vector3(P0.x*.85,P0.y+1.5,P0.z-6.5); }   /* climbs and stepping stones: still behind you, a little higher, so you can judge the jumps */
   else if(M2==='front'){ want=new THREE.Vector3(P0.x*.5,P0.y+4.8,P0.z-11); look=new THREE.Vector3(P0.x*.7,P0.y+1.2,P0.z+5); }
   else { want=new THREE.Vector3(P0.x*.85,P0.y+2.5,P0.z+5.8); look=new THREE.Vector3(P0.x,P0.y+1.3,P0.z-9); }
   const k=1-Math.exp(-dt*5); CAMS.pos.lerp(want,k); CAMS.look.lerp(look,1-Math.exp(-dt*7));
@@ -18897,7 +18898,7 @@ body.rr64 #btnJump.pressed{box-shadow:0 1px 0 #a8580c,0 0 0 6px rgba(255,214,90,
     const col=el('div','col');
     col.appendChild(el('div','r64logo','<span><i class="paw">'+ICON.paw+'</i>RUMBLE</span><span>RUN</span>'));
     col.appendChild(el('div','r64sub r64title','The Lumen Trail'));
-    const actions=el('div','trailActions');col.append(actions);actions.appendChild(btn('gold play','Play Test 23',()=>click('playBtn')));
+    const actions=el('div','trailActions');col.append(actions);actions.appendChild(btn('gold play','Play Test 24',()=>click('playBtn')));
     actions.appendChild(btn('stage','Stage Select',()=>click('levelsBtn')));
     const minis=el('div','minis');
     const m1=el('button','r64mini',ICON.gear+'Settings'); m1.onclick=()=>click('settingsBtn');
@@ -20446,11 +20447,12 @@ body.rr64 #menu .r64mini svg{width:56%;height:56%}
 <script src="life.js?v=4"></script>
 <script src="chunks.js?v=2"></script>
 <script src="lod.js?v=4"></script>
-<script src="gfx.js?v=6"></script>
+<script src="gfx.js?v=7"></script>
 <script src="clean.js?v=3"></script>
 <script src="foes.js?v=2"></script>
 <script src="paper.js?v=6"></script>
-<script src="kits.js?v=3"></script>
-<script src="garden.js?v=6"></script>
+<script src="notes.js?v=1"></script>
+<script src="kits.js?v=4"></script>
+<script src="garden.js?v=8"></script>
 </body>
 </html>
