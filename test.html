@@ -4221,7 +4221,7 @@ THREE.DefaultLoadingManager.setURLModifier(u=>(/^(\.\/)?assets\//.test(u)&&u.ind
 <script src="pace.js?v=2"></script>
 <script src="ambient.js?v=2"></script>
 <script src="vendor/meshopt_simplifier.js"></script>
-<script src="stream.js?v=2"></script>
+<script src="stream.js?v=4"></script>
 <script>
 /* three.js r128 post-processing (MIT, three.js authors) */
 if(window.THREE){
@@ -14826,7 +14826,7 @@ buildLevel_1_3_WaterfallChase=function(L){
   V.water.push({t,fall,m,d,clock,obj:o});return o
  }
 
- starter(L,556,[[6,'Follow the river to the broken dam.'],[48,'Hop across or wade through the shallows.'],[138,'Left through the falls for treasure. Right for the riverbank.'],[266,'Jump onto the red spring to reach the ridge.'],[373,'The old crossing crumbles underfoot. Keep moving!'],[465,'Follow the apples down to the gate.']]);
+ starter(L,556,[[6,'Follow the river to the broken dam.'],[48,'Hop across the stones. Falling in costs a life!'],[138,'Left through the falls for treasure. Right for the riverbank.'],[266,'Jump onto the red spring to reach the ridge.'],[373,'The old crossing crumbles underfoot. Keep moving!'],[465,'Follow the apples down to the gate.']]);
  bonusZone(-10,560,13);
  const lane=(a,b,x,y,w,n=0)=>{run(a,b,y,w,x);if(n)apples(x,a+3,x,b-3,y,n)};
  lane(-8,32,0,0,14);apples(0,6,-3,29,0,6);
@@ -18897,7 +18897,7 @@ body.rr64 #btnJump.pressed{box-shadow:0 1px 0 #a8580c,0 0 0 6px rgba(255,214,90,
     const col=el('div','col');
     col.appendChild(el('div','r64logo','<span><i class="paw">'+ICON.paw+'</i>RUMBLE</span><span>RUN</span>'));
     col.appendChild(el('div','r64sub r64title','The Lumen Trail'));
-    const actions=el('div','trailActions');col.append(actions);actions.appendChild(btn('gold play','Play Test 22',()=>click('playBtn')));
+    const actions=el('div','trailActions');col.append(actions);actions.appendChild(btn('gold play','Play Test 23',()=>click('playBtn')));
     actions.appendChild(btn('stage','Stage Select',()=>click('levelsBtn')));
     const minis=el('div','minis');
     const m1=el('button','r64mini',ICON.gear+'Settings'); m1.onclick=()=>click('settingsBtn');
@@ -20437,7 +20437,7 @@ body.rr64 #menu .r64mini svg{width:56%;height:56%}
 <script src="bosses.js?v=4"></script>
 <script src="worlds.js?v=5"></script>
 <script src="look.js?v=9"></script>
-<script src="ground.js?v=4"></script>
+<script src="ground.js?v=6"></script>
 <script src="wild.js?v=5"></script>
 <script src="map.js?v=3"></script>
 <script src="maplife.js?v=2"></script>
@@ -20449,7 +20449,8 @@ body.rr64 #menu .r64mini svg{width:56%;height:56%}
 <script src="gfx.js?v=6"></script>
 <script src="clean.js?v=3"></script>
 <script src="foes.js?v=2"></script>
-<script src="paper.js?v=4"></script>
-<script src="garden.js?v=3"></script>
+<script src="paper.js?v=6"></script>
+<script src="kits.js?v=3"></script>
+<script src="garden.js?v=6"></script>
 </body>
 </html>
