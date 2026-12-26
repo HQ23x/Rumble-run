@@ -62,7 +62,7 @@ for i,y in enumerate(G):
 md=o.modifiers.new('a','ARMATURE');md.object=rig
 rig.data.pose_position='POSE';top=max(v.z for v in V);print('mane tris',sum(len(p.vertices)-2 for p in me.polygons),'top',top)
 kw=dict(export_format='GLB',export_image_format='JPEG',export_jpeg_quality=88,export_vertex_color='ACTIVE') if 'export_vertex_color' in bpy.ops.export_scene.gltf.get_rna_type().properties else dict(export_format='GLB',export_image_format='JPEG')
-bpy.ops.export_scene.gltf(filepath=R+'boar_rig.glb',export_animations=True,export_animation_mode='ACTIONS',**kw)
+bpy.ops.export_scene.gltf(filepath=R+'boar2_rig.glb',export_animations=True,export_animation_mode='ACTIONS',**kw)
 rig.data.pose_position='REST';bpy.context.view_layer.update()
 for q in[x for x in O if x.type=='MESH']:
     bpy.context.view_layer.objects.active=q
@@ -70,4 +70,4 @@ for q in[x for x in O if x.type=='MESH']:
     mw=q.matrix_world.copy();q.parent=None;q.matrix_world=mw
 for q in[x for x in O if x.type!='MESH']:bpy.data.objects.remove(q)
 for q in O:q.data.transform(Matrix.Scale(1/top,4)@q.matrix_world);q.matrix_world=Matrix();q.vertex_groups.clear()
-bpy.ops.export_scene.gltf(filepath=R+'boar.glb',export_animations=False,**kw)
+bpy.ops.export_scene.gltf(filepath=R+'boar2.glb',export_animations=False,**kw)
