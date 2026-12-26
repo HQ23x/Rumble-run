@@ -15361,32 +15361,88 @@ function groundLevel(){ const theme=CUR.theme, pal=GPAL[theme]||GPAL.jungle, th=
    Offset is zero (and flat) at Rumble, so the camera follows him through
    the turns while the path ahead swings left/right.
    ===================================================================== */
-const BEND={ levels:new Proxy({'1-1':{a1:1.2,w1:170,a2:.45,w2:95}},{get:(t,k)=>t[k]||((AUTHORED[k]&&!(CUR.L&&(CUR.L.arena||CUR.L.graybox)))?{a1:1,w1:180,a2:.4,w2:100}:undefined)}), u:{value:new THREE.Vector4(0,0,0,0)}, c:new THREE.Vector4(6.5,170,2.4,95), cu:{value:null}, on:false, k:0 };
-BEND.cu.value=BEND.c; X.bend=BEND;
-const BEND_GLSL=`uniform vec4 uRRB; uniform vec4 uRRC;
-float rrC(float z){ return uRRC.x*sin(z*6.2831853/uRRC.y) + uRRC.z*sin(z*6.2831853/uRRC.w+1.7); }
-float rrBend(float z){ float zz=uRRB.x+clamp(z-uRRB.x,-60.0,160.0); return uRRB.w*(rrC(zz)-uRRB.y-uRRB.z*(zz-uRRB.x)); }
+/* A level's map shape: [turn in degrees (+ right, - left), straight stretch after it, climb over both].  @ = radius of the turns that follow. */
+const ROUTES={
+ '1-1':['@24',[0,34,0],[80,30,2],[-100,34,3],[-60,40,-4],[110,30,3],[-90,44,3],[90,36,-5],[-80,40,2]],
+ '1-2':['@24',[0,30,0],[-90,16,5],[90,16,5],[90,16,5],[-90,16,4],[-90,22,-6],[90,16,-6],[90,16,4],[-90,16,6],[-90,20,4],[90,30,-8]],
+ '1-3':['@46',[0,24,-1],[80,10,-4],[-130,10,-4],[140,10,-5],[-150,10,-4],[130,10,-5],[-90,30,-4]],
+ '2-1':['@17',[0,56,0],[90,52,0],[-90,60,4],[-90,52,0],[90,64,-4],[90,56,3],[-90,60,0],[-90,50,3]],
+ '2-2':['@22',[0,34,0],[172,56,-5],[-172,56,-5],[172,56,-5],[-172,60,-5],[90,40,2]],
+ '2-3':['@30',[0,60,0],[-45,60,-6],[60,50,-7],[-100,40,-8],[50,60,-6],[110,40,-7],[-70,60,-5]],
+ '3-1':['@15',[0,44,0],[90,34,0],[90,44,3],[-90,34,0],[-90,54,3],[-90,34,0],[90,44,-3],[90,34,0],[-90,44,4],[90,40,0]],
+ '3-2':['@34',[0,24,1],[360,8,30],[-90,30,3],[-270,8,22],[60,40,-5]],
+ '3-3':['@20',[0,80,0],[-90,90,0],[-90,60,5],[90,90,-5],[90,80,3],[-90,60,0]],
+ '4-1':['@52',[0,20,3],[-110,10,8],[150,10,-6],[-170,10,9],[120,10,-8],[-60,40,5]],
+ '4-2':['@26',[0,30,0],[45,26,3],[-90,26,-3],[90,26,4],[-90,26,-4],[90,26,5],[-90,26,-5],[90,26,3],[-90,26,0],[45,30,0]],
+ '4-3':['@36',[0,20,2],[-1080,10,78]],
+ '5-1':['@25',[0,36,-2],[75,20,-5],[75,30,-5],[-140,24,-4],[-60,40,-3],[120,30,5],[70,24,4],[-120,40,6]],
+ '5-2':['@28',[0,40,2],[110,12,-14],[-60,30,6],[-120,12,-14],[180,20,8],[-90,20,-12],[-90,12,9],[120,30,-10]],
+ '5-3':['@22',[0,30,3],[-90,24,6],[-90,40,5],[120,20,5],[60,50,6],[-150,30,6],[80,40,7]],
+ '6-1':['@40',[0,30,-3],[100,20,-6],[-160,20,-6],[120,30,-5],[-60,60,-5],[110,30,-6]],
+ '6-2':['@21',[0,24,3],[165,34,9],[-165,34,9],[165,34,9],[-165,34,9],[165,34,9],[-165,30,6]],
+ '6-3':['@38',[0,30,-6],[-70,6,-11],[110,6,-12],[-120,6,-13],[110,6,-12],[-100,6,-12],[120,6,-13],[-60,40,-8]],
+ '7-1':['@30',[0,20,0],[-65,14,0],[110,14,.8],[-60,34,0],[-110,14,-.8],[140,14,0],[70,30,.8],[-120,30,0]],
+ '7-2':['@18',[0,34,0],[-120,30,2],[60,24,0],[120,40,-2],[-60,24,2],[-120,30,0],[90,50,-2],[90,30,2],[-60,30,0]],
+ '7-3':['@34',[0,60,0],[120,70,0],[-120,40,2],[-120,70,0],[120,60,-2],[60,50,0]],
+ '8-1':['@16',[0,40,0],[-90,30,5],[90,30,-4],[90,56,5],[-90,30,5],[-90,40,-6],[-90,30,4],[90,40,5],[90,30,-4]],
+ '8-2':['@30',[0,20,4],[720,10,64],[-90,40,4]],
+ '8-3':['@19',[0,50,0],[135,40,3],[-90,40,-3],[135,40,3],[-90,40,-3],[-135,40,3],[90,50,0]],
+};
+const RN=1024, RSTEP=2, RBACK=100, FAR1=1e3;
+const BEND={ levels:new Proxy({},{get:(t,k)=>ROUTES[k]||((AUTHORED[k]&&!(CUR.L&&(CUR.L.arena||CUR.L.graybox)))?['@28',[0,30,0],[80,30,3],[-120,30,2],[90,40,-4],[-90,40,3],[120,40,2],[-80,60,-3]]:undefined)}),
+  u:{value:new THREE.Vector4(0,0,0,0)}, cu:{value:new THREE.Vector4(1,0,0,0)}, v:{value:new THREE.Vector4(0,0,0,0)}, tx:{value:null}, X:null, on:false, k:0, head:0, fly:false, routes:ROUTES }; X.bend=BEND;
+BEND.data=new Float32Array(RN*2*4); BEND.tx.value=new THREE.DataTexture(BEND.data,RN,2,THREE.RGBAFormat,THREE.FloatType); BEND.tx.value.minFilter=BEND.tx.value.magFilter=THREE.NearestFilter; BEND.tx.value.generateMipmaps=false;
+/* uRRB: map position of the pivot x,z and its level position x,z.  uRRC: cos, sin of the view heading, pivot height, strength */
+const BEND_GLSL=BEND.glsl=`uniform vec4 uRRB; uniform vec4 uRRC; uniform highp sampler2D uRRT;
+vec3 rrWarp(vec3 w){ if(uRRC.w<.001) return w; float u0=(-w.z+${RBACK.toFixed(1)})/${RSTEP.toFixed(1)}, u=clamp(u0,0.,${(RN-2).toFixed(1)}), i=floor(u), f=u-i;
+ vec4 a=texture2D(uRRT,vec2((i+.5)/${RN.toFixed(1)},.25)), b=texture2D(uRRT,vec2((i+1.5)/${RN.toFixed(1)},.25)); vec4 q=mix(a,b,f); float s=sin(q.z), c=cos(q.z), x=w.x, d=abs(x);
+ if(d>9.){ vec4 e=mix(texture2D(uRRT,vec2((i+.5)/${RN.toFixed(1)},.75)),texture2D(uRRT,vec2((i+1.5)/${RN.toFixed(1)},.75)),f); float m=max((x<0.?e.x:e.y)-9.,.5); x=sign(x)*(9.+m*(1.-exp(-(d-9.)/m))); }
+ vec2 p=q.xy+vec2(c,s)*x+vec2(s,-c)*(u0-u)*${RSTEP.toFixed(1)}-uRRB.xy; vec3 r=vec3(uRRC.x*p.x+uRRC.y*p.y+uRRB.z,w.y+q.w-uRRC.z,-uRRC.y*p.x+uRRC.x*p.y+uRRB.w); return mix(w,r,uRRC.w); }
 `;
-function bendC(z){ const c=BEND.c; return c.x*Math.sin(z*TAU/c.y)+c.z*Math.sin(z*TAU/c.w+1.7); }
-function bendDC(z){ const c=BEND.c; return c.x*TAU/c.y*Math.cos(z*TAU/c.y)+c.z*TAU/c.w*Math.cos(z*TAU/c.w+1.7); }
-function bendMat(m){ if(!m||m.userData.rrBend||m.isShaderMaterial||m.isRawShaderMaterial||m.isPointsMaterial||m.isSpriteMaterial||m.isLineBasicMaterial||m.depthTest===false) return;
+function routeBuild(rt){ let R=28; const seg=[]; for(const s of rt){ if(typeof s==='string'){ R=+s.slice(1); continue; } const L=Math.abs(s[0])*Math.PI/180*R; const T=L+s[1]; if(L>0) seg.push([L,s[0]*Math.PI/180/L,s[2]/T]); seg.push([s[1],0,s[2]/T]); }
+  const n=RN, k=new Float64Array(n), g=new Float64Array(n), D=BEND.data; let acc=0, si=0; for(let i=0;i<n;i++){ const s=i*RSTEP-RBACK; if(s<0) continue; while(si<seg.length&&s>=acc+seg[si][0]){ acc+=seg[si][0]; si++; } if(si>=seg.length){ si=2%seg.length; } k[i]=seg[si][1]; g[i]=seg[si][2]; }
+  const blur=(a,r)=>{ const o=new Float64Array(n); for(let i=0;i<n;i++){ let q=0,c=0; for(let j=-r;j<=r;j++){ const m=Math.max(0,Math.min(n-1,i+j)); q+=a[m]; c++; } o[i]=q/c; } return o; }; let K=blur(blur(k,2),2), G=blur(blur(g,6),6);
+  let x=0,z=0,th=0,h=0; const o=RBACK/RSTEP; const px=new Float64Array(n),pz=new Float64Array(n),pt=new Float64Array(n),ph=new Float64Array(n); for(let i=0;i<n;i++){ px[i]=x;pz[i]=z;pt[i]=th;ph[i]=h; const m=th+K[i]*RSTEP*.5; x+=Math.sin(m)*RSTEP; z-=Math.cos(m)*RSTEP; th+=K[i]*RSTEP; h+=G[i]*RSTEP; }
+  const x0=px[o],z0=pz[o],t0=pt[o],h0=ph[o]; for(let i=0;i<n;i++){ px[i]-=x0; pz[i]-=z0; pt[i]-=t0; ph[i]-=h0; }
+  /* how far scenery may spread each side before it would fold over a corner or lie on another stretch of the path */
+  const lim=[new Float64Array(n).fill(FAR1),new Float64Array(n).fill(FAR1)]; for(let i=0;i<n;i++){ if(Math.abs(K[i])>.002) lim[K[i]>0?1:0][i]=Math.max(10,.82/Math.abs(K[i])); const c=Math.cos(pt[i]),s=Math.sin(pt[i]); for(let j=Math.max(0,i-110);j<Math.min(n,i+110);j+=2){ if(Math.abs(i-j)<14) continue; const dx=px[j]-px[i],dz=pz[j]-pz[i],d=Math.hypot(dx,dz); if(d>130||d>Math.abs(i-j)*RSTEP*.93) continue; const lat=dx*c+dz*s, al=Math.abs(dx*s-dz*c); if(Math.abs(lat)<al*.35) continue; const w=lat>0?1:0; if(Math.abs(ph[j]-ph[i])<14||d<70) lim[w][i]=Math.min(lim[w][i],Math.max(10,d*.46)); } }
+  const soft=a=>{ const inv=new Float64Array(n), o=new Float64Array(n); for(let i=0;i<n;i++) inv[i]=1/a[i]; for(let i=0;i<n;i++){ let m=0; for(let j=-6;j<=6;j++) m=Math.max(m,inv[Math.max(0,Math.min(n-1,i+j))]*(1-Math.abs(j)/14)); o[i]=m; } const b=blur(o,4); for(let i=0;i<n;i++) b[i]=1/b[i]; return b; };
+  const L=soft(lim[0]), Q=soft(lim[1]); for(let i=0;i<n;i++){ D.set([px[i],pz[i],pt[i],ph[i]],i*4); D.set([L[i],Q[i],K[i],0],(n+i)*4); } BEND.tx.value.needsUpdate=true; }
+const _bw={x:0,y:0,z:0,t:0,h:0}; function mapAt(x,z){ const D=BEND.data, u0=(-z+RBACK)/RSTEP, u=Math.max(0,Math.min(RN-2,u0)), i=Math.floor(u), f=u-i, m=(o)=>D[i*4+o]+(D[i*4+4+o]-D[i*4+o])*f, t=m(2), s=Math.sin(t), c=Math.cos(t), d=Math.abs(x); if(d>9){ const e=RN*4+(x<0?0:1), l=Math.max(D[e+i*4]+(D[e+i*4+4]-D[e+i*4])*f-9,.5); x=Math.sign(x)*(9+l*(1-Math.exp(-(d-9)/l))); } _bw.x=m(0)+c*x+s*(u0-u)*RSTEP; _bw.z=m(1)+s*x-c*(u0-u)*RSTEP; _bw.t=t; _bw.h=m(3); return _bw; }
+/* the same turn for the parts of the game that need to know where something is drawn (THREE.Vector3, changed in place) */
+BEND.warp=function(p){ const c=BEND.cu.value, u=BEND.u.value, k=c.w; if(k<.001) return p; const q=mapAt(p.x,p.z), a=q.x-u.x, b=q.z-u.y; p.x+=(c.x*a+c.y*b+u.z-p.x)*k; p.y+=(q.h-c.z)*k; p.z+=(-c.y*a+c.x*b+u.w-p.z)*k; return p; }; BEND.at=mapAt;
+/* long pieces need corners along their length before they can follow a turn */
+const CUTZ=3.6, CUTX=15; function cutGeo(g,m,sx,sz){ const P=g.attributes.position; if(!P||g.isInstancedBufferGeometry||Object.values(g.attributes).some(q=>q.isInstancedBufferAttribute)||g.morphAttributes.position||g.groups.length>1&&g.index===null) return null; const n0=P.count, ix=g.index, N=ix?ix.count:P.count, e=m, wz=(a,b,c)=>Math.hypot((e[2]*a+e[6]*b+e[10]*c)*sz)/CUTZ, wx=(a,b,c)=>Math.abs((e[0]*a+e[4]*b+e[8]*c)*sx)/CUTX;
+  const names=Object.keys(g.attributes), A=names.map(k=>g.attributes[k]); const arr=A.map(a=>null); let extra=0; const px=[],mid=new Map(); const X=i=>i<n0?P.getX(i):px[(i-n0)*3], Y=i=>i<n0?P.getY(i):px[(i-n0)*3+1], Z=i=>i<n0?P.getZ(i):px[(i-n0)*3+2]; const par=[];
+  const len=(i,j)=>{ const a=X(i)-X(j),b=Y(i)-Y(j),c=Z(i)-Z(j); return Math.max(wz(a,b,c),wx(a,b,c)); }; const at=i=>ix?ix.getX(i):i; let any=false; for(let i=0;i<N&&!any;i+=3){ const a=at(i),b=at(i+1),c=at(i+2); if(len(a,b)>1||len(b,c)>1||len(c,a)>1) any=true; } if(!any) return null;
+  const half=(i,j)=>{ const k=i<j?i*4194304+j:j*4194304+i; let m=mid.get(k); if(m===undefined){ m=n0+par.length/2; par.push(i,j); px.push((X(i)+X(j))/2,(Y(i)+Y(j))/2,(Z(i)+Z(j))/2); mid.set(k,m); } return m; }; const out=[], groups=g.groups.length?g.groups:[{start:0,count:N,materialIndex:0}], ng=[];
+  for(const G of groups){ const s0=out.length; for(let i=G.start;i<Math.min(N,G.start+G.count);i+=3){ const st=[at(i),at(i+1),at(i+2)]; while(st.length){ const c=st.pop(),b=st.pop(),a=st.pop(), l0=len(a,b),l1=len(b,c),l2=len(c,a), m=Math.max(l0,l1,l2); if(m<=1||par.length>600000){ out.push(a,b,c); continue; } if(m===l0){ const q=half(a,b); st.push(a,q,c,q,b,c); } else if(m===l1){ const q=half(b,c); st.push(a,b,q,a,q,c); } else { const q=half(c,a); st.push(a,b,q,q,b,c); } } } ng.push([s0,out.length-s0,G.materialIndex]); }
+  const M=n0+par.length/2, r=new THREE.BufferGeometry(); A.forEach((a,k)=>{ const s=a.itemSize, F=new Float32Array(M*s), get=[a.getX,a.getY,a.getZ,a.getW]; for(let i=0;i<n0;i++) for(let c=0;c<s;c++) F[i*s+c]=get[c].call(a,i); for(let i=n0,q=0;i<M;i++,q+=2) for(let c=0;c<s;c++) F[i*s+c]=(F[par[q]*s+c]+F[par[q+1]*s+c])/2; let sc=1; if(a.normalized&&!a.isInterleavedBufferAttribute){ const T=a.array.constructor; sc=T===Uint8Array?1/255:T===Int8Array?1/127:T===Uint16Array?1/65535:T===Int16Array?1/32767:1; } else if(a.normalized){ const T=a.data.array.constructor; sc=T===Uint8Array?1/255:T===Int8Array?1/127:T===Uint16Array?1/65535:T===Int16Array?1/32767:1; } if(sc!==1) for(let i=0;i<F.length;i++) F[i]*=sc; r.setAttribute(names[k],new THREE.BufferAttribute(F,s)); });
+  r.setIndex(new THREE.BufferAttribute(M>65535?new Uint32Array(out):new Uint16Array(out),1)); if(g.groups.length) ng.forEach(q=>r.addGroup(q[0],q[1],q[2])); r.userData.rrHv=false; r.userData.rrCut=true; BEND.cuts=(BEND.cuts||0)+1; BEND.added=(BEND.added||0)+(out.length-N)/3; return r; }
+const cutBy=new WeakMap(); function cutMesh(o){ const g=o.geometry; if(!g||o.isSkinnedMesh||g.userData.rrCut||o.userData.rrCutG===g||o.userData.rrLodOf) return; o.userData.rrCutG=g; if(g.drawRange.count!==Infinity&&!g.userData.rrZ) return; o.updateWorldMatrix(true,false); const e=o.matrixWorld.elements; let r;
+  if(o.isInstancedMesh){ const a=o.instanceMatrix.array; let sx=0,sz=0,q=0; for(let i=0;i<o.instanceMatrix.count;i++){ const j=i*16; q=Math.max(q,Math.hypot(a[j],a[j+1],a[j+2]),Math.hypot(a[j+4],a[j+5],a[j+6])); sz=Math.max(sz,Math.hypot(a[j+8],a[j+9],a[j+10])); } sz=Math.max(sz,q*.7); if(!(sz>0)) { o.userData.rrCutG=null; return; } if(!g.boundingBox) g.computeBoundingBox(); const b=g.boundingBox, L=Math.max(b.max.z-b.min.z,b.max.x-b.min.x)*Math.max(q,sz); if(L<=6) return; const key=Math.ceil(Math.max(q,sz)*2)/2; let m=cutBy.get(g); if(!m) cutBy.set(g,m={}); if(m[key]===undefined) m[key]=cutGeo(g,[1,0,1,0,0,0,0,0,1,0,1,0,0,0,0,1],key,key); r=m[key]; if(r) o.userData.rrNoLod=true; }
+  else r=cutGeo(g,e,1,1);
+  if(r){ o.geometry=r; o.userData.rrCutG=r; if(o.userData.rrCh!==undefined) delete o.userData.rrCh; } }
+function bendMat(m){ if(!m||m.userData.rrBend||m.isShaderMaterial||m.isRawShaderMaterial||m.isLineBasicMaterial||m.depthTest===false&&!m.isSpriteMaterial) return;
   m.userData.rrBend=true; const prev=m.onBeforeCompile, prevKey=m.customProgramCacheKey?m.customProgramCacheKey.bind(m):null;
-  m.onBeforeCompile=function(sh,r){ if(prev) prev.call(this,sh,r); sh.uniforms.uRRB=BEND.u; sh.uniforms.uRRC=BEND.cu;
+  m.onBeforeCompile=function(sh,r){ if(prev) prev.call(this,sh,r); sh.uniforms.uRRB=BEND.u; sh.uniforms.uRRC=BEND.cu; sh.uniforms.uRRT=BEND.tx;
     sh.vertexShader=BEND_GLSL+sh.vertexShader.replace('#include <project_vertex>',`vec4 mvPosition = vec4( transformed, 1.0 );
 #ifdef USE_INSTANCING
 mvPosition = instanceMatrix * mvPosition;
 #endif
-vec4 rrW = modelMatrix * mvPosition; rrW.x += rrBend(rrW.z);
-mvPosition = viewMatrix * rrW; gl_Position = projectionMatrix * mvPosition;`); };
-  m.customProgramCacheKey=function(){ return (prevKey?prevKey():'')+'|rrbend'; }; m.needsUpdate=true; }
-function bendTree(root){ if(!root) return; root.traverse(o=>{ if(!(o.isMesh)) return; if(o.renderOrder<0) return; o.frustumCulled=false; const ms=Array.isArray(o.material)?o.material:[o.material]; ms.forEach(bendMat); }); }
+vec4 rrW = modelMatrix * mvPosition; rrW.xyz = rrWarp(rrW.xyz);
+mvPosition = viewMatrix * rrW; gl_Position = projectionMatrix * mvPosition;`).replace('vec4 mvPosition = modelViewMatrix * vec4( 0.0, 0.0, 0.0, 1.0 );','vec4 rrW = modelMatrix * vec4( 0.0, 0.0, 0.0, 1.0 ); rrW.xyz = rrWarp(rrW.xyz); vec4 mvPosition = viewMatrix * rrW;'); };
+  m.customProgramCacheKey=function(){ return (prevKey?prevKey():'')+'|rrbend3'; }; m.needsUpdate=true; }
+function bendTree(root){ if(!root) return; root.traverse(o=>{ if(!(o.isMesh||o.isSprite||o.isPoints)) return; if(o.renderOrder<0) return; o.frustumCulled=false; const ms=Array.isArray(o.material)?o.material:[o.material]; ms.forEach(bendMat); if(BEND.on&&o.isMesh&&!BEND.nocut) try{ cutMesh(o); }catch(e){ if(!BEND.err){ BEND.err=String(e.stack||e); console.warn('[turns]',e); } } }); }
 window.RR_bendArt=bendTree;
-function bendSetup(){ const cfg=CUR.key==="1-1"?null:BEND.levels[CUR.key]; BEND.on=!!cfg; if(typeof CAM!=='undefined'&&CAM.normal){ if(!BEND.cam0) BEND.cam0={x:CAM.normal.xDamp,l:CAM.normal.lookXDamp}; CAM.normal.xDamp=cfg?.75:BEND.cam0.x; CAM.normal.lookXDamp=cfg?.8:BEND.cam0.l; }
-  if(!cfg){ BEND.u.value.w=0; return; } BEND.c.set(cfg.a1,cfg.w1,cfg.a2,cfg.w2); BEND.k=0;
-  bendTree(World.root); bendTree(Player.group); try{ bendTree(RR.ENV&&RR.ENV.group); }catch(_){} }
-function bendTick(dt){ if(!BEND.on){ BEND.u.value.w=0; return; } const zp=Player.pos.z; const side=(CAMS.mode==='side'||CAMS.mode==='front')?CAMS.blend:0;
-  BEND.k=lerp(BEND.k,Game.state==='play'||Game.state==='pause'||Game.state==='intro'?1-side*.85:0,Math.min(1,dt*2)); BEND.u.value.set(zp,bendC(zp),bendDC(zp),BEND.k);
-  BEND.t=(BEND.t||0)+dt; if(BEND.t>1){ BEND.t=0; bendTree(World.root); bendTree(Player.group); } }
+const bendAll=()=>{ bendTree(World.root); bendTree(Player.group); for(const o of scene.children) if(o!==World.root&&o!==Player.group&&!o.isLight&&!o.isCamera&&!/BACKDROP|RRLook|RR_LOD|RRLife leaves/.test(o.name||'')) bendTree(o); };
+function bendSetup(){ const cfg=/[?&]straight/.test(location.search)?null:BEND.levels[CUR.key]; BEND.on=!!cfg; if(typeof CAM!=='undefined'&&CAM.normal){ if(!BEND.cam0) BEND.cam0={x:CAM.normal.xDamp,l:CAM.normal.lookXDamp}; CAM.normal.xDamp=cfg?.75:BEND.cam0.x; CAM.normal.lookXDamp=cfg?.8:BEND.cam0.l; }
+  if(!cfg){ BEND.cu.value.w=0; BEND.head=0; return; } routeBuild(cfg); BEND.k=1; BEND.head=mapAt(0,Player.pos.z).t; bendAll(); }
+function bendTick(dt){ const c=BEND.cu.value,u=BEND.u.value; if(!BEND.on){ c.w=0; BEND.head=0; return; } const side=(CAMS.mode==='side'||CAMS.mode==='front')?CAMS.blend:0, fly=Game.state==='flyover'||Game.state==='intro';
+  BEND.k=lerp(BEND.k,Game.state==='menu'?0:1,Math.min(1,dt*3)); const pz=fly?Math.min(Player.pos.z,camera.position.z-9):Player.pos.z, x=fly?0:Player.pos.x; const q=mapAt(x,pz), want=q.t, d=want-BEND.head; BEND.head=(Math.abs(d)>1.2||fly)?want:BEND.head+d*Math.min(1,dt*6);
+  u.set(q.x,q.z,x,pz); c.set(Math.cos(BEND.head),Math.sin(BEND.head),q.h,BEND.k);
+  if(!fly&&!side&&Game.state==='play'&&camera.position.z>Player.pos.z){ const a=mapAt(0,Player.pos.z-15).t-BEND.head; BEND.look=lerp(BEND.look||0,Math.max(-.5,Math.min(.5,a))*.34,Math.min(1,dt*3)); camera.rotateOnWorldAxis(BEND.up||(BEND.up=new THREE.Vector3(0,1,0)),-BEND.look); }
+  BEND.t=(BEND.t||0)+dt; if(BEND.t>1){ BEND.t=0; bendAll(); } }
 
 /* =====================================================================
    INTEGRATED TERRAIN — one continuous landscape around the path
@@ -15676,7 +15732,7 @@ function buildBlenderLevel(L,src){ BLV.on=true; const root=src.clone(true); root
   finish(len,fin?fin.d:len-6,fin?fin.y:0); }
 { const _gl=groundLevel; groundLevel=function(){ if(BLV.on&&CUR.key==="1-1") return; return _gl.apply(this,arguments); };
   const _tl=terrainLevel; terrainLevel=function(){ if(BLV.on&&CUR.key==="1-1") return false; return _tl.apply(this,arguments); };
-  const _bs=bendSetup; bendSetup=function(){ if(BLV.on&&CUR.key==="1-1"){ BEND.on=false; BEND.u.value.w=0; return; } return _bs.apply(this,arguments); };
+  
   const _b11=buildLevel_1_1_LumenTrail; buildLevel_1_1_LumenTrail=function(L){ BLV.on=false; const src=BLV.want&&BLV.cache[BLV.want]; if(src) return buildBlenderLevel(L,src); return _b11.apply(this,arguments); }; }
 /* Blender level dressing: the game's own textures on the Blender meshes (planar UVs), and blade grass on the valley floor. */
 function blvDress(root){ const terr=[], mats={};
@@ -16759,7 +16815,7 @@ function buildBackdrop(){ if(BD.group){ scene.remove(BD.group); BD.group=null; }
   scene.add(G); BD.group=G;
   // retire the old flat ridge cards
   try{ (RR.ENV&&RR.ENV.group?RR.ENV.group.children:[]).forEach(o=>{ if(o.renderOrder<=-588&&o.renderOrder>=-612&&o!==RR.ENV.sky) o.visible=false; }); }catch(_){} }
-function backdropTick(){ if(!BD.group) return; BD.group.position.set(camera.position.x,0,camera.position.z); BD.group.visible=(typeof Game!=='undefined')&&Game.state!=='menu'||true; BD.group.children.forEach(o=>{ if(o.isSprite&&o.renderOrder===-430) o.position.applyAxisAngle(new THREE.Vector3(0,1,0),.00004); }); }
+function backdropTick(){ if(!BD.group) return; BD.group.rotation.y=BEND.head||0; BD.group.position.set(camera.position.x,0,camera.position.z); BD.group.visible=(typeof Game!=='undefined')&&Game.state!=='menu'||true; BD.group.children.forEach(o=>{ if(o.isSprite&&o.renderOrder===-430) o.position.applyAxisAngle(new THREE.Vector3(0,1,0),.00004); }); }
 
 /* =====================================================================
    HOOKS
@@ -18827,7 +18883,7 @@ body.rr64 #btnJump.pressed{box-shadow:0 1px 0 #a8580c,0 0 0 6px rgba(255,214,90,
     const col=el('div','col');
     col.appendChild(el('div','r64logo','<span><i class="paw">'+ICON.paw+'</i>RUMBLE</span><span>RUN</span>'));
     col.appendChild(el('div','r64sub r64title','The Lumen Trail'));
-    const actions=el('div','trailActions');col.append(actions);actions.appendChild(btn('gold play','Play Test 16',()=>click('playBtn')));
+    const actions=el('div','trailActions');col.append(actions);actions.appendChild(btn('gold play','Play Test 17',()=>click('playBtn')));
     actions.appendChild(btn('stage','Stage Select',()=>click('levelsBtn')));
     const minis=el('div','minis');
     const m1=el('button','r64mini',ICON.gear+'Settings'); m1.onclick=()=>click('settingsBtn');
@@ -20366,18 +20422,18 @@ body.rr64 #menu .r64mini svg{width:56%;height:56%}
 <script src="polish.js?v=3"></script>
 <script src="bosses.js?v=4"></script>
 <script src="worlds.js?v=5"></script>
-<script src="look.js?v=8"></script>
-<script src="ground.js?v=2"></script>
-<script src="wild.js?v=4"></script>
-<script src="map.js?v=2"></script>
+<script src="look.js?v=9"></script>
+<script src="ground.js?v=3"></script>
+<script src="wild.js?v=5"></script>
+<script src="map.js?v=3"></script>
 <script src="maplife.js?v=2"></script>
 <script src="hero.js?v=4"></script>
 <script src="moments.js?v=3"></script>
 <script src="life.js?v=4"></script>
 <script src="chunks.js?v=2"></script>
-<script src="lod.js?v=2"></script>
+<script src="lod.js?v=3"></script>
 <script src="gfx.js?v=4"></script>
-<script src="clean.js?v=2"></script>
-<script src="foes.js?v=1"></script>
+<script src="clean.js?v=3"></script>
+<script src="foes.js?v=2"></script>
 </body>
 </html>

@@ -50,10 +50,10 @@ K.noise=noise;
 try{ if(typeof WebGL2RenderingContext!=='undefined') THREE.ShaderChunk.alphatest_fragment='#ifdef ALPHATEST\n { float aW=max(fwidth(diffuseColor.a),.0001); diffuseColor.a=clamp((diffuseColor.a-float(ALPHATEST))/aW+.5,0.,1.); if(diffuseColor.a<.02) discard; }\n#endif'; }catch(e){}
 function soft(root){ root&&root.traverse(o=>{ if(!o.isMesh) return; [].concat(o.material).forEach(m=>{ if(m&&m.alphaTest>0&&!m.transparent&&!m.alphaToCoverage){ m.alphaToCoverage=true; if(m.map&&m.map.anisotropy<4){ m.map.anisotropy=4; m.map.needsUpdate=!!m.map.image; } } }); }); }
 /* ---------- sky ---------- */
-const uT={value:0}; let dome=null;
-function sky(){ if(dome) return dome; const u={top:{value:C(0)},mid:{value:C(0)},hor:{value:C(0)},sunC:{value:C(0)},dir:{value:V3(0,.3,-1)},cA:{value:C(0)},cB:{value:C(0)},amt:{value:.5},stars:{value:0},au:{value:C(0)},auK:{value:0},n:{value:noise()},t:uT};
+const uT={value:0}, hd={value:new THREE.Vector2(1,0)}; let dome=null;
+function sky(){ if(dome) return dome; const u={top:{value:C(0)},mid:{value:C(0)},hor:{value:C(0)},sunC:{value:C(0)},dir:{value:V3(0,.3,-1)},cA:{value:C(0)},cB:{value:C(0)},amt:{value:.5},stars:{value:0},au:{value:C(0)},auK:{value:0},n:{value:noise()},t:uT,hd:hd};
   const m=new THREE.ShaderMaterial({uniforms:u,side:THREE.BackSide,depthWrite:false,depthTest:false,toneMapped:false,
-   vertexShader:'varying vec3 vD; void main(){ vD=position; vec4 p=projectionMatrix*vec4(mat3(viewMatrix)*position,1.); gl_Position=p.xyww; }',
+   vertexShader:'varying vec3 vD; uniform vec2 hd; void main(){ vD=vec3(hd.x*position.x-hd.y*position.z,position.y,hd.y*position.x+hd.x*position.z); vec4 p=projectionMatrix*vec4(mat3(viewMatrix)*position,1.); gl_Position=p.xyww; }',
    fragmentShader:`varying vec3 vD; uniform vec3 top,mid,hor,sunC,dir,cA,cB,au; uniform float amt,stars,auK,t; uniform sampler2D n;
    float h2(vec2 p){ return fract(sin(dot(p,vec2(41.3,289.1)))*45758.5); }
    void main(){ vec3 d=normalize(vD); float y=d.y; vec3 c=mix(hor,mid,smoothstep(-.02,.24,y)); c=mix(c,top,smoothstep(.16,.72,y));
@@ -130,5 +130,5 @@ function hold(){ if(!P) return; const l=lights(); // other layers rewrite the li
 const memo=new Map(); const C2=h=>{ let c=memo.get(h); if(!c) memo.set(h,c=C(h)); return c; };
 function clean(){ const E=scene.getObjectByName('RR44_ENVIRONMENT'); if(E) E.children.forEach(o=>{ if(o.isMesh&&o.renderOrder===-1000) o.visible=false; }); const Bk=scene.children.find(o=>o.name==='RR45_BACKDROP'); if(Bk) Bk.children.forEach(o=>{ if(o.isSprite||o.renderOrder===-440) o.visible=false; }); }
 const _bl=buildLevel; buildLevel=function RRLook_build(i){ const r=_bl.apply(this,arguments); try{ if(K.on){ apply(LEVELS[i]||{}); ground(); clean(); } }catch(e){ fail(e); } return r; };
-const _uc=updateCamera; updateCamera=function RRLook_cam(dt){ const r=_uc.apply(this,arguments); try{ if(P&&K.on){ uT.value=performance.now()/1000%3600; hold(); au.cam.value.copy(camera.position); au.px.value=renderer.getPixelRatio()*innerHeight/390; if(!(tick++%45)&&K.sweep++<40){ clean(); ground(); } } }catch(e){ fail(e); } return r; };
+const _uc=updateCamera; updateCamera=function RRLook_cam(dt){ const r=_uc.apply(this,arguments); try{ const Bd=window.RR44&&RR44.x45&&RR44.x45.bend; if(Bd) hd.value.set(Math.cos(Bd.head),Math.sin(Bd.head)); if(P&&K.on){ uT.value=performance.now()/1000%3600; hold(); au.cam.value.copy(camera.position); au.px.value=renderer.getPixelRatio()*innerHeight/390; if(!(tick++%45)&&K.sweep++<40){ clean(); ground(); } } }catch(e){ fail(e); } return r; };
 })();
