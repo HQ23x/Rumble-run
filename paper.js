@@ -1,7 +1,7 @@
 /* Rumble Run - the paper look, taken from the 3D Paper Trails level: every surface is one flat, warm colour cut from card,
    with a little fibre and a few folded facets, one soft sun and one sky light. Lawns are open: no grass blades, plants stand in clumps.
-   One short shader replaces the many long ones, so it is also much lighter on the graphics chip.  ?oldpaper turns it off. */
-(function(){ 'use strict'; const K={err:null,on:!/[?&](oldpaper|oldlook)/.test(location.search),n:0,cut:0}; window.RRPaper=K; if(!K.on) return; const fail=e=>{ if(!K.err){ K.err=e; console.warn('[paper]',e); } };
+   One short shader replaces the many long ones, so it is also much lighter on the graphics chip.  Off unless the address has ?paper. */
+(function(){ 'use strict'; const K={err:null,on:/[?&]paper/.test(location.search),n:0,cut:0}; window.RRPaper=K; if(!K.on) return; const fail=e=>{ if(!K.err){ K.err=e; console.warn('[paper]',e); } };
 const X=()=>window.RR44&&RR44.x45, L=h=>new THREE.Color(h).convertSRGBToLinear();
 /* ---------- card: fibre (r,g slope, b tone, a mottle) and folds (r,g tilt, b tone, a crease line) ---------- */
 function grid(n,s){ const v=new Float32Array(n*n); let r=s*7919+13; for(let i=0;i<v.length;i++){ r=(Math.imul(r,1103515245)+12345)&0x7fffffff; v[i]=(r>>8&65535)/65535; } return (x,y)=>{ const X=x*n,Y=y*n,i=Math.floor(X),j=Math.floor(Y); let f=X-i,g=Y-j; f=f*f*(3-2*f); g=g*g*(3-2*g); const q=(a,b)=>v[((b%n+n)%n)*n+((a%n+n)%n)]; return (q(i,j)*(1-f)+q(i+1,j)*f)*(1-g)+(q(i,j+1)*(1-f)+q(i+1,j+1)*f)*g; }; }
