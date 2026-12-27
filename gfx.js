@@ -6,7 +6,7 @@
 (function(){ 'use strict';
 const K={err:null,on:false,scale:1.7,max:2,min:1.15,out:2,samples:4,level:0,shadow:!/[?&]noshcache/.test(location.search),stat:{}}; window.RRGfx=K; const fail=(e,w)=>{ if(!K.err){ K.err=e; console.warn('[gfx] '+(w||''),e); } };
 if(/[?&]nogfx/.test(location.search)){ K.off=true; return; } const cl=THREE.MathUtils.clamp, RR=window.RR44, PH=window.GFX&&GFX.phone, dpr=()=>window.devicePixelRatio||1; let ms=null, hp=null, gl=null, cap=9, capT=0, W=0, H=0;
-const auto=()=>PH&&(S.gfx||'auto')==='auto';
+K.realloc=()=>alloc(); const auto=()=>PH&&(S.gfx||'auto')==='auto';
 function sizes(){ const w=innerWidth, h=innerHeight; if(auto()){ K.out=Math.min(dpr(),Math.sqrt(2.4e6/(w*h))); K.max=Math.min(K.out,2.2,Math.sqrt(1.75e6/(w*h))); } else { K.out=Math.min(dpr(),GFX.tier==='ultra'?2:GFX.tier==='high'?1.75:PH?1.5:1.0); K.max=K.scale=K.out; } { const t=window.RRStream&&RRStream.tight; if(t&&PH){ K.max=Math.min(K.max,t>1?1.35:1.7); K.samples=Math.min(K.samples,2); } } K.min=Math.min(1.15,K.max); K.scale=cl(K.scale,K.level>1?.95:K.min,K.max); }
 function alloc(){ const w=Math.floor(innerWidth*K.max), h=Math.floor(innerHeight*K.max); if(ms&&ms.width===w&&ms.height===h&&ms.samples===K.samples) return; if(ms) ms.dispose(); ms=new THREE.WebGLMultisampleRenderTarget(w,h,{minFilter:THREE.LinearFilter,magFilter:THREE.LinearFilter,format:THREE.RGBAFormat,type:THREE.HalfFloatType,stencilBuffer:true}); ms.samples=K.samples; ms.texture.name='RRGfx scene'; W=w; H=h; }
 /* ---------- the pipeline ---------- */
@@ -49,7 +49,7 @@ function warm(dt){ if(!todo.length&&(wT-=dt)>0) return; if(!todo.length){ gather
 /* ---------- hold the frame rate, gently ---------- */
 let acc=0,n=0,goodT=0,skip=60,slowT=0,lastTs=0,worst=0,hit=0,fr=0,ft=0; const ST=K.stat;
 function control(){ const P=window.RRPace, ts=P&&P.ts||performance.now(), d=ts-lastTs; lastTs=ts; const v=P&&P.on?P.step():16.7; if(d>0&&d<400){ fr++; ft+=d; worst=Math.max(worst,d); if(d>v*1.6) hit++; if(ft>=1000){ ST.fps=Math.round(fr*1000/ft); ST.worst=Math.round(worst); ST.hitch=hit; fr=ft=worst=hit=0; read(); } }
-  if(!K.on||!auto()||Game.state!=='play'||document.hidden||d>250||d<=0){ acc=n=0; skip=50; return; } if(skip>0){ skip--; return; } acc+=d; if(++n<(acc/n>v*1.9?9:24)) return; const a=acc/n; acc=n=0; if(performance.now()>capT) cap=9;
+  if(!K.on||K.hold||!auto()||Game.state!=='play'||document.hidden||d>250||d<=0){ acc=n=0; skip=50; return; } if(skip>0){ skip--; return; } acc+=d; if(++n<(acc/n>v*1.9?9:24)) return; const a=acc/n; acc=n=0; if(performance.now()>capT) cap=9;
   if(a>v*1.10){ const k=a>v*1.9?.78:a>v*1.5?.88:.94, lo=K.level>1?.95:K.min; if(goodT<0) { cap=K.scale*.985; capT=performance.now()+25000; } goodT=0; if(K.scale>lo+.01){ K.want=Math.max(lo,K.scale*k); skip=a>v*1.9?5:12; slowT=0; } else if(++slowT>=8){ slowT=0; step(); } }
   else if(a<v*1.03){ slowT=0; if(goodT<0) goodT=0; if(++goodT>=6&&K.scale<Math.min(K.max,cap)-.01){ K.want=Math.min(K.max,cap,K.scale*1.035); goodT=-3; skip=10; } } else { goodT=Math.max(0,goodT); } save(); }
 function step(){ K.level++; if(K.level===1){ K.samples=2; alloc(); } else if(K.level===3&&window.RRPace&&RRPace.lock===1){ RRPace.lock=2; K.level=9; setTimeout(()=>{ if(RRPace.lock===2){ RRPace.lock=1; K.level=2; slowT=0; skip=40; } },12000); } }   /* last resort: a steady half rate beats an uneven one */
