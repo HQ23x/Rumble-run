@@ -10518,7 +10518,7 @@ function updateFalling(dt){ for(let i=World.solids.length-1;i>=0;i--){ const s=W
     if(s.mesh.position.y<-10){ s.mesh.visible=false; World.solids.splice(i,1); } } }
 function updateHazards(dt){ const P=Player; const py=P.pos.y+0.85; if(window.fireInstTick) fireInstTick(dt);
   for(const h of World.hazards){
-    if(h.type==='crusher'){ h.t0+=dt*h.spd; const ph=(Math.sin(h.t0)+1)/2;
+    if(h.rc) RRCrush.tick(h,dt); else if(h.type==='crusher'){ h.t0+=dt*h.spd; const ph=(Math.sin(h.t0)+1)/2;
       const y=lerp(h.top,h.low,Math.pow(ph,0.6)); h.head.position.y=y;
       const dx=Math.abs(P.pos.x-h.x), dz=Math.abs(P.pos.z-h.z);
       // hurt exactly where the visible head is: box w x 1.4 x dep*.6 centred on y, spikes down to y-1.2; player body ~1.9 tall
@@ -10690,7 +10690,7 @@ function updateEnemies(dt){ const P=Player;
       }
     }
     // spin has extended reach (matches crate-smash feel): defeat any enemy you spin near
-    if(P.spinning && Math.hypot(P.pos.x-m.x,P.pos.z-m.z) < e.half.x+P.radius+0.9 && Math.abs((P.pos.y+0.85)-m.y) < e.half.y+1.2){ killEnemy(e); continue; }
+    if(P.spinning && Math.hypot(P.pos.x-m.x,P.pos.z-m.z) < e.half.x+P.radius+0.9 && Math.abs((P.pos.y+0.85)-m.y) < e.half.y+(e.info.fly?1.7:1.2)){ killEnemy(e); continue; }
     if(touching){
       const stomp = P.vel.y<0 && P.pos.y>m.y+e.half.y*0.4;
       if(stomp && e.info.kill==='both'){ killEnemy(e); P.vel.y=TUNE.jump*0.7; P.squash=0.7; }
@@ -13657,7 +13657,7 @@ function contact(e){ const P0=Player, m=e.mesh.position;
   const dx=Math.abs(P0.pos.x-m.x), dz=Math.abs(P0.pos.z-m.z);
   const touching=dx<e.half.x+P0.radius && dz<e.half.z+P0.radius && Math.abs((P0.pos.y+.85)-m.y)<e.half.y+.9;
   if(touching && P0.vel.y<-2.5 && !P0.spinning && P0.pos.y<=m.y+e.half.y+.5 && e.info.kill==='both'){ killEnemy(e); Game.addScore(150); try{ Game.badge('STOMP!'); }catch(_){} P0.vel.y=9.5; P0.squash=.7; if(Audio2.stomp) Audio2.stomp(); return; }
-  if(P0.spinning && Math.hypot(P0.pos.x-m.x,P0.pos.z-m.z)<e.half.x+P0.radius+.9 && Math.abs((P0.pos.y+.85)-m.y)<e.half.y+1.2){ killEnemy(e); return; }
+  if(P0.spinning && Math.hypot(P0.pos.x-m.x,P0.pos.z-m.z)<e.half.x+P0.radius+.9 && Math.abs((P0.pos.y+.85)-m.y)<e.half.y+(e.info.fly?1.7:1.2)){ killEnemy(e); return; }
   if(touching && P0.invuln<=0) Player.hurt({x:(P0.pos.x-m.x)||1,z:(P0.pos.z-m.z)}); }
 /* ---------- RR60: every enemy has its own move set (state machine per kind). Clips come from the rigs:
    Idle / Run / Charge (= that enemy's attack) / Defeat. Each attack is telegraphed first so it can be read and dodged. */
@@ -13669,9 +13669,9 @@ function aiWalk(e,nx,nz){ const m=e.mesh.position; if(enemyCrateBlocked(e,nx,nz)
   const sy=supportAt(e,nx,nz); if(Math.abs(sy-m.y)>1.3) return false; m.x=nx; m.z=nz; return true; }
 function aiFace(e,dx,dz,dt,k){ const a=Math.atan2(dx,dz), r=e.mesh.rotation; let d=((a-r.y+Math.PI)%(2*Math.PI)+2*Math.PI)%(2*Math.PI)-Math.PI; r.y+=d*Math.min(1,dt*(k||10)); }
 function aiLob(x,y,z,tx,ty,tz,col,t){ const m=new THREE.Mesh(G.sph,new THREE.MeshStandardMaterial({color:col,emissive:col,emissiveIntensity:.35,roughness:.6})); m.scale.setScalar(.3); m.position.set(x,y,z); m.userData.rr44=true; World.root.add(m);
-  const g=-18; AI_FX.lobs.push({m,v:new THREE.Vector3((tx-x)/t,(ty-y)/t-.5*g*t,(tz-z)/t),g,life:t+.6,col}); }
+  const g=-18; AI_FX.lobs.push({m,v:new THREE.Vector3((tx-x)/t,(ty-y)/t-.5*g*t,(tz-z)/t),g,life:t+.6,col}); if(window.RRFair) RRFair.shot(m,{k:col===0xb5543a?'pot':'fire',r:.58,mark:{x:tx,y:Math.max(aiGround(tx,tz,ty+.6),ty-3),z:tz,t}}); }
 function aiPool(x,y,z){ const m=new THREE.Mesh(new THREE.CircleGeometry(.6,18),new THREE.MeshBasicMaterial({color:0xff6a1a,transparent:true,opacity:.85,depthWrite:false})); m.rotation.x=-Math.PI/2; m.position.set(x,y+.04,z); m.userData.rr44=true; World.root.add(m); AI_FX.pools.push({m,t:3.2}); }
-function aiCloud(x,y,z,vx,vz){ const m=new THREE.Mesh(G.sph,new THREE.MeshBasicMaterial({color:0xf3d9ff,transparent:true,opacity:.55,depthWrite:false})); m.scale.setScalar(.4); m.position.set(x,y,z); m.userData.rr44=true; World.root.add(m); AI_FX.clouds.push({m,t:2.6,vx:vx||0,vz:vz||0}); }
+function aiCloud(x,y,z,vx,vz){ const m=new THREE.Mesh(G.sph,new THREE.MeshBasicMaterial({color:0xf3d9ff,transparent:true,opacity:.55,depthWrite:false})); m.scale.setScalar(.4); m.position.set(x,y,z); m.userData.rr44=true; World.root.add(m); AI_FX.clouds.push({m,t:2.6,vx:vx||0,vz:vz||0}); if(window.RRFair) RRFair.cloud(m); }
 function aiGround(x,z,y){ let g=-99; for(const s of World.solids||[]){ if(Math.abs(x-s.c.x)<=s.h.x&&Math.abs(z-s.c.z)<=s.h.z){ const t=s.c.y+s.h.y; if(t<=y+.5&&t>g) g=t; } } return g; }
 function aiTick(dt){ if(AI_FX.root!==World.root){ AI_FX.lobs.length=AI_FX.pools.length=AI_FX.clouds.length=AI_FX.lines.length=0; AI_FX.root=World.root; } const P0=Player, px=P0.pos.x, py=P0.pos.y+.85, pz=P0.pos.z;
   for(let i=AI_FX.lobs.length-1;i>=0;i--){ const l=AI_FX.lobs[i], p=l.m.position; l.v.y+=l.g*dt; p.addScaledVector(l.v,dt); l.life-=dt;
@@ -13685,7 +13685,7 @@ function aiTick(dt){ if(AI_FX.root!==World.root){ AI_FX.lobs.length=AI_FX.pools.
     if(c.t>.4 && c.m.position.distanceTo(new THREE.Vector3(px,py,pz))<c.m.scale.x+.3) aiHurt(c.m.position.x,c.m.position.z);
     if(c.t<=0){ World.root.remove(c.m); AI_FX.clouds.splice(i,1); } }
   AI_FX.lines.forEach(l=>{ l.m.visible=!!l.on; l.on=false; }); }
-function aiLine(e){ if(!e.aiLine){ const m=new THREE.Mesh(new THREE.CylinderGeometry(.03,.03,1,6),new THREE.MeshBasicMaterial({color:0xff2a2a,transparent:true,opacity:.7,depthWrite:false})); m.userData.rr44=true; World.root.add(m); e.aiLine={m}; AI_FX.lines.push(e.aiLine); } e.aiLine.on=true; return e.aiLine.m; }
+function aiLine(e){ if(!e.aiLine){ const m=new THREE.Mesh(new THREE.CylinderGeometry(.055,.055,1,8),new THREE.MeshBasicMaterial({color:0x3fe4ff,transparent:true,opacity:.7,depthWrite:false})); m.userData.rr44=true; World.root.add(m); e.aiLine={m}; AI_FX.lines.push(e.aiLine); } e.aiLine.on=true; return e.aiLine.m; }
 function updateAI(e,dt){ const P0=Player, m=e.mesh.position, k=e.rrKind; e.t0+=dt;
   if(GFX.tier==='low'||GFX.tier==='med'){ const ah=P0.pos.z-m.z, lim=GFX.tier==='low'?75:110; e.mesh.visible=ah<lim&&ah>-30; }
   const dx=P0.pos.x-m.x, dz=P0.pos.z-m.z, dist=Math.hypot(dx,dz), ahead=m.z<P0.pos.z+6;
@@ -13695,7 +13695,7 @@ function updateAI(e,dt){ const P0=Player, m=e.mesh.position, k=e.rrKind; e.t0+=d
   const fly=!!e.info.fly; if(fly && a.by==null) a.by=e.baseY!=null?e.baseY:m.y;
   const patrol=(sp)=>{ if(e.dir==null) e.dir=1; const nx=m.x+e.dir*sp*dt; if(Math.abs(nx-a.hx)>(e.range||3)||!aiWalk(e,nx,m.z)) e.dir*=-1; aiFace(e,e.dir,0,dt); };
   const ground=()=>{ m.y=lerp(m.y,enemySupportY(e),dt*10); };
-  const near=(r)=>dist<r&&ahead;
+  const near=(r)=>dist<r&&ahead&&(!window.RRFair||RRFair.home(e));
   switch(k){
   case 'boar':
     if(a.s==='idle'){ patrol(1.8); if(near(9)&&Math.abs(dx)<4&&a.cd<=0){ a.dir=[dx/dist,dz/dist]; go('scrape'); } }
@@ -13731,14 +13731,14 @@ function updateAI(e,dt){ const P0=Player, m=e.mesh.position, k=e.rrKind; e.t0+=d
   case 'clay':
     if(a.s==='idle'){ if(near(4)){ e.state='charge'; aiWalk(e,approach(m.x,P0.pos.x,3*dt),approach(m.z,P0.pos.z,2.6*dt)); aiFace(e,dx,dz,dt); }
       else { patrol(1.7); if(near(12)&&a.cd<=0){ go('throw'); } } }
-    else { e.anim='Charge'; e.state='charge'; aiFace(e,dx,dz,dt,12); if(!a.fired&&a.t>.55){ a.fired=1; aiLob(m.x,m.y+e.half.y*.9,m.z,P0.pos.x+P0.vel.x*.3,P0.pos.y+.6,P0.pos.z+P0.vel.z*.3,0xb5543a,.85); }
+    else { e.anim='Charge'; e.state='charge'; aiFace(e,dx,dz,dt,12); if(!a.fired&&window.RRFair) RRFair.wind(e,a.t/.55,'fire'); if(!a.fired&&a.t>.55){ a.fired=1; aiLob(m.x,m.y+e.half.y*.9,m.z,P0.pos.x+P0.vel.x*.3,P0.pos.y+.6,P0.pos.z+P0.vel.z*.3,0xb5543a,.85); }
       if(a.t>1){ a.fired=0; go('idle'); a.cd=rand(1.8,2.6); } }
     ground(); break;
   case 'slug':
     if(a.s==='idle'){ if(near(10)){ aiWalk(e,approach(m.x,P0.pos.x,.8*dt),m.z); aiFace(e,dx,dz,dt,4); } else patrol(.7);
       a.pool=(a.pool||0)-dt; if(a.pool<=0&&e.moving){ a.pool=.9; aiPool(m.x,m.y-e.half.y,m.z); }
       if(near(9)&&dist>2.5&&a.cd<=0) go('spit'); }
-    else { e.anim='Charge'; e.state='charge'; aiFace(e,dx,dz,dt,8); if(!a.fired&&a.t>.75){ a.fired=1; aiLob(m.x,m.y+e.half.y*.8,m.z,P0.pos.x,P0.pos.y+.5,P0.pos.z,0xff7a1a,.9); }
+    else { e.anim='Charge'; e.state='charge'; aiFace(e,dx,dz,dt,8); if(!a.fired&&window.RRFair) RRFair.wind(e,a.t/.75,'fire'); if(!a.fired&&a.t>.75){ a.fired=1; aiLob(m.x,m.y+e.half.y*.8,m.z,P0.pos.x,P0.pos.y+.5,P0.pos.z,0xff7a1a,.9); }
       if(a.t>1.25){ a.fired=0; go('idle'); a.cd=rand(2.6,3.4); } }
     ground(); break;
   case 'bat':
@@ -13775,9 +13775,9 @@ function updateAI(e,dt){ const P0=Player, m=e.mesh.position, k=e.rrKind; e.t0+=d
     if(a.s==='idle'&&near(14)&&dist>2.5&&a.cd<=0){ go('aim'); }
     if(a.s==='aim'||a.s==='lock'){ e.anim='Charge'; e.state='charge'; if(a.s==='aim') a.tgt=new THREE.Vector3(P0.pos.x,P0.pos.y+.8,P0.pos.z);
       const L=aiLine(e), from=new THREE.Vector3(m.x,m.y,m.z), d=a.tgt.clone().sub(from), len=d.length(); L.visible=true; L.position.copy(from).addScaledVector(d,.5); L.scale.set(1,len,1); L.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),d.normalize());
-      L.material.opacity=a.s==='lock'?(Math.sin(a.t*60)>0?.95:.3):.45;
+      if(window.RRFair) RRFair.wind(e,a.s==='lock'?1:a.t/.85,'laser'); L.material.opacity=a.s==='lock'?(Math.sin(a.t*60)>0?.95:.3):.45;
       if(a.s==='aim'&&a.t>.85) go('lock');
-      else if(a.s==='lock'&&a.t>.28){ const v=a.tgt.clone().sub(from).normalize().multiplyScalar(18); makeProjectile(m.x,m.y,m.z,a.tgt.x,a.tgt.y,a.tgt.z); const pr=World.projectiles[World.projectiles.length-1]; if(pr) pr.v.copy(v); try{ Audio2.blip(900,.08,'sawtooth',.2); }catch(_){} go('idle'); a.cd=rand(1.6,2.3); } }
+      else if(a.s==='lock'&&a.t>.28){ const v=a.tgt.clone().sub(from).normalize().multiplyScalar(11); makeProjectile(m.x,m.y,m.z,a.tgt.x,a.tgt.y,a.tgt.z); const pr=World.projectiles[World.projectiles.length-1]; if(pr) pr.v.copy(v); try{ Audio2.blip(900,.08,'sawtooth',.2); }catch(_){} go('idle'); a.cd=rand(1.6,2.3); } }
     break;
   case 'wisp':
     if(a.s==='idle'){ m.y=a.by+Math.sin(e.t0*2.2)*.3; m.x+=Math.sin(e.t0*1.3)*dt*.6; aiFace(e,dx,dz,dt,4); if(near(10)&&a.cd<=0) go('fade'); }
@@ -13890,8 +13890,8 @@ function updateDarts(dt){ const P0=Player;
   for(const w of MECH.dartWalls){ w.t+=dt; const k=w.t%w.period; const warn=k>w.period-.6;
     w.holes.forEach(h=>h.material=warn?M(0xff7a2a,{emissive:0xff5a10}):M(0x1a1008,{emissive:0x000000}));
     if(k<dt && w.t>dt){ if(Math.abs(D(w.z)-D(P0.pos.z))<40) sfx('dart');
-      w.holes.forEach(h=>{ const m=new THREE.Mesh(CYL(),M(0x6a4a2a,{roughness:.6})); m.scale.set(.05,.7,.05); m.rotation.z=Math.PI/2; const tip=new THREE.Mesh(CONE(),M(0xc0c8d0,{metalness:.8})); tip.scale.set(1.6,.3,1.6); tip.position.y=-w.side*.5; tip.rotation.z=w.side>0?Math.PI:0; m.add(tip);
-        m.position.set(w.x-w.side*.6,w.top+.95,w.z+h.position.z); World.root.add(m); MECH.darts.push({m,vx:-w.side*15,life:(w.w+2)/15}); }); } }
+      w.holes.forEach(h=>{ const m=new THREE.Mesh(CYL(),M(0x6a4a2a,{roughness:.6})); m.scale.set(.09,1,.09); m.rotation.z=Math.PI/2; const tip=new THREE.Mesh(CONE(),M(0xc0c8d0,{metalness:.8})); tip.scale.set(1.6,.3,1.6); tip.position.y=-w.side*.5; tip.rotation.z=w.side>0?Math.PI:0; m.add(tip);
+        m.position.set(w.x-w.side*.6,w.top+.95,w.z+h.position.z); World.root.add(m); MECH.darts.push({m,vx:-w.side*12,life:(w.w+2)/12}); if(window.RRFair) RRFair.shot(m,{k:'dart'}); }); } }
   for(let i=MECH.darts.length-1;i>=0;i--){ const d=MECH.darts[i]; d.m.position.x+=d.vx*dt; d.life-=dt; const q=d.m.position;
     if(Math.abs(P0.pos.x-q.x)<.55 && Math.abs(P0.pos.z-q.z)<.55 && Math.abs((P0.pos.y+.85)-q.y)<.95 && P0.invuln<=0){ Player.hurt({x:Math.sign(d.vx)||1,z:0}); d.life=0; }
     if(d.life<=0){ World.root.remove(d.m); MECH.darts.splice(i,1); } } }
@@ -13911,9 +13911,9 @@ function addPistons(count,period,fromD){
 function updatePistons(dt){ const P0=Player;
   for(const p of MECH.pistons){ p.t+=dt; const k=(p.t%p.period)/p.period; // 0-.55 rest, .55-.62 shove, .62-.85 hold, .85-1 retract
     let e=0; if(k<.55) e=0; else if(k<.62) e=(k-.55)/.07; else if(k<.85) e=1; else e=1-(k-.85)/.15;
-    if(k>.45&&k<.55&&Math.floor(p.t*10)%2===0) p.head.material=M(0xffc83a,{emissive:0x5a3a00}); else p.head.material=M(0xd8443a,{metalness:.4,roughness:.4});
+    if(k>.45&&k<.55&&Math.floor(p.t*10)%2===0) p.head.material=M(0xffc83a,{emissive:0x5a3a00}); else p.head.material=M(0xd8443a,{metalness:.4,roughness:.4}); if(p.rc) p.head.visible=p.rod.visible=false;
     if(p.prev<.05&&e>.05) sfx('thud');
-    p.ext=e; const hx=-p.side*(.9+e*p.reach); p.head.position.x=hx; p.rod.position.x=hx/2; p.rod.scale.y=Math.abs(hx);
+    p.ext=e; const hx=-p.side*(.9+e*p.reach); p.head.position.x=hx; p.rod.position.x=hx/2; p.rod.scale.y=Math.abs(hx); if(p.rc) RRCrush.shove(p,k);
     const headX=p.x0+hx, front=headX-p.side*.25;
     const vel=(e-p.prev)/Math.max(dt,1e-4)*p.reach; p.prev=e;
     const inZ=Math.abs(P0.pos.z-p.z)<1.1+P0.radius, inY=P0.pos.y<p.top+1.9&&P0.pos.y>p.top-.5;
@@ -14058,32 +14058,10 @@ function vineStep(dt){ const P0=Player;
   return true; }
 function resetVines(){ SP.vine=null; }
 /* =====================================================================
-   BATCH 6 — ARENAS, TIME TRIALS
+   BATCH 6 — TIME TRIALS
    ===================================================================== */
-const B6={ arena:null, trial:null };
+const B6={ trial:null };
 X.b6=B6;
-function addArena(count){ const runs=wideRuns(17,7.5).filter(p=>p.d0>25); for(const p of runs){ const a=p.d0+2.5, b=Math.min(p.d1-2,a+26); if(b-a<14||!free(a-2,b+2)) continue;
-    clearRange(a,b,6);
-    const gates=[]; for(const d of [a,b]){ const g=grp(World.root,[p.x,p.top,Z(d)]); g.visible=false; g.userData.rr45=true;
-      for(let i=0;i<9;i++) P(g,CYL(),M(0xff7a5a,{emissive:0xff4a20,roughness:.3}),[(i-4)*p.w/9,2.2,0],[.12,4.4,.12]);
-      P(g,BOX(),M(0x4a2a3a,{roughness:.6}),[0,4.5,0],[p.w,.35,.5]); gates.push({g,d}); }
-    B6.arena={a,b,p,gates,count,state:'idle',enemies:[],solids:[],t:0}; reserve(a-2,b+2,'arena'); return true; }
-  return false; }
-function arenaStart(A){ A.state='fight'; A.t=0; sfx('gate'); Game.camShake(.3); Game.hint('Arena! Clear every enemy to open the gate.');
-  A.gates.forEach(G=>{ G.g.visible=true; const s=World.addSolid(G.g,new THREE.Vector3(A.p.x,A.p.top+2.5,Z(G.d)),{x:A.p.w/2+.5,y:2.5,z:.35},'wall',{}); s.rr45=true; A.solids.push(s); });
-  const R=ROSTER[CUR.theme]||ROSTER.jungle;
-  for(let i=0;i<A.count;i++){ const d=A.a+4+(A.b-A.a-8)*(i/(Math.max(1,A.count-1))); const x=A.p.x+((i%2)?1:-1)*Math.min(2.6,A.p.w/2-1.2);
-    const fly=i%3===2; const e=makeEnemy({type:fly?'drone':'boar',x,d,y:fly?A.p.top+2.7:A.p.top+.8,range:2.5,rr45slot:fly?'fly':'walk'}); e.rrArena=true; A.enemies.push(e);
-    const m=e.mesh.position; try{ Particles.spawn(m.x,m.y,m.z,0xffffff,12,{spd:4,size:.16,life:.5}); }catch(_){} } }
-function arenaEnd(A,ok){ A.state=ok?'done':'idle'; A.solids.forEach(s=>{ const i=World.solids.indexOf(s); if(i>=0) World.solids.splice(i,1); }); A.solids=[]; A.gates.forEach(G=>G.g.visible=false);
-  if(ok){ sfx('ding'); Game.toast('Arena cleared!'); Game.addScore(500); const c=(A.a+A.b)/2; for(let i=0;i<6;i++){ const an=i/6*TAU; placeLumen({x:A.p.x+Math.cos(an)*1.6,d:c+Math.sin(an)*1.6,y:A.p.top+1.3,kind:'lumen'}); } }
-  else { A.enemies.forEach(e=>{ if(!e.dead){ e.dead=true; e.mesh.visible=false; } }); } A.enemies=[]; }
-function updateArena(dt){ const A=B6.arena; if(!A) return; const d=D(Player.pos.z);
-  if(A.state==='idle' && d>A.a+4 && d<A.b-2 && Player.pos.y>A.p.top-1) arenaStart(A);
-  else if(A.state==='fight'){ A.t+=dt; const left=A.enemies.filter(e=>!e.dead).length; pill(left?('ARENA · '+left+' LEFT'):'');
-    if(!left||A.t>45){ pill(''); arenaEnd(A,true); } } }
-function resetArena(){ const A=B6.arena; if(A&&A.state==='fight'){ pill(''); arenaEnd(A,false); } }
-
 function addTrial(){ const ps=plats(), len=World.length||300; const c=cps();
   for(const span of [80,60,45,32]) for(let a=16; a<len-span-20; a+=5){ const b=a+Math.min(span,len-a-28); if(b-a<30||!free(a,b,0,true)) continue;
     const ta=topAt(a,ps), tb=topAt(b,ps); if(ta==null||tb==null) continue;
@@ -14108,34 +14086,34 @@ function resetTrial(){ const T=B6.trial; if(T&&(T.state==='run'||T.state==='lost
    ===================================================================== */
 const PLAN={
   '1-1':{},
-  '1-2':{vines:[2,false], arena:3},
+  '1-2':{vines:[2,false]},
   '2-1':{darts:[2,2.8]},
-  '2-2':{darts:[3,2.1], arena:3},
+  '2-2':{darts:[3,2.1]},
   '2-3':{darts:[2,1.7]},
   '3-1':{pistons:[1,3.6]},
-  '3-2':{pistons:[3,2.8], arena:3},
+  '3-2':{pistons:[3,2.8]},
   '3-3':{pistons:[3,2.2]},
   '4-1':{clouds:[4.2,1.0,1.6,3]},
   '4-2':{clouds:[2.6,.8,1.5,8]},
   '4-3':{lava:[.32,.46,.6]},
   '5-1':{},
-  '5-2':{arena:3},
+  '5-2':{},
   '5-3':{dark:[22]},
   '6-1':{},
-  '6-2':{arena:4},
+  '6-2':{},
   '6-3':{avalanche:1},
   '7-1':{padSink:2.4},
-  '7-2':{arena:4},
+  '7-2':{},
   '7-3':{padSink:1.3},
   '8-1':{beats:[2.6,6]},
-  '8-2':{beats:[2.0,8], arena:4},
+  '8-2':{beats:[2.0,8]},
   '8-3':{beats:[1.5,8]},
   '9-1':{darts:[1,2.2], pistons:[1,2.6], beats:[2.0,4], remix:1},
   'Bar':{darts:[1,2.4], pistons:[1,2.8]},
 };
 X.PLAN=PLAN;
 function resetState(){ MECH.clouds=[]; MECH.beats=null; MECH.darts=[]; MECH.dartWalls=[]; MECH.pistons=[]; SP.lava=null; SP.ride=null; SP.vines=[]; SP.vine=null;
-  if(SP.dark){ restoreExposure(); } SP.dark=null; B6.arena=null; B6.trial=null; RES.length=0; AUTH.vines=[]; AUTH.cam=[]; RCAPS.length=0; AUTH.ditch=null; pill(''); ARENA.on=false; ARENA.boss=null; ARENA.escape=false; ARENA.flames=null; ARENA.shape=null; ARENA.logs=null; ARENA.tbTick=ARENA.tbPush=ARENA.tbLedgeHit=null; ARENA.gateD=ARENA.bossX=ARENA.bossZ=null; ARENA.hAt=null; try{ bossBar('',0,false); }catch(_){} }
+  if(SP.dark){ restoreExposure(); } SP.dark=null; B6.trial=null; RES.length=0; AUTH.vines=[]; AUTH.cam=[]; RCAPS.length=0; AUTH.ditch=null; pill(''); ARENA.on=false; ARENA.boss=null; ARENA.escape=false; ARENA.flames=null; ARENA.shape=null; ARENA.logs=null; ARENA.tbTick=ARENA.tbPush=ARENA.tbLedgeHit=null; ARENA.gateD=ARENA.bossX=ARENA.bossZ=null; ARENA.hAt=null; try{ bossBar('',0,false); }catch(_){} }
 function setup(idx){ const L=CUR.L; if(!L) return; if(L.arena){ try{ (RR.ENV&&RR.ENV.group?RR.ENV.group.children:[]).forEach(o=>{ if(o.renderOrder>=0&&!o.isLight&&o!==RR.ENV.sky) o.visible=false; }); }catch(_){} X.last={key:keyOf(L),arena:L.arena}; X.log.push(X.last); try{ bendSetup(); }catch(_){} return X.last; }
   const key=keyOf(L), pl=PLAN[key]||{}; const out={key,theme:CUR.theme};
   const c=cps(), len=World.length||300; const after=c[0]||25;
@@ -14148,7 +14126,6 @@ function setup(idx){ const L=CUR.L; if(!L) return; if(L.arena){ try{ (RR.ENV&&RR
   try{ if(AUTH.vines.length){ let n=0; const ps=plats(); for(const v of AUTH.vines){ const g0={a:v.a,b:v.b,len:v.b-v.a,topA:topAt(v.a-1,ps),topB:topAt(v.b+1,ps)}; if(g0.topA!=null&&g0.topB!=null&&addVine(g0,v.safety)) n++; } out.vines=n; }
   else if(pl.vines){ const gs=gaps().filter(g=>g.len>=5.5&&g.len<=13&&Math.abs(g.topA-g.topB)<2.4&&free(g.a-6,g.b+6,0,true)); let n=0; for(const g of gs){ if(n>=pl.vines[0]) break; if(!free(g.a-6,g.b+6,0,true)) continue; if(addVine(g,pl.vines[1]&&n===0)) n++; } out.vines=n;
       if(n) hint(Math.max(4,D(SP.vines[0].az)-20),pl.vines[1]?'Jump to grab the vine, hold forward to swing, jump to let go!':'Vines over the pits — swing across!'); } }catch(e){ console.warn('[RR45] vines',e); }
-  try{ if(pl.arena) out.arena=addArena(pl.arena); }catch(e){ console.warn('[RR45] arena',e); }
   try{ if(pl.darts){ out.darts=addDartWalls(pl.darts[0],pl.darts[1],15); if(out.darts) hint(Math.max(4,D(MECH.dartWalls[0].z)-18),'Dart walls fire in rhythm — wait for the gap or jump the darts.'); } }catch(e){ console.warn('[RR45] darts',e); }
   try{ if(pl.pistons){ out.pistons=addPistons(pl.pistons[0],pl.pistons[1],15); if(out.pistons) hint(Math.max(4,D(MECH.pistons[0].z)-18),'Pistons flash yellow before they shove!'); } }catch(e){ console.warn('[RR45] pistons',e); }
   try{ if(pl.clouds){ const [on,bl,off,max]=pl.clouds; out.clouds=addClouds(on,bl,off,max,after-10); if(out.clouds) hint(Math.max(4,D(MECH.clouds[0].s.c.z)-16),'Clouds blink before they vanish — keep moving.'); } }catch(e){ console.warn('[RR45] clouds',e); }
@@ -14892,7 +14869,7 @@ buildLevel_1_3_WaterfallChase=function(L){
 
 /* 1-2 TEST — canopy branches, chained vines, high/low split, arena */
 buildLevel_1_2_BouncewoodGrove=function(L){ const len=292;
-  starter(L,len,[[6,'1-2 Bouncewood Grove — bounce up into the canopy!'],[42,'Branches are narrow — watch your footing.'],[68,'Chained vines: swing, land, swing again.'],[110,'Split path: high branches for apples, low ground is safer.'],[198,'A clearing… something is waiting.'],[234,'Two vines over the chasm!']]);
+  starter(L,len,[[6,'1-2 Bouncewood Grove — bounce up into the canopy!'],[42,'Branches are narrow — watch your footing.'],[68,'Chained vines: swing, land, swing again.'],[110,'Split path: high branches for apples, low ground is safer.'],[234,'Two vines over the chasm!']]);
   run(-6,24,0,10); elevCrate('bounce',0,18,0); apples(0,8,0,14,0,3); arc(0,18,26,0,5,3);
   branch(22,40,0,5,3.4); apples(0,26,0,38,5,4);
   branch(43.5,58,-1.6,5,2.8); walker(-1.6,52,5,.5); branch(60,71,1.4,5,2.8); flyer(1.4,64,5);
@@ -15062,7 +15039,7 @@ buildLevel_2_1_SentinelSteps=function(L){ const c=K(L,0,[[6,'2-1 Sentinel Steps 
 buildLevel_2_2_FallingHall=function(L){ const c=K(L,0,[[6,'2-2 Falling Hall — the gauntlet.'],[30,'Crushers on a rhythm — find the beat.'],[80,'These floors give way — keep moving!']],TEX.stone);
   kRun(c,12); kCorridor(c,36,{n:4,spd:1.5}); kRun(c,16,{cp:true,e:1}); kHops(c,5,{type:'falling',dx:1.8,gap:2.2}); kRun(c,32,{w:13,e:0});
   kRun(c,16,{cp:true}); kNarrow(c,30,{wave:1.1,e:true}); kRun(c,20,{e:1,k:2}); kCorridor(c,24,{n:3,spd:1.7}); kFin(c,20); };
-buildLevel_2_3_RelicEscape=function(L){ const c=K(L,0,[[6,'2-3 Relic Escape — grab the relic and run.'],[52,'The temple is collapsing — RUN!'],[200,'Out! Now the last gauntlet.']],TEX.stone);
+buildLevel_2_3_RelicEscape=function(L){ const c=K(L,0,[[6,'2-3 Relic Escape — the ruins are coming down behind you.'],[52,'The temple is collapsing — RUN!'],[200,'Out! Now the last gauntlet.']],TEX.stone);
   kRun(c,16,{e:1}); kStairs(c,3,1.2); kRun(c,18,{cp:true,k:2}); const d0=c.d+4;
   kRun(c,20,{apples:true}); kGap(c,3); kRun(c,14); kHops(c,3,{type:'falling',gap:2,dx:1.6,tail:2}); kRun(c,18,{k:2}); kGap(c,3); kNarrow(c,18,{wave:1}); kGap(c,2.5); kRun(c,16); kHops(c,2,{type:'falling',gap:2,tail:2}); kRun(c,20);
   chaseAt(d0,c.d-4,0x8a7a62,5); kRun(c,16,{cp:true}); kCorridor(c,22,{n:2,spd:1.5}); kFin(c,18); };
@@ -15071,7 +15048,7 @@ buildLevel_2_3_RelicEscape=function(L){ const c=K(L,0,[[6,'2-3 Relic Escape — 
 buildLevel_3_1_ConveyorWorks=function(L){ const c=K(L,0,[[6,'3-1 Conveyor Works — belts pull you back. Push on!'],[70,'Sideways belts drag you to the edge.'],[120,'Pistons flash yellow before they shove!']],TEX.metal);
   kRun(c,14,{e:1}); kRun(c,24,{conv:3,w:8}); kGap(c,3); kRun(c,18,{cp:true,k:2}); kRun(c,22,{conv:2.4,axis:'x',w:9,apples:true}); kHops(c,3,{type:'moving',amp:1.6,gap:2.6});
   kRun(c,24,{e:1,f:1}); kRun(c,16,{cp:true}); kRun(c,30,{conv:3.4,w:8,f:1}); kGap(c,3); kFin(c,20,{e:1}); };
-buildLevel_3_2_FurnaceFloor=function(L){ const c=K(L,0,[[6,'3-2 Furnace Floor — piston alley.'],[70,'Ride the lifts up.'],[150,'Locked in! Clear the floor.']],TEX.metal);
+buildLevel_3_2_FurnaceFloor=function(L){ const c=K(L,0,[[6,'3-2 Furnace Floor — piston alley.'],[70,'Ride the lifts up.'],[150,'Pistons and belts together. Watch the yellow flash.']],TEX.metal);
   kRun(c,14); kRun(c,26,{w:9,f:1}); kRun(c,16,{cp:true}); kClimb(c,5,{type:'moving',dy:1.3}); kRun(c,14,{e:1});
   kLifts(c,3,TEX.metal);
   kRun(c,12,{cp:true}); kRun(c,30,{w:13}); kRun(c,24,{w:9,f:1,k:2}); kRun(c,18,{conv:3,w:8}); kGap(c,3); kFin(c,20,{e:1}); };
@@ -17119,9 +17096,9 @@ const _up=updatePlayer;
 updatePlayer=function RR45_updatePlayer(dt){ const P0=Player;
   if(!P0.dead){ if(SP.ride&&rideStep(dt)) return; if(SP.vines.length&&vineStep(dt)) return; }
   if(P0.group&&P0.group.rotation.y!==0&&!P0.dead&&Game.state==='play') P0.group.rotation.y=0; return _up.apply(this,arguments); };
-function postUpdate(dt){ try{ if(ARENA.on&&CUR.L&&CUR.L.arena&&ARENAS[CUR.L.arena]&&!Player.dead){ ARENAS[CUR.L.arena].update(dt); arenaClamp(); } }catch(e){ console.warn('[RR45] arena',e); } try{ updateDarts(dt); updateLava(dt); updateDark(dt); updateArena(dt); updateTrial(dt); updateRideCart(dt); }catch(e){ console.warn('[RR45] post',e); } }
+function postUpdate(dt){ try{ if(ARENA.on&&CUR.L&&CUR.L.arena&&ARENAS[CUR.L.arena]&&!Player.dead){ ARENAS[CUR.L.arena].update(dt); arenaClamp(); } }catch(e){ console.warn('[RR45] arena',e); } try{ updateDarts(dt); updateLava(dt); updateDark(dt); updateTrial(dt); updateRideCart(dt); }catch(e){ console.warn('[RR45] post',e); } }
 const _rs=Game.respawn;
-Game.respawn=function(){ const r=_rs.apply(this,arguments); try{ resetVines(); resetRide(); resetArena(); resetTrial(); resetClouds(); resetBeats(); resetLava(); MECH.darts.forEach(d=>World.root.remove(d.m)); MECH.darts=[]; }catch(e){ console.warn('[RR45] reset',e); } return r; };
+Game.respawn=function(){ const r=_rs.apply(this,arguments); try{ resetVines(); resetRide(); resetTrial(); resetClouds(); resetBeats(); resetLava(); MECH.darts.forEach(d=>World.root.remove(d.m)); MECH.darts=[]; }catch(e){ console.warn('[RR45] reset',e); } return r; };
 (function watch(){ requestAnimationFrame(watch); if(typeof Game!=='undefined' && Game.state!=='play' && Game.state!=='test' && Game.state!=='pause'){ pill(''); if(SP.dark) restoreExposure(); } })();
 RR.setup45=setup; X.q={gaps,plats,free,RES,wideRuns,cps,topAt,MODELS};
 })();
@@ -20460,6 +20437,8 @@ body.rr64 #menu .r64mini{border:2px solid #efd28c;background:#033634db;border-ra
 body.rr64 #menu .r64mini svg{width:56%;height:56%}
 @media(max-height:360px){body.rr64 #menu .r64logo{font-size:14vh}body.rr64 #menu .r64home .col{gap:6px}}
 </style>
+<script src="live/crush.js?v=2"></script>
+<script src="live/fair.js?v=2"></script>
 <script src="live/polish.js?v=4"></script>
 <script src="live/bosses.js?v=4"></script>
 <script src="live/worlds.js?v=5"></script>
@@ -20469,7 +20448,7 @@ body.rr64 #menu .r64mini svg{width:56%;height:56%}
 <script src="live/map.js?v=4"></script>
 <script src="live/maplife.js?v=2"></script>
 <script src="live/hero.js?v=4"></script>
-<script src="live/moments.js?v=3"></script>
+<script src="live/moments.js?v=4"></script>
 <script src="live/life.js?v=4"></script>
 <script src="live/chunks.js?v=3"></script>
 <script src="live/lod.js?v=6"></script>
