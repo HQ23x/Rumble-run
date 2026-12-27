@@ -5,8 +5,8 @@
 (function(){ 'use strict';
 const S={held:{},reg:{},want:new Set(),jobs:{},misses:[],bytes:0,files:0,on:!/[?&]nostream/.test(location.search)}; window.RRStream=S;
 const P=THREE.GLTFLoader.prototype, raw=P.load, M=THREE.DefaultLoadingManager, canZip=typeof DecompressionStream!=='undefined';
-/* Models from the older looks. The crafted worlds are built in code, so these are only fetched for the few stages that still show them (see kits()). */
-const LEAN=!/[?&](nogarden|paper)/.test(location.search), KIT={'k:trail':/atlas\/Trail\.glb|nature\/(jungle_kit|cartoon_trees)\.glb/,'k:old':/worlds\/scenery\.glb|nature\/world_dress\.glb|atlas\/Worlds\.glb/,'k:base':/nature\/world_kit\.glb/,'k:jaguar':/atlas\/(Jaguar|Canopy)\.glb/};
+/* Models from the older looks. The crafted worlds are built in code, so these are only fetched for the few stages that still show them (see kits()). Trail.glb and Worlds.glb are not on the list: they also start contact shadows, weather, smoke and leaves. */
+const LEAN=!/[?&](nogarden|paper)/.test(location.search), KIT={'k:trail':/nature\/(jungle_kit|cartoon_trees)\.glb/,'k:old':/worlds\/scenery\.glb|nature\/world_dress\.glb/,'k:base':/nature\/world_kit\.glb/,'k:jaguar':/atlas\/(Jaguar|Canopy)\.glb/};
 const kits=L=>{ if(!LEAN) return []; if(/^T-/.test(L.name)) return Object.keys(KIT); const t=L.theme; return t==='jungle'?['k:jaguar']:t==='frost'?['k:base']:/^(sky|citadel|core)$/.test(t)?['k:old','k:base']:[]; };
 const group=n=>{ let m; if(m=/models\/enemies\/([a-z]+?)(_rig)?\.glb/.exec(n)) return 'e:'+m[1]; if(m=/models\/bosses\/(thornback|clay_colossus)(_rig)?\.glb/.exec(n)) return 'b:'+m[1]; if(/levels\/l13_art/.test(n)) return 'l13'; if(LEAN) for(const k in KIT) if(KIT[k].test(n)) return k; return null; };
 const LIM=4; window.RR_NOBITMAP=!/[?&]bitmap/.test(location.search);   // ordinary images: the browser may drop the decoded copy once it is on the graphics chip
