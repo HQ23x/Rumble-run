@@ -5161,14 +5161,21 @@ const TAU=Math.PI*2;
 
 /* ---------------- save / progress ---------------- */
 const SAVE_KEY='rumbleRun.save.v1';
-let mem={}; // fallback if localStorage blocked (e.g. sandboxed iframe)
-function lsGet(k){ try{const key='rr2-test:'+k;let value=localStorage.getItem(key);if(value===null){value=localStorage.getItem(k);if(value!==null)localStorage.setItem(key,value)}return value;}catch(e){return mem[k]??null;} }
-function lsSet(k,v){ try{localStorage.setItem('rr2-test:'+k,v);}catch(e){mem[k]=v;} }
+const SAVE_NS='rr2-test:';   // the test page keeps its own copy of the save; tools/golive.py empties this for the live page
+let mem={};   // whatever could not be written (private mode, storage full, blocked in a frame) lives here for this visit, and wins over the older copy on disk
+function lsGet(k){ if(k in mem) return mem[k]; try{ let v=localStorage.getItem(SAVE_NS+k); if(v===null&&SAVE_NS){ v=localStorage.getItem(k); if(v!==null) try{ localStorage.setItem(SAVE_NS+k,v); }catch(e){} } return v; }catch(e){ return null; } }
+function lsSet(k,v){ try{ localStorage.setItem(SAVE_NS+k,v); delete mem[k]; return true; }catch(e){ mem[k]=v; return false; } }
 const defaultSave={ unlocked:26, best:{}, settings:{
   volume:0.7, music:true, sfx:true, shake:true, touch:false, quality:'med' } };
 let save=loadSave();
-function loadSave(){ try{const s=JSON.parse(lsGet(SAVE_KEY)); if(s&&s.settings) return Object.assign({},defaultSave,s,{settings:Object.assign({},defaultSave.settings,s.settings),best:s.best||{}});}catch(e){} return JSON.parse(JSON.stringify(defaultSave)); }
-function persist(){ lsSet(SAVE_KEY, JSON.stringify(save)); }
+/* A damaged save never costs more than the damaged part: each value is checked on its own, good ones are kept, bad ones fall back.
+   A save that cannot be read at all is set aside under '.damaged' before a new one is written over it. */
+function cleanSave(s){ const D=defaultSave, ob=v=>v&&typeof v==='object'&&!Array.isArray(v), out=Object.assign({},ob(s)?s:{}), n=+out.unlocked; out.unlocked=Number.isFinite(n)?Math.max(D.unlocked,Math.floor(n)):D.unlocked;
+  const st=Object.assign({},D.settings,ob(out.settings)?out.settings:{}); for(const k in D.settings) if(typeof st[k]!==typeof D.settings[k]) st[k]=D.settings[k]; st.volume=Number.isFinite(st.volume)?clamp(st.volume,0,1):D.settings.volume;
+  if(!/^(low|med|high)$/.test(st.quality)) st.quality=D.settings.quality; if(st.gfx!==undefined&&!/^(auto|low|med|high|ultra)$/.test(st.gfx)) delete st.gfx; out.settings=st;
+  const best={}; if(ob(out.best)) for(const k in out.best){ const b=out.best[k]; if(!/^L\d+$/.test(k)||!ob(b)) continue; const c=Object.assign({},b); for(const q of['score','stars','goals','lumens','totalLumens','crates','totalCrates','time']) if(q in c&&c[q]!==null&&!Number.isFinite(c[q])) delete c[q]; if('stars' in c) c.stars=clamp(Math.floor(c.stars),0,3); best[k]=c; } out.best=best; return out; }
+function loadSave(){ const raw=lsGet(SAVE_KEY); let s=null; if(raw){ try{ s=JSON.parse(raw); }catch(e){ lsSet(SAVE_KEY+'.damaged',raw); console.warn('[save] could not be read; set aside, starting fresh'); } } return cleanSave(s); }
+function persist(){ return lsSet(SAVE_KEY, JSON.stringify(save)); }
 const S=save.settings;
 if(!/^(auto|on|off)$/.test(S.touchMode)) S.touchMode=S.touch===true?'on':'auto';   // older saves only had a switch: on stays on, off becomes automatic
 // Phones start on Low graphics the first time (players can still pick Medium/High in Settings).
