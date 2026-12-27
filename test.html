@@ -458,7 +458,7 @@ if(location.protocol==='file:'){
     <div class="setting"><label>Music</label><div class="toggle on" id="tgMusic"></div></div>
     <div class="setting"><label>Sound FX</label><div class="toggle on" id="tgSfx"></div></div>
     <div class="setting"><label>Camera Shake</label><div class="toggle on" id="tgShake"></div></div>
-    <div class="setting"><label>Touch Controls</label><div class="toggle" id="tgTouch"></div></div>
+    <div class="setting"><label>Touch Controls</label><select id="touchMode" class="btn small ghost" style="padding:8px;"><option value="auto" selected>Auto (on phones and tablets)</option><option value="on">Always on</option><option value="off">Always off</option></select></div>
     <div class="setting"><label>Graphics Quality</label>
       <select id="quality" class="btn small ghost" style="padding:8px;">
         <option value="auto" selected>Auto (detect phone / PC)</option><option value="low">Low</option><option value="med">Medium</option><option value="high">High</option><option value="ultra">Ultra</option>
@@ -582,7 +582,7 @@ if(!window.THREE){
 <script>
 /* Asset cache-busting: every assets/ request gets ?v=ASSET_VER, so a new build never reuses an old cached model.
    Bump ASSET_VER whenever a file in assets/ changes. */
-window.ASSET_VER='veil-2';
+window.ASSET_VER='veil-3';
 // track model downloads so boot can wait for them (no old built-in shapes flashing on the home screen)
 window.ASSETS={done:false,loaded:0,total:0}; THREE.DefaultLoadingManager.onProgress=(u,l,t)=>{ ASSETS.loaded=l; ASSETS.total=t; }; THREE.DefaultLoadingManager.onLoad=()=>{ ASSETS.done=true; };
 THREE.DefaultLoadingManager.setURLModifier(u=>(/^(\.\/)?assets\//.test(u)&&u.indexOf('?')<0)?u+'?v='+window.ASSET_VER:u);
@@ -5170,6 +5170,7 @@ let save=loadSave();
 function loadSave(){ try{const s=JSON.parse(lsGet(SAVE_KEY)); if(s&&s.settings) return Object.assign({},defaultSave,s,{settings:Object.assign({},defaultSave.settings,s.settings),best:s.best||{}});}catch(e){} return JSON.parse(JSON.stringify(defaultSave)); }
 function persist(){ lsSet(SAVE_KEY, JSON.stringify(save)); }
 const S=save.settings;
+if(!/^(auto|on|off)$/.test(S.touchMode)) S.touchMode=S.touch===true?'on':'auto';   // older saves only had a switch: on stays on, off becomes automatic
 // Phones start on Low graphics the first time (players can still pick Medium/High in Settings).
 // Graphics tier: S.gfx is the player's choice (auto/low/med/high/ultra); S.quality is the effective low/med/high used everywhere.
 const GFX={ phone:(()=>{ try{ return matchMedia('(pointer:coarse)').matches||/Android|iPhone|iPad|iPod/i.test(navigator.userAgent); }catch(e){ return false; } })() };
@@ -5312,8 +5313,16 @@ startMusic(theme){ this.stopMusic(); if(!this.started) return;
 };
 
 /* ============================ INPUT ============================ */
+/* Each device keeps its own held buttons; an action counts as held while any device holds it. A press is only remembered while the game is being played,
+   and every change of Game.state forgets presses that were not used, so nothing pressed in a menu, a cinematic or a pause can happen later. */
 const Input={ left:false,right:false,fwd:false,back:false,
-  jump:false,jumpPressed:false, spin:false,spinPressed:false, slide:false,slidePressed:false,
+  jumpPressed:false, spinPressed:false, slidePressed:false, dev:{key:{},touch:{},pad:{}},
+  held(a){ return !!(this.dev.key[a]||this.dev.touch[a]||this.dev.pad[a]); },
+  press(d,a){ const was=this.held(a); this.dev[d][a]=true; if(!was&&Game.state==='play'&&!Player.dead) this[a+'Pressed']=true; },
+  release(d,a){ this.dev[d][a]=false; },
+  flush(){ this.jumpPressed=this.spinPressed=this.slidePressed=false; },
+  drop(d){ this.dev[d]={}; if(d==='key') this.left=this.right=this.fwd=this.back=false; if(d==='touch') this.ax=this.az=0; if(d==='pad') this.gpAx=this.gpAz=0; },
+  dropAll(){ this.drop('key'); this.drop('touch'); this.drop('pad'); this.flush(); },
   ax:0, az:0, gpAx:0, gpAz:0, // analog from touch stick / gamepad
   consumeJump(){ if(this.jumpPressed){this.jumpPressed=false; return true;} return false; },
   consumeSpin(){ if(this.spinPressed){this.spinPressed=false; return true;} return false; },
@@ -5323,41 +5332,37 @@ const Input={ left:false,right:false,fwd:false,back:false,
     if(this.left)x-=1; if(this.right)x+=1; if(this.fwd)z-=1; if(this.back)z+=1;
     const m=Math.hypot(x,z); if(m>1){x/=m;z/=m;} return {x,z}; }
 };
+for(const a of['jump','spin','slide']) Object.defineProperty(Input,a,{get(){ return this.held(a); },set(v){ this.dev.key[a]=!!v; }});
 const keymap={ KeyA:'left',ArrowLeft:'left', KeyD:'right',ArrowRight:'right',
   KeyW:'fwd',ArrowUp:'fwd', KeyS:'back',ArrowDown:'back' };
 addEventListener('keydown',e=>{
   if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(e.code)) e.preventDefault();
   if(e.repeat) return;
   if(keymap[e.code]) Input[keymap[e.code]]=true;
-  if(e.code==='Space'){ if(!Input.jump)Input.jumpPressed=true; Input.jump=true; }
-  if(e.code==='KeyX'||e.code==='ShiftLeft'||e.code==='ShiftRight'){ if(!Input.spin)Input.spinPressed=true; Input.spin=true; }
-  if(e.code==='ControlLeft'||e.code==='ControlRight'||e.code==='KeyC'){ if(!Input.slide)Input.slidePressed=true; Input.slide=true; }
+  if(e.code==='Space') Input.press('key','jump');
+  if(e.code==='KeyX'||e.code==='ShiftLeft'||e.code==='ShiftRight')Input.press('key','spin');
+  if(e.code==='ControlLeft'||e.code==='ControlRight'||e.code==='KeyC')Input.press('key','slide');
   if(e.code==='Escape') Game.togglePause();
 });
 addEventListener('keyup',e=>{
   if(keymap[e.code]) Input[keymap[e.code]]=false;
-  if(e.code==='Space') Input.jump=false;
-  if(e.code==='KeyX'||e.code==='ShiftLeft'||e.code==='ShiftRight') Input.spin=false;
-  if(e.code==='ControlLeft'||e.code==='ControlRight'||e.code==='KeyC') Input.slide=false;
+  if(e.code==='Space') Input.release('key','jump');
+  if(e.code==='KeyX'||e.code==='ShiftLeft'||e.code==='ShiftRight') Input.release('key','spin');
+  if(e.code==='ControlLeft'||e.code==='ControlRight'||e.code==='KeyC') Input.release('key','slide');
 });
-const GP={jump:false,spin:false,slide:false};
+/* read every frame in every state, so a button already down when play resumes is not mistaken for a new press */
 function pollGamepad(){
   const pads = navigator.getGamepads ? navigator.getGamepads() : [];
   const gp = pads && Array.from(pads).find(p=>p && p.connected);
-  if(!gp){ Input.gpAx=0; Input.gpAz=0; return; }
-  const dead=0.18;
-  let ax=gp.axes[0]||0, az=gp.axes[1]||0;
-  Input.gpAx=Math.abs(ax)>dead?ax:0; Input.gpAz=Math.abs(az)>dead?az:0;
-  const jump=!!(gp.buttons[0]&&gp.buttons[0].pressed);
-  const spin=!!((gp.buttons[2]&&gp.buttons[2].pressed)||(gp.buttons[5]&&gp.buttons[5].pressed));
-  const slide=!!(gp.buttons[1]&&gp.buttons[1].pressed);
-  if(jump && !GP.jump){ Input.jumpPressed=true; Input.jump=true; }
-  Input.jump=Input.jump||jump; if(!jump && GP.jump) Input.jump=false; GP.jump=jump;
-  if(spin && !GP.spin){ Input.spinPressed=true; Input.spin=true; }
-  Input.spin=Input.spin||spin; if(!spin && GP.spin) Input.spin=false; GP.spin=spin;
-  if(slide && !GP.slide){ Input.slidePressed=true; Input.slide=true; }
-  Input.slide=Input.slide||slide; if(!slide && GP.slide) Input.slide=false; GP.slide=slide;
+  if(!gp){ if(Input.padOn){ Input.padOn=false; Input.drop('pad'); } return; }
+  Input.padOn=true; const dead=0.18, on=(...n)=>n.some(i=>gp.buttons[i]&&gp.buttons[i].pressed);
+  const ax=gp.axes[0]||0, az=gp.axes[1]||0; Input.gpAx=Math.abs(ax)>dead?ax:0; Input.gpAz=Math.abs(az)>dead?az:0;
+  for(const [a,v] of[['jump',on(0)],['spin',on(2,5)],['slide',on(1)]]) if(v){ if(!Input.dev.pad[a]) Input.press('pad',a); } else if(Input.dev.pad[a]) Input.release('pad',a);
 }
+addEventListener('gamepaddisconnected',()=>{ Input.padOn=false; Input.drop('pad'); });
+/* leaving the page: let go of everything, and pause if a level is running */
+addEventListener('blur',()=>Input.dropAll());
+document.addEventListener('visibilitychange',()=>{ if(!document.hidden) return; Input.dropAll(); if(Game.state==='play') Game.togglePause(); });
 
 /* ---------- touch joystick + buttons ---------- */
 function setupTouch(){
@@ -5366,21 +5371,20 @@ function setupTouch(){
   stick.addEventListener('pointerdown',e=>{ e.preventDefault(); rect(); sid=e.pointerId; stick.setPointerCapture(e.pointerId); move(e); });
   stick.addEventListener('pointermove',e=>{ if(e.pointerId===sid){e.preventDefault(); move(e);} });
   const end=e=>{ if(e.pointerId===sid){sid=null; Input.ax=0; Input.az=0; knob.style.transform='translate(0,0)';} };
-  stick.addEventListener('pointerup',end); stick.addEventListener('pointercancel',end);
+  stick.addEventListener('pointerup',end); stick.addEventListener('pointercancel',end); stick.addEventListener('lostpointercapture',end); Input.stickEnd=()=>{ if(sid!==null) end({pointerId:sid}); };
   function move(e){ let dx=e.clientX-cx, dy=e.clientY-cy; const m=Math.hypot(dx,dy);
     if(m>R){ dx=dx/m*R; dy=dy/m*R; }
     knob.style.transform=`translate(${dx}px,${dy}px)`;
     Input.ax=dx/R; Input.az=dy/R;
     const dead=0.18; if(Math.abs(Input.ax)<dead)Input.ax=0; if(Math.abs(Input.az)<dead)Input.az=0; }
 
-  function holdBtn(el,onDown,onUp){
-    el.addEventListener('pointerdown',e=>{e.preventDefault(); el.classList.add('pressed'); el.setPointerCapture(e.pointerId); onDown&&onDown();});
-    const up=e=>{el.classList.remove('pressed'); onUp&&onUp();};
-    el.addEventListener('pointerup',up); el.addEventListener('pointercancel',up); el.addEventListener('pointerleave',up);
-  }
-  holdBtn($('btnJump'),()=>{ Input.jumpPressed=true; Input.jump=true; haptic(12); },()=>{ Input.jump=false; });
-  holdBtn($('btnSpin'),()=>{ Input.spinPressed=true; Input.spin=true; haptic(18); },()=>{ Input.spin=false; });
-  holdBtn($('btnSlide'),()=>{ if(!Input.slide)Input.slidePressed=true; Input.slide=true; haptic(14); },()=>{ Input.slide=false; });
+  function holdBtn(el,a,buzz){ let id=null;
+    el.addEventListener('pointerdown',e=>{ e.preventDefault(); if(id!==null) return; id=e.pointerId; el.classList.add('pressed'); try{ el.setPointerCapture(e.pointerId); }catch(_){} Input.press('touch',a); haptic(buzz); });
+    const up=e=>{ if(id===null||e&&e.pointerId!==id) return; id=null; el.classList.remove('pressed'); Input.release('touch',a); };
+    for(const n of['pointerup','pointercancel','lostpointercapture']) el.addEventListener(n,up); ups.push(()=>up()); }
+  const ups=[]; holdBtn($('btnJump'),'jump',12); holdBtn($('btnSpin'),'spin',18); holdBtn($('btnSlide'),'slide',14);
+  /* the controls are being hidden: no finger can let go of them any more */
+  Input.touchOff=()=>{ ups.forEach(f=>f()); Input.stickEnd(); Input.drop('touch'); };
 }
 function haptic(ms){ try{ if(typeof navigator!=='undefined' && navigator.vibrate) navigator.vibrate(ms); }catch(e){} }
 
@@ -6308,7 +6312,7 @@ function nitroDeath(crate){
 function clearNitrosByExclaim(){
   const nitros=World.crates.filter(c=>!c.broken && c.userData && c.userData.isNitro);
   for(const n of nitros){ if(n.inner&&n.inner.material&&n.inner.material.emissive) n.inner.material.emissive.setHex(0xffffff); }
-  setTimeout(()=>{ for(const n of nitros.slice()){ if(n&&World.crates.includes(n)) removeCrate(n); } },300);
+  Game.later(300,()=>{ for(const n of nitros.slice()){ if(n&&World.crates.includes(n)) removeCrate(n); } });
 }
 function collectLetterCrate(crate){
   const p=crate.mesh.position, letter=(crate.userData&&crate.userData.letter)||'R';
@@ -10078,12 +10082,17 @@ const Game={
   togglePause(){ if(this.state==='play'){ this.state='pause'; Audio2.stopMusic(); this.showScreen('pause'); $('touch').classList.remove('active'); }
     else if(this.state==='pause'){ this.resume(); } },
   resume(){ this.state='play'; this.showScreen(null); this.refreshTouch(); Audio2.resume(); Audio2.startMusic(LEVELS[this.levelIdx].theme); },
-  refreshTouch(){ const want = S.touch || matchMedia('(pointer:coarse)').matches;
+  refreshTouch(){ const m=S.touchMode, want = m==='on' || m!=='off' && matchMedia('(pointer:coarse)').matches;
     $('touch').classList.toggle('active', want && this.state==='play'); },
 
+  /* everything that belongs to the attempt being left behind stops here. Delayed work remembers the attempt number and does nothing once it has changed */
+  attempt:0, later(ms,f){ const a=this.attempt; return setTimeout(()=>{ if(a===this.attempt) f(); },ms); },
+  endAttempt(){ this.attempt++; this.deathAnimTime=0; this.hitPause=0; this.shake=0; this.cameraMode='normal'; Input.flush(); const P=Player;
+    P.dead=false; P.inputFrozen=false; P.invuln=0; P.hurtT=0; P.jumping=false; P.spinning=false; P.spinTimer=0; P.sliding=false; P.slideTimer=0; P.celebrate=0; P.vel&&P.vel.set(0,0,0); P.squash=1;
+    if(P.group){ P.group.scale.setScalar(1); P.group.rotation.set(0,0,0); } if(P.spinDisc) P.spinDisc.visible=false; for(const fx of spinTrailPool){ fx.visible=false; fx._life=0; } },
   start(idx){ this.levelIdx=idx; this.lives=3; this.beginLevel(true); },
   // each attempt starts from a clean score and death count; lives carry over on Restart/Replay (Start and Retry reset them to 3)
-  beginLevel(flyover){ const L=LEVELS[this.levelIdx]; this.score=0; this.deaths=0; if(!(this.lives>0)) this.lives=3;
+  beginLevel(flyover){ this.endAttempt(); const L=LEVELS[this.levelIdx]; this.score=0; this.deaths=0; if(!(this.lives>0)) this.lives=3;
     if(menuDiorama) menuDiorama.group.visible=false;
     buildLevel(this.levelIdx);
     this.hp=MAXHP; this.lumens=0; this.relics=0; this.crates=0; this.time=0; this.hintShown=0;
@@ -10180,10 +10189,10 @@ const Game={
       `<div class="scoreLine" style="font-size:20px;color:var(--gold);margin-top:6px;"><span>SCORE</span><b>${final}</b></div>`;
     if(this.damageTaken===0&&!this.deaths) this.badge('Perfect Run');
     { const n=window.RR_nextOf?RR_nextOf(this.levelIdx):this.levelIdx+1; $('nextBtn').style.display=n<LEVELS.length?'inline-block':'none'; }
-    setTimeout(()=>this.showScreen('complete'),800);
+    this.later(800,()=>this.showScreen('complete'));
   },
   gameOver(){ this.state='over'; Audio2.stopMusic(); Audio2.over(); $('touch').classList.remove('active'); this.showScreen('gameover'); },
-  quit(){ this.state='menu'; Audio2.stopMusic(); World.clear(); if(Player.group)Player.setVisible(false); this.showScreen('menu'); buildLevelGrid(); },
+  quit(){ this.endAttempt(); this.state='menu'; Audio2.stopMusic(); World.clear(); if(Player.group)Player.setVisible(false); this.showScreen('menu'); buildLevelGrid(); },
 
   toast(msg){ const t=$('toast'); t.textContent=msg; t.classList.add('show'); clearTimeout(this._tt); this._tt=setTimeout(()=>t.classList.remove('show'),1400); },
   hint(msg){ const h=$('hint'); h.textContent=msg; h.classList.add('show'); clearTimeout(this._ht); this._ht=setTimeout(()=>h.classList.remove('show'),3600); },
@@ -10826,14 +10835,19 @@ function updateFlyover(dt){ FLY.t+=dt; const k=Math.min(FLY.t/FLY.dur,1), e=k*k*
   if(k>=1) endFlyover(); }
 addEventListener('keydown',()=>{ if(Game.state==='intro') endFlyover(); });
 addEventListener('pointerdown',()=>{ if(Game.state==='intro') endFlyover(); });
+{ let st=Game.state; Object.defineProperty(Game,'state',{enumerable:true,get(){ return st; },set(v){ if(v!==st){ st=v; Input.flush(); if(v!=='play') Input.touchOff&&Input.touchOff(); } }}); }
 /* ============================ MAIN LOOP ============================ */
+/* Is the 3D world on screen, and has it changed? Behind the home picture nothing shows it; while paused or after the last life it stands still, so a few frames are enough
+   and the chip can rest. Turning the phone, coming back to the page or changing the graphics asks for a fresh picture. */
+let stillN=0, stillS=''; function redraw(){ stillN=0; } addEventListener('resize',()=>{ redraw(); setTimeout(redraw,120); }); document.addEventListener('visibilitychange',redraw);
+function worldShows(){ const s=Game.state; if(window.RRMap&&RRMap.open) return true; if(s!==stillS){ stillS=s; stillN=0; } if(s!=='menu'&&s!=='pause'&&s!=='over') return true; return ++stillN<=(s==='menu'?0:6); }
 function loop(){ requestAnimationFrame(loop);
   let dt=clock?clock.getDelta():0.016; if(dt>0.05) dt=0.05;
   const realDt=dt;
   if(Game.hitPause>0){ Game.hitPause=Math.max(0,Game.hitPause-realDt); dt=0; }
   Particles.update(dt); updatePhase4Visuals(dt); updateTntLabels();
+  pollGamepad();
   if(Game.state==='play'){
-    pollGamepad();
     Game.time+=dt; Game.tickCombo(dt);
     if(Game.deathAnimTime>0){
       updateDeathAnimation(dt); updateDecos(dt); updateBackground(dt); updateCamera(dt);
@@ -10850,8 +10864,8 @@ function loop(){ requestAnimationFrame(loop);
     }
   } else if(Game.state==='intro'){ Player.updateAnim(dt); updateDecos(dt); updateBackground(dt); updateFlyover(dt); }
   else if(Game.state==='complete'){ Player.updateAnim(dt); updateDecos(dt); updateBackground(dt); updateCamera(dt); }
-  else if(Game.state==='menu'){ updateMenuDiorama(dt); }
-  if(renderer) renderer.render(scene,camera);
+  else if(Game.state==='menu'){ if(!RR44.menuWorld) updateMenuDiorama(dt); }
+  if(renderer&&worldShows()) renderer.render(scene,camera);
 }
 
 /* ============================ UI WIRING ============================ */
@@ -10910,7 +10924,7 @@ function campaignTotals(){
 }
 
 function bindToggle(id,key){ const el=$(id); el.classList.toggle('on',!!S[key]);
-  el.addEventListener('click',()=>{ S[key]=!S[key]; el.classList.toggle('on',S[key]); persist(); Audio2.apply(); if(key==='touch') Game.refreshTouch(); }); }
+  el.addEventListener('click',()=>{ S[key]=!S[key]; el.classList.toggle('on',S[key]); persist(); Audio2.apply(); }); }
 
 function enableLevelSelectHardScroll(){
   const grid=$('levelGrid'), levels=$('levels');
@@ -10989,8 +11003,8 @@ function wireUI(){
   // settings widgets
   const vol=$('volMaster'); vol.value=Math.round(S.volume*100);
   vol.addEventListener('input',()=>{ S.volume=vol.value/100; Audio2.apply(); persist(); });
-  bindToggle('tgMusic','music'); bindToggle('tgSfx','sfx'); bindToggle('tgShake','shake'); bindToggle('tgTouch','touch');
-  const q=$('quality'); q.value=S.gfx||'auto'; q.addEventListener('change',()=>{ S.gfx=q.value; GFX.resolve(); applyQuality(); persist(); });
+  bindToggle('tgMusic','music'); bindToggle('tgSfx','sfx'); bindToggle('tgShake','shake'); { const m=$('touchMode'); m.value=S.touchMode; m.addEventListener('change',()=>{ S.touchMode=m.value; S.touch=m.value==='on'; persist(); Game.refreshTouch(); }); }
+  const q=$('quality'); q.value=S.gfx||'auto'; q.addEventListener('change',()=>{ S.gfx=q.value; GFX.resolve(); applyQuality(); persist(); redraw(); });
 }
 
 /* ============================ BOOT ============================ */
@@ -16701,7 +16715,7 @@ ARENAS.croaker={ build(L){ arenaBase({theme:'marsh',noFloor:true,inner:r=>-1.6,h
         if(b.hitCD<=0&&((d<1.4&&P0.vel.y<0&&!P0.grounded)||(P0.spinning&&d<1.6))){ P0.vel.y=12; this.hit(); return; } } if(b.st<=0){ b.state='retract'; b.st=.3; } }
     else if(S==='retract'&&b.st<=0){ u.tongue.visible=false; b.state='idle'; b.st=ph===3?.9:1.4; } }
   else if(S==='flopW'){ b.pos.y=lerp(b.pos.y,-1.2,dt*8); if(b.st<=0){ b.state='flop'; b.st=1.0; sfx('hiss'); } }
-  else if(S==='flop'){ const k=1-b.st; b.pos.y=-.6+Math.sin(Math.min(1,k)*Math.PI)*8; if(b.st<=0){ b.pos.y=-.6; sfx('boom'); Game.camShake(.9); shock(b.pos.x,b.pos.z,8,ARENA.R,0x7affb0,.9); if(ph===3) setTimeout(()=>{ if(!ARENA.boss.dead) shock(ARENA.boss.pos.x,ARENA.boss.pos.z,8,ARENA.R,0x7affb0,.9); },550); b.state='idle'; b.st=1.4; } }
+  else if(S==='flop'){ const k=1-b.st; b.pos.y=-.6+Math.sin(Math.min(1,k)*Math.PI)*8; if(b.st<=0){ b.pos.y=-.6; sfx('boom'); Game.camShake(.9); shock(b.pos.x,b.pos.z,8,ARENA.R,0x7affb0,.9); if(ph===3) Game.later(550,()=>{ if(ARENA.boss&&!ARENA.boss.dead) shock(ARENA.boss.pos.x,ARENA.boss.pos.z,8,ARENA.R,0x7affb0,.9); }); b.state='idle'; b.st=1.4; } }
   BCOM.contact(b,3.6,4); },
  hit(){ const b=ARENA.boss; b.mesh.userData.tongue.visible=false; BCOM.hit(b,this,['Phase 2 — the flood!','Phase 3 — the feast!']); if(!b.dead){ b.state='idle'; b.st=1.2; if(b.hp===4||b.hp===2){ for(let i=0;i<2;i++){ const p=ARENA.pads[1+Math.floor(Math.random()*(ARENA.pads.length-1))]; const e=makeEnemy({type:'boar',x:p.x,d:-p.z,y:.8,range:1,rr45slot:'walk'}); b.adds.push(e); } } if(b.hp===2) bkFlames(40,0x7affb0,0x3aff8a,ARENA.R+2,ARENA.R+8,ARENA.c.z); } },
  die(){ BCOM.die(ARENA.boss,'CROAKER KING',0x3aaa6a,0x7affb0,'The bog is flooding — RUN!'); },
