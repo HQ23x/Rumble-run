@@ -4221,7 +4221,7 @@ THREE.DefaultLoadingManager.setURLModifier(u=>(/^(\.\/)?assets\//.test(u)&&u.ind
 <script src="pace.js?v=2"></script>
 <script src="ambient.js?v=2"></script>
 <script src="vendor/meshopt_simplifier.js"></script>
-<script src="stream.js?v=5"></script>
+<script src="stream.js?v=6"></script>
 <script>
 /* three.js r128 post-processing (MIT, three.js authors) */
 if(window.THREE){
@@ -13536,9 +13536,9 @@ RR.ROSTER=ROSTER;
   const SRC={}, FIT={}, MODELS_ORIG=Object.assign({},MODELS);
   const loader=THREE.GLTFLoader? new THREE.GLTFLoader() : null;
   const READY=['boar','beetle','puffmoth','drone','sentinel','clay','scarab','frog','bat','crab','jelly','slug','owl','penguin','wisp','boltbot','buzzdrone','sheep','soldier','knight','kite','gearcopter'];   // models generated so far; add names as their GLBs land
-  if(loader) READY.forEach(n=>loader.load('assets/models/enemies/'+(n==='boar'?'boar2':n)+'.glb', g=>{ const m=g.scene;
+  const still=n=>loader.load('assets/models/enemies/'+(n==='boar'?'boar2':n)+'.glb', g=>{ const m=g.scene;   // the still model: only fetched when the animated one cannot be loaded
     m.traverse(o=>{ if(o.isMesh){ o.castShadow=true; o.userData.rr47out=true; /* RR47's inverted-hull outline misaligns on these meshes */ const mt=o.material; if(mt){ mt.metalness=0; mt.roughness=Math.max(.55,mt.roughness||0); } } });
-    SRC[n]=m; }, undefined, ()=>{}));
+    SRC[n]=m; }, undefined, ()=>{});
 
   // PER-ENEMY MOTION: the TRELLIS models are single still meshes, so their parts are moved in the vertex
   // shader by region (wings = far left/right, legs = low band, bell = top...). Bounds come from each mesh.
@@ -13574,7 +13574,7 @@ RR.ROSTER=ROSTER;
   // beetle/crab/frog rigs come from tools/blender/rig_enemies.py (same clip names as the boar)
   if(loader) ['boar','beetle','crab','frog','owl','penguin','wisp','sentinel','clay','slug','bat','scarab','puffmoth','drone','jelly','boltbot','buzzdrone','sheep','soldier','knight','kite','gearcopter'].forEach(rn=>loader.load('assets/models/enemies/'+(rn==='boar'?'boar2':rn)+'_rig.glb', g=>{ const m=g.scene; m.traverse(o=>{ if(o.isMesh){ if(!o.material||/Icosphere/i.test(o.name)) o.visible=false; o.castShadow=true; o.frustumCulled=false; o.userData.rr47out=true; const mt=o.material; if(mt){ mt.metalness=0; mt.roughness=Math.max(.55,mt.roughness||0); } } });
     m.updateMatrixWorld(true); const b=new THREE.Box3(); m.traverse(o=>{ if(o.isMesh&&o.visible) b.expandByObject(o); }); const h=b.max.y-b.min.y;
-    RIG[rn]={scene:m, clips:g.animations, h, y:b.min.y, cx:(b.min.x+b.max.x)/2, cz:(b.min.z+b.max.z)/2}; }, undefined, ()=>{}));
+    SRC[rn]=m; RIG[rn]={scene:m, clips:g.animations, h, y:b.min.y, cx:(b.min.x+b.max.x)/2, cz:(b.min.z+b.max.z)/2}; }, undefined, ()=>{ if(READY.includes(rn)) still(rn); }));
   function rigBody(n,u){ const R=RIG[n]; const wrap=new THREE.Group(), inner=skClone(R.scene); inner.scale.setScalar(1/R.h); inner.position.set(-R.cx/R.h,-R.y/R.h,-R.cz/R.h); wrap.add(inner);
     inner.traverse(o=>{
       if(!o.isMesh)return;
@@ -18718,7 +18718,7 @@ ${bump?`if(vViewPosition.z<34.){ vec3 w=lvD(abs(vLvN)); float e=.035;
   const _bl=buildLevel; buildLevel=function(idx){ try{ setMood(null); }catch(_){} cur=null; RR63.belts=[]; RR63.cleared=0;
     const r=_bl.apply(this,arguments); try{ dress(); }catch(e){ console.warn('[RR63]',e); } setTimeout(()=>{ try{ dress(); }catch(_){} },600);
     ART.on=false; const tok=++artTok;
-    try{ const L=LEVELS[idx]; if(idx!==0&&L&&!L.delta&&!L.graybox&&!L.arena&&!L.boss&&/^[1-8]-[1-3]$/.test(L.name.slice(0,3))&&!RR63.noArt) artLoad(L.name.slice(0,3),(sc,man)=>{ if(sc&&tok===artTok) try{ artApply(sc,man); }catch(e){ console.warn('[RR63] art',e); } }); }catch(_){}
+    try{ const L=LEVELS[idx]; if(idx!==0&&L&&!L.delta&&!L.graybox&&!L.arena&&!L.boss&&/^[1-8]-[1-3]$/.test(L.name.slice(0,3))&&!RR63.noArt&&!(window.RRGarden&&!RRGarden.err)) artLoad(L.name.slice(0,3),(sc,man)=>{ if(sc&&tok===artTok) try{ artApply(sc,man); }catch(e){ console.warn('[RR63] art',e); } }); }catch(_){}
     try{ const L=LEVELS[idx]; pending=(L&&!L.arena&&!L.boss&&MOOD[L.name.slice(0,3)])||null; }catch(_){ pending=null; } return r; };
   let gt=0; const _uc=updateCamera; updateCamera=function(dt){ const r=_uc.apply(this,arguments); gt+=dt||0; try{ const B=window.RR44&&RR44.POST&&RR44.POST.bloom; if(B){ if(!B.rr63b) B.rr63b=[B.strength,B.threshold]; const th=theme(), bright=th==='frost'||th==='sky'; /* snow and cloud whites sit above the bloom threshold and washed the whole screen out */ B.strength=bright?B.rr63b[0]*.55:B.rr63b[0]; B.threshold=bright?Math.max(B.rr63b[1],.96):B.rr63b[1]; } }catch(_){} if(RR63.belts.length&&dt) RR63.belts.forEach(b=>{ b.t.offset.y-=dt*b.spd/2.4; b.rolls.forEach(c=>c.rotation.x+=dt*b.spd/.3); }); if(gt>.5){ gt=0; try{ groundEnemies(); }catch(_){} }
     if(Game.state==='play'){ try{ if(pending){ cur=pending; pending=null; saved=null; setMood(cur); sig=moodSig(); } else if(cur&&gt===0&&moodSig()!==sig){ setMood(cur); sig=moodSig(); } }catch(_){} }
@@ -20476,7 +20476,7 @@ body.rr64 #menu .r64mini svg{width:56%;height:56%}
 <script src="paper.js?v=6"></script>
 <script src="notes.js?v=1"></script>
 <script src="kits.js?v=4"></script>
-<script src="garden.js?v=11"></script>
+<script src="garden.js?v=12"></script>
 <script>if(/[?&]fps/.test(location.search)) document.write('<script src="diag.js?v=1"><\/script>');</script>
 </body>
 </html>
