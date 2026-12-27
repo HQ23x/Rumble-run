@@ -57,4 +57,5 @@ function land(){ const P=Player; if(!P.grounded){ air=true; vy=Math.min(vy,P.vel
 const _bl=buildLevel; buildLevel=function(i){ const r=_bl.apply(this,arguments); try{ theme=(window.RR44&&RR44.ENV&&RR44.ENV.theme)||(LEVELS[i]||{}).theme||'jungle'; reset(); const c=LEAF[theme], on=c&&S.quality!=='low'; if(on){ lu.a.value.copy(lin(c[0])); lu.b.value.copy(lin(c[1])); if(leaves().parent!==scene) scene.add(lv); } if(lv) lv.visible=!!on; }catch(e){ fail(e); } return r; };
 const _uc=updateCamera; updateCamera=function(dt){ const r=_uc.apply(this,arguments); try{ const d=Math.min(.05,dt||0); t+=d; uP.value.copy(Player.pos); lu.cam.value.copy(camera.position); lu.t.value=t; lu.px.value=renderer.getPixelRatio()*innerHeight/390; grass(); bitsTick(d); land(); if(Game.state==='play') flock(d); }catch(e){ fail(e); } return r; };
 L.w=w; L.flocks=()=>flocks;
+L.warm=()=>{ const im=plankMesh(); if(im.parent!==scene) scene.add(im); im.visible=false; if(birds()&&bm[0].parent!==scene){ bm.forEach(q=>scene.add(q)); reset(); } };   /* made ahead, while the loading card is up */
 })();
