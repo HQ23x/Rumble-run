@@ -23,6 +23,7 @@ if(location.protocol==='file:'){
 <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
 <link rel="manifest" href="manifest.json">
 <title>RUMBLE RUN — The Lumen Trail</title>
+<meta name="rr-build" content="live, from test 34 79fb923f9f">
 <style>
   :root{
     --gold:#ffce4b; --gold-deep:#e89b1c; --teal:#3fd6c0; --teal-deep:#127e74;
@@ -461,7 +462,7 @@ if(location.protocol==='file:'){
     <div class="setting"><label>Touch Controls</label><select id="touchMode" class="btn small ghost" style="padding:8px;"><option value="auto" selected>Auto</option><option value="on">Always on</option><option value="off">Always off</option></select></div>
     <div class="setting"><label>Graphics Quality</label>
       <select id="quality" class="btn small ghost" style="padding:8px;">
-        <option value="auto" selected>Auto</option><option value="low">Low</option><option value="med">Medium</option><option value="high">High</option><option value="ultra">Ultra</option>
+        <option value="auto" selected>Auto (adjusts itself)</option><option value="low">Low</option><option value="med">Medium</option><option value="high">High</option><option value="ultra">Ultra</option>
       </select>
     </div>
     <div class="row" style="margin-top:18px;"><button class="btn small" id="settingsBack">‹ Back</button></div>
@@ -4221,7 +4222,7 @@ THREE.DefaultLoadingManager.setURLModifier(u=>(/^(\.\/)?assets\//.test(u)&&u.ind
 <script src="live/pace.js?v=2"></script>
 <script src="live/ambient.js?v=2"></script>
 <script src="vendor/meshopt_simplifier.js"></script>
-<script src="live/stream.js?v=9"></script>
+<script src="live/stream.js?v=13"></script>
 <script>
 /* three.js r128 post-processing (MIT, three.js authors) */
 if(window.THREE){
@@ -16031,7 +16032,7 @@ function terrainLevel(){ const cfg=TERRAIN.levels[CUR.key]; if(!cfg) return fals
       else if(D2==='city'){ if(r<(far?.7:.4)&&u>3.5) building(x,h,z,sc); else if(r<.5&&!far){ ex.c.push([x,h+1.6,z,.08,3.2,.08,0x2a2a32]); ex.em.push([x,h+3.3,z,.3,.3,.3,0xffd88a]); } }
     } } });
   // jungle path edges: grass, flowers, clover, mushrooms and pebbles hugging both sides of every path span
-  if(D2==='jungle'&&NKIT.ready){ const lowQ=(typeof S!=='undefined'&&S&&S.quality==='low')||(window.save&&save.settings&&save.settings.quality==='low');
+  if(D2==='jungle'&&NKIT.ready){ const lowQ=(typeof S!=='undefined'&&S&&S.quality==='low')||(save.settings&&save.settings.quality==='low');
     const GR=['Grass_Common_Short','Grass_Common_Short','Grass_Common_Tall','Grass_Wispy_Tall','Clover_1'], FL=['Flower_3_Group','Flower_4_Group'];
     rows.forEach((row,j)=>{ if(row.gap||j%(lowQ?3:2)) return; const {d,ri}=row;
       ri.spans.forEach(sp=>{ for(const side of[-1,1]){ const xe=side<0?sp[0]:sp[1];
@@ -18894,7 +18895,7 @@ body.rr64 #btnJump.pressed{box-shadow:0 1px 0 #a8580c,0 0 0 6px rgba(255,214,90,
   const click=id=>{ const b=$(id); if(b) b.click(); };
   const layer=(screenId,cls)=>{ const s=$(screenId); if(!s) return null; let L=s.querySelector(':scope > .r64'); if(!L){ L=el('div','r64 '+cls); s.appendChild(L); } s.classList.add('r64on'); return L; };
   const keyOf=L=>L.name.slice(0,3);
-  const bestOf=i=>(window.save&&save.best&&save.best['L'+i])||null;
+  const bestOf=i=>(save.best&&save.best['L'+i])||null;   /* the one save in memory, read when asked (a top-level let is not on window) */
   const starsHTML=n=>[0,1,2].map(k=>ICON.star.replace('<svg','<svg class="'+(k<n?'on':'')+'"')).join('');
 
   /* ---------- HOME ---------- */
@@ -18943,7 +18944,9 @@ body.rr64 #btnJump.pressed{box-shadow:0 1px 0 #a8580c,0 0 0 6px rgba(255,214,90,
       c.onclick=()=>{ try{ Audio2.init(); }catch(_){} $('levels').classList.add('hidden'); Game.start(i); };
       c.addEventListener('pointerenter',()=>{ cards.querySelectorAll('.sel').forEach(x=>x.classList.remove('sel')); c.classList.add('sel'); });
       cards.appendChild(c); });
-    const sel=cards.querySelector('.sel')||cards.firstChild; if(sel){ sel.classList.add('sel'); sel.scrollIntoView({inline:'center',block:'nearest'}); } }
+    const sel=cards.querySelector('.sel')||cards.firstChild; if(sel){ sel.classList.add('sel'); sel.scrollIntoView({inline:'center',block:'nearest'}); }
+    /* a soft fade on the side where more cards are waiting */
+    const edge=()=>{ const m=cards.scrollWidth-cards.clientWidth; cards.classList.toggle('moreL',cards.scrollLeft>6); cards.classList.toggle('moreR',cards.scrollLeft<m-6); }; if(!cards.dataset.edge){ cards.dataset.edge=1; cards.addEventListener('scroll',edge,{passive:true}); addEventListener('resize',edge); } edge(); requestAnimationFrame(edge); }
   R64.buildStages=buildStages;
 
   /* ---------- PAUSE ---------- */
@@ -20293,7 +20296,7 @@ new T.GLTFLoader().load('assets/atlas/Trail.glb',({scene:art})=>{
 .r64home .r64sub{font-size:min(3.6vh,2.44vw,21px)}
 body.rr64 .r64stages{background:linear-gradient(#0c0d2bcc,#25214b87 40%,#10112cef),var(--vista) center/cover}
 .r64world .name,.r64world .arrow,.r64panel{background:linear-gradient(#203759f5,#171831fa);border:2px solid #8adcd5;color:#fff3db}
-.r64world .name small{color:#ffe28a;opacity:1}
+.r64world .name small{color:#ffe9a8;opacity:1;font-size:clamp(12px,3.9vh,15px);font-weight:700;letter-spacing:.02em}
 .r64card{border:3px solid #a6e8e5;background:#122441;color:#fffcf1;box-shadow:0 5px 0 #0b1127,0 10px 16px #0b112788}
 .r64card .img{box-shadow:inset 0 -30px 23px -15px #122441}
 .r64card .txt{background:linear-gradient(#122441,#131632);border-radius:0 0 12px 12px}
@@ -20365,6 +20368,9 @@ body.rr64 .r64home .minis{margin:0;gap:10px}
 body.rr64 .r64home .r64mini{flex:1;flex-direction:row;justify-content:center;min-height:44px;border:1px solid #b5d5e85c;border-radius:12px;background:#18283edb;gap:8px}
 body.rr64 .r64home .r64mini svg{width:22px;height:22px}
 body.rr64 .r64cards{justify-content:safe center;gap:14px;padding:9px 9px 12px;touch-action:pan-x;overscroll-behavior-x:contain}
+body.rr64 .r64cards.moreR{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 44px),rgba(0,0,0,.25));mask-image:linear-gradient(90deg,#000 calc(100% - 44px),rgba(0,0,0,.25))}
+body.rr64 .r64cards.moreL{-webkit-mask-image:linear-gradient(270deg,#000 calc(100% - 44px),rgba(0,0,0,.25));mask-image:linear-gradient(270deg,#000 calc(100% - 44px),rgba(0,0,0,.25))}
+body.rr64 .r64cards.moreL.moreR{-webkit-mask-image:linear-gradient(90deg,rgba(0,0,0,.25),#000 44px,#000 calc(100% - 44px),rgba(0,0,0,.25));mask-image:linear-gradient(90deg,rgba(0,0,0,.25),#000 44px,#000 calc(100% - 44px),rgba(0,0,0,.25))}
 body.rr64 .r64card{width:clamp(126px,23vw,260px);border-radius:14px;border-width:2px;scroll-snap-align:center}
 body.rr64 .r64card .img{border-radius:11px 11px 0 0;background-position:center}
 body.rr64 .r64card .txt{padding:8px 6px}
@@ -20449,16 +20455,16 @@ body.rr64 #menu .r64mini svg{width:56%;height:56%}
 <script src="live/maplife.js?v=2"></script>
 <script src="live/hero.js?v=4"></script>
 <script src="live/moments.js?v=4"></script>
-<script src="live/life.js?v=4"></script>
+<script src="live/life.js?v=5"></script>
 <script src="live/chunks.js?v=3"></script>
 <script src="live/lod.js?v=6"></script>
-<script src="live/gfx.js?v=12"></script>
+<script src="live/gfx.js?v=15"></script>
 <script src="live/clean.js?v=3"></script>
-<script src="live/foes.js?v=2"></script>
+<script src="live/foes.js?v=3"></script>
 <script src="live/paper.js?v=6"></script>
 <script src="live/notes.js?v=1"></script>
 <script src="live/kits.js?v=5"></script>
 <script src="live/garden.js?v=22"></script>
-<script>if(/[?&](fps|bench)/.test(location.search)) document.write('<script src="live/diag.js?v=4"><\/script>');</script>
+<script>if(/[?&](fps|bench)/.test(location.search)) document.write('<script src="live/diag.js?v=5"><\/script>');</script>
 </body>
 </html>
