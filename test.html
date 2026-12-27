@@ -458,10 +458,10 @@ if(location.protocol==='file:'){
     <div class="setting"><label>Music</label><div class="toggle on" id="tgMusic"></div></div>
     <div class="setting"><label>Sound FX</label><div class="toggle on" id="tgSfx"></div></div>
     <div class="setting"><label>Camera Shake</label><div class="toggle on" id="tgShake"></div></div>
-    <div class="setting"><label>Touch Controls</label><select id="touchMode" class="btn small ghost" style="padding:8px;"><option value="auto" selected>Auto (on phones and tablets)</option><option value="on">Always on</option><option value="off">Always off</option></select></div>
+    <div class="setting"><label>Touch Controls</label><select id="touchMode" class="btn small ghost" style="padding:8px;"><option value="auto" selected>Auto</option><option value="on">Always on</option><option value="off">Always off</option></select></div>
     <div class="setting"><label>Graphics Quality</label>
       <select id="quality" class="btn small ghost" style="padding:8px;">
-        <option value="auto" selected>Auto (detect phone / PC)</option><option value="low">Low</option><option value="med">Medium</option><option value="high">High</option><option value="ultra">Ultra</option>
+        <option value="auto" selected>Auto</option><option value="low">Low</option><option value="med">Medium</option><option value="high">High</option><option value="ultra">Ultra</option>
       </select>
     </div>
     <div class="row" style="margin-top:18px;"><button class="btn small" id="settingsBack">‹ Back</button></div>
@@ -472,15 +472,15 @@ if(location.protocol==='file:'){
 <div class="screen scanlines vignette hidden" id="how">
   <div class="panel" style="text-align:left;">
     <h2>How to Play</h2>
-    <p style="opacity:.85; line-height:1.6;">Run forward down the trail, smash crates, grab Lumens, and reach the totem at the end. Camera always stays behind Rumble.</p>
+    <p style="opacity:.85; line-height:1.6;">Run forward down the trail, smash crates, grab apples, and reach the totem at the end. Camera always stays behind Rumble.</p>
     <div class="keys">
-      <b style="color:var(--teal);">Keyboard</b><br>
+      <div style="break-inside:avoid;-webkit-column-break-inside:avoid;margin-bottom:.7em"><b style="color:var(--teal);">Keyboard</b><br>
       Move <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / <kbd>←↑↓→</kbd><br>
       Jump <kbd>Space</kbd> &nbsp; Spin attack <kbd>X</kbd>/<kbd>Shift</kbd><br>
-      Slide <kbd>Ctrl</kbd>/<kbd>C</kbd> &nbsp; Pause <kbd>Esc</kbd><br><br>
-      <b style="color:var(--teal);">Touch</b><br>
-      Left stick to move · big buttons to Jump / Spin / Slide.<br><br>
-      <b style="color:var(--gold);">Tips</b> — Spin smashes reinforced & metal crates. Jump on most enemies, but <b>Spin</b> the spiky ones. Don't spin the red Sparkboxes — jump them instead!
+      Slide <kbd>Ctrl</kbd>/<kbd>C</kbd> &nbsp; Pause <kbd>Esc</kbd></div>
+      <div style="break-inside:avoid;-webkit-column-break-inside:avoid;margin-bottom:.7em"><b style="color:var(--teal);">Touch</b><br>
+      Left stick to move · big buttons to Jump / Spin / Slide.</div>
+      <div style="break-inside:avoid;-webkit-column-break-inside:avoid;margin-bottom:.7em"><b style="color:var(--gold);">Tips</b> — Spin smashes reinforced & metal crates. Jump on most enemies, but <b>Spin</b> the spiky ones. Don't spin the red Sparkboxes — jump them instead!</div>
     </div>
     <div class="row" style="margin-top:18px;"><button class="btn small" id="howBack">‹ Back</button></div>
   </div>
@@ -10194,7 +10194,7 @@ const Game={
     $('completePanel').innerHTML=
       `<div class="big">${isFinal?'VICTORY! ':''}${'★'.repeat(stars)}${'☆'.repeat(3-stars)}</div>`+
       line('Level',LEVELS[this.levelIdx].name)+ goalHTML+ (GL&&this.nextGoal?line('Next goal',this.nextGoal.label):'')+
-      line('Lumens',`${this.lumens} / ${this.totalLumens}`)+ (eligCrates?line('Crates Smashed',`${smashed} / ${eligCrates}`):'')+
+      line('Apples',`${this.lumens} / ${this.totalLumens}`)+ (eligCrates?line('Crates Smashed',`${smashed} / ${eligCrates}`):'')+
       ((this.totalRelics||0)>0?line('Golden Apple',this.relics>0?'Found':'Missing'):'')+ line('Max Combo','x'+this.maxCombo)+ line('Damage Taken',this.damageTaken)+
       ((newBestScore||newBestStars)?line('Record','New Best!'):'')+
       (isFinal?line('Campaign Stars',`${ctot.stars} / ${ctot.maxStars}`)+(ctot.maxRelics?line('Golden Apples',`${ctot.relics} / ${ctot.maxRelics}`):'')+line('Campaign',ctot.pct+'%'):'')+
@@ -18782,7 +18782,7 @@ body.rr64 :is(#menu,#levels,#pause,#complete,#gameover).r64on::before, body.rr64
 .r64b:active,.r64b.down{transform:translateY(3px) scale(.98);box-shadow:0 1px 0 #12081a,0 3px 8px rgba(0,0,0,.3);}
 .r64b.gold{background:linear-gradient(#ffe169,#ffc83a 45%,#f39a1e);color:#2a1530;border-color:#fff5c8;box-shadow:0 5px 0 #a8580c,0 10px 22px rgba(0,0,0,.35);text-shadow:0 1px 0 rgba(255,255,255,.5);}
 .r64b.gold:active,.r64b.gold.down{box-shadow:0 1px 0 #a8580c,0 3px 8px rgba(0,0,0,.3);}
-.r64b.plain{background:none;border:none;box-shadow:none;padding:.35em .6em;font-size:clamp(13px,2vw,16px);}
+.r64b.plain{background:none;border:none;box-shadow:none;padding:.35em .6em;min-height:40px;font-size:clamp(13px,2vw,16px);}
 .r64b.plain:active{transform:scale(.96);}
 .r64title{font-family:var(--fd)!important;letter-spacing:.03em;text-transform:uppercase;display:flex;align-items:center;gap:.6em;justify-content:center;}
 .r64title::before,.r64title::after{content:"";height:3px;width:1.4em;background:var(--teal);border-radius:3px;}
@@ -18902,6 +18902,10 @@ body.rr64 #btnJump{width:clamp(88px,27vh,112px)!important;height:clamp(88px,27vh
 body.rr64 #btnJump em{font-size:clamp(12px,3.4vh,16px);}
 body.rr64 #btnSpin{width:clamp(64px,19vh,80px)!important;height:clamp(64px,19vh,80px)!important;right:calc(var(--sr) + clamp(110px,33vh,140px))!important;bottom:calc(var(--sb) + clamp(10px,3vh,18px))!important;}
 body.rr64 #btnSlide{width:clamp(64px,19vh,80px)!important;height:clamp(64px,19vh,80px)!important;right:calc(var(--sr) + clamp(20px,4vh,34px))!important;bottom:calc(var(--sb) + clamp(6px,2vh,12px))!important;}
+@media (min-height:600px) and (pointer:coarse){   /* tablets: the same layout, sized for a bigger screen held at its edges */
+body.rr64 #stick{width:196px!important;height:196px!important;bottom:calc(var(--sb) + 44px)!important;}
+body.rr64 #btnJump{width:146px!important;height:146px!important;bottom:calc(var(--sb) + 136px)!important;} body.rr64 #btnJump em{font-size:20px;}
+body.rr64 #btnSpin,body.rr64 #btnSlide{width:104px!important;height:104px!important;} body.rr64 #btnSpin{right:calc(var(--sr) + 178px)!important;bottom:calc(var(--sb) + 36px)!important;} body.rr64 #btnSlide{bottom:calc(var(--sb) + 20px)!important;} body.rr64 #btnSpin em,body.rr64 #btnSlide em{font-size:16px;} }
 body.rr64 .padbtn.pressed{transform:translateY(4px) scale(.93)!important;filter:brightness(1.18)!important;box-shadow:0 1px 0 rgba(10,4,14,.75),0 0 0 5px rgba(127,227,207,.55)!important;}
 body.rr64 #btnJump.pressed{box-shadow:0 1px 0 #a8580c,0 0 0 6px rgba(255,214,90,.6)!important;}
 `;
@@ -20463,7 +20467,7 @@ body.rr64 #menu .r64mini svg{width:56%;height:56%}
 <script src="look.js?v=9"></script>
 <script src="ground.js?v=6"></script>
 <script src="wild.js?v=5"></script>
-<script src="map.js?v=3"></script>
+<script src="map.js?v=4"></script>
 <script src="maplife.js?v=2"></script>
 <script src="hero.js?v=4"></script>
 <script src="moments.js?v=3"></script>
