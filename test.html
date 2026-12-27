@@ -5586,15 +5586,20 @@ function pmat(color,opts={}){ return new THREE.MeshPhongMaterial(Object.assign({
 
 /* ============================ PARTICLES ============================ */
 const Particles={ pool:[], group:null,
-  init(){ this.group=new THREE.Group(); scene.add(this.group);
+  /* 120 particles, one draw call: each pool entry is plain numbers, copied into one cloud of points that picks its picture from the atlas */
+  init(){ const n=120; this.group=new THREE.Group(); scene.add(this.group); this.frames=[0,1,2,3,4,5,6,7];
     // 4x2 atlas: 0 puff, 1 spark, 2 chunk, 3 chip, 4 leaf, 5 flake, 6 drop, 7 ring
-    const base=new THREE.TextureLoader().load('assets/fx/fx_atlas.png?v='+(window.ASSET_VER||'')); this.frames=[];
-    for(let i=0;i<8;i++){ const t=base.clone(); t.repeat.set(.25,.5); t.offset.set((i%4)*.25,i<4?.5:0); t.needsUpdate=true; this.frames.push(t); }
-    base.onUpdate=null; const fr=this.frames; base.image=base.image; new THREE.ImageLoader().load('assets/fx/fx_atlas.png?v='+(window.ASSET_VER||''),img=>{ fr.forEach(t=>{ t.image=img; t.needsUpdate=true; }); });
-    for(let i=0;i<120;i++){ const m=new THREE.Sprite(new THREE.SpriteMaterial({map:fr[2],transparent:true,depthWrite:false}));
-      m.material.userData.rr44=true; m.visible=false; m.userData={life:0}; this.group.add(m); this.pool.push(m);} },
+    const tex=new THREE.TextureLoader().load('assets/fx/fx_atlas.png?v='+(window.ASSET_VER||'')), g=new THREE.BufferGeometry(), at=(k,c)=>{ const a=new THREE.BufferAttribute(new Float32Array(n*c),c); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(k,a); return a; };
+    this.buf={p:at('position',3),c:at('aC',4),k:at('aK',4)}; g.setDrawRange(0,0); const bend=RR44.x45.bend;
+    const make=()=>new THREE.ShaderMaterial({name:'Particles',transparent:true,depthWrite:false,blending:THREE.CustomBlending,blendSrc:THREE.OneFactor,blendDst:THREE.OneMinusSrcAlphaFactor,
+      uniforms:{t:{value:tex},s:{value:300},uRRB:bend.u,uRRC:bend.cu,uRRT:bend.tx},
+      vertexShader:(RR44.x45.bend.glsl||'vec3 rrWarp(vec3 p){return p;}')+'attribute vec4 aC,aK; varying vec4 vC; varying vec3 vK; uniform float s; void main(){ vC=aC; vK=vec3(aK.y,aK.z,aK.w); vec4 v=viewMatrix*vec4(rrWarp((modelMatrix*vec4(position,1.)).xyz),1.); gl_Position=projectionMatrix*v; gl_PointSize=clamp(aK.x*s/max(.3,-v.z),1.,240.); }',
+      fragmentShader:'varying vec4 vC; varying vec3 vK; uniform sampler2D t; void main(){ vec2 q=gl_PointCoord-.5; float c=cos(vK.y),z=sin(vK.y); q=mat2(c,z,-z,c)*q; if(max(abs(q.x),abs(q.y))>.49) discard; q.y=-q.y; vec4 a=texture2D(t,vec2((mod(vK.x,4.)+q.x+.5)*.25,(vK.x<4.?.5:0.)+(q.y+.5)*.5)); float o=a.a*vC.a; if(o<.02) discard; vec3 l=pow(a.rgb,vec3(2.2))*vC.rgb*2.1; gl_FragColor=vec4(l,1.); \n#include <tonemapping_fragment>\n#include <encodings_fragment>\n gl_FragColor=vec4(gl_FragColor.rgb*o,o*(1.-vK.z)); }'});
+    this.cloud=new THREE.Points(g,make()); this.cloud.name='Particles'; this.cloud.frustumCulled=false; this.cloud.renderOrder=6; Object.assign(this.cloud.userData,{rr44:true,rr45:true,rrNoLod:true}); this.group.add(this.cloud);
+    for(let i=0;i<n;i++) this.pool.push({visible:false,position:new THREE.Vector3(),scale:new THREE.Vector3(1,1,1),userData:{life:0},material:{color:new THREE.Color(),opacity:1,rotation:0,map:2,blending:THREE.NormalBlending}}); },
+  _draw(){ const B=this.buf; if(!B) return; let i=0; for(const m of this.pool){ if(!m.visible) continue; const p=m.position, M=m.material, c=M.color; B.p.setXYZ(i,p.x,p.y,p.z); B.c.setXYZW(i,c.r,c.g,c.b,M.opacity); B.k.setXYZW(i,m.scale.x,M.map,M.rotation,M.blending===THREE.AdditiveBlending?1:0); i++; } const c=this.cloud; c.visible=i>0; c.geometry.setDrawRange(0,i); if(i){ B.p.needsUpdate=B.c.needsUpdate=B.k.needsUpdate=true; c.material.uniforms.s.value=renderer.getPixelRatio()*innerHeight/(2*Math.tan(camera.fov*Math.PI/360)); } },
   _look(m,color,grav,size){ const f=grav>-7?(size>.3?0:1):(color===0xffffff||color>=0xe0e0e0&&(color&0xff)>0xe0?5:[2,2,3,4][Math.floor(Math.random()*4)]);
-    m.material.map=this.frames[f]; m.material.color.setHex(color).multiplyScalar(1.9); m.material.rotation=Math.random()*6.283; m.material.blending=f===1?THREE.AdditiveBlending:THREE.NormalBlending; m.material.alphaTest=f===0?.02:.4; m.material.needsUpdate=true; m.userData.fr=f; },
+    m.material.map=this.frames[f]; m.material.color.setHex(color).multiplyScalar(1.9); m.material.rotation=Math.random()*6.283; m.material.blending=f===1?THREE.AdditiveBlending:THREE.NormalBlending; m.material.opacity=1; m.userData.fr=f; },
   spawn(x,y,z,color,count,opts={}){ const spd=opts.spd||6, size=opts.size||0.22, grav=opts.grav??-16, life=opts.life||0.7;
     let made=0; for(const m of this.pool){ if(m.visible) continue;
       m.visible=true; m.position.set(x,y,z); const s=size*rand(0.6,1.3); m.scale.set(s,s,s);
@@ -5611,7 +5616,7 @@ const Particles={ pool:[], group:null,
       u.vy+=u.grav*dt; m.position.x+=u.vx*dt; m.position.y+=u.vy*dt; m.position.z+=u.vz*dt;
       if(m.position.y<0.05){ m.position.y=0.05; u.vy*=-0.4; u.vx*=0.7; u.vz*=0.7; }
       m.material.rotation+=u.rx*dt*.4; const k=clamp(u.life/u.max,0,1);
-      if(u.fr===0){ m.scale.setScalar(m.scale.x*(1+dt*1.6)); m.material.opacity=k; } else { m.material.opacity=Math.min(1,k*3); m.scale.setScalar(Math.max(0.03,m.scale.x*0.5+(0.03+0.48*k)*0.5)); } } }
+      if(u.fr===0){ m.scale.setScalar(m.scale.x*(1+dt*1.6)); m.material.opacity=k; } else { m.material.opacity=Math.min(1,k*3); m.scale.setScalar(Math.max(0.03,m.scale.x*0.5+(0.03+0.48*k)*0.5)); } } this._draw(); }
 };
 /* ============================ PLAYER (Rumble the dog) ============================ */
 const Player={
@@ -12412,11 +12417,8 @@ if(typeof spawnLumen==='function'){
   const _sl=spawnLumen;
   spawnLumen=function RR44_spawnLumen(x,y,z,kind){ const a=_sl.apply(this,arguments); try{ skinApple(a,kind||'lumen'); }catch(e){} return a; };
 }
-// particles → faceted debris shards with PBR shading
+// particle colours arrive as screen colours
 if(typeof Particles!=='undefined'){
-  const _pi=Particles.init;
-  Particles.init=function(){ _pi.apply(this,arguments); try{ const shard=new THREE.IcosahedronGeometry(.62,0);
-    this.pool.forEach(m=>{ m.geometry=shard; m.material=new THREE.MeshStandardMaterial({color:0xffffff,roughness:.55,flatShading:true}); m.material.userData.rr44=true; m.castShadow=false; }); }catch(e){} };
   const _sp=Particles.spawn;
   Particles.spawn=function(x,y,z,color,count,opts){ return _sp.call(this,x,y,z,new THREE.Color(color).convertSRGBToLinear().getHex(),count,opts); };
 }
