@@ -4221,7 +4221,7 @@ THREE.DefaultLoadingManager.setURLModifier(u=>(/^(\.\/)?assets\//.test(u)&&u.ind
 <script src="pace.js?v=2"></script>
 <script src="ambient.js?v=2"></script>
 <script src="vendor/meshopt_simplifier.js"></script>
-<script src="stream.js?v=6"></script>
+<script src="stream.js?v=7"></script>
 <script>
 /* three.js r128 post-processing (MIT, three.js authors) */
 if(window.THREE){
@@ -10029,7 +10029,7 @@ function createGroundDust(){
   if(dustEffects.length>28) return;
   for(let i=0;i<4;i++){
     const dm = new THREE.Mesh(
-      new THREE.CircleGeometry(0.4, 8),
+      createGroundDust.geo||(createGroundDust.geo=new THREE.CircleGeometry(0.4, 8)),
       new THREE.MeshBasicMaterial({color:0xddddcc,transparent:true,opacity:0.5,side:THREE.DoubleSide})
     );
     dm.rotation.x = -Math.PI/2;
@@ -20470,7 +20470,7 @@ body.rr64 #menu .r64mini svg{width:56%;height:56%}
 <script src="life.js?v=4"></script>
 <script src="chunks.js?v=3"></script>
 <script src="lod.js?v=4"></script>
-<script src="gfx.js?v=8"></script>
+<script src="gfx.js?v=9"></script>
 <script src="clean.js?v=3"></script>
 <script src="foes.js?v=2"></script>
 <script src="paper.js?v=6"></script>
