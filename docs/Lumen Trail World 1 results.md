@@ -10,6 +10,14 @@ Play, opening, 1-1, results, Next Stage / Visit Village / Replay, village, scarf
 - **Test as a new player:** add `?fresh` to the address. It uses its own save. `?fresh=reset` starts it over.
 - **Open every stage (test page only):** add `?unlock`. It opens stages, it does not finish them.
 
+## Three-minute walkthrough
+1. Open with `?fresh`, tap Play. Watch the Hearts blow away, or tap to skip.
+2. In 1-1, follow the small tracks off the wide clearing at about 350 m, before the river splits. Pip is there.
+3. Finish. The results name Pip only if he was found. Tap Visit Village.
+4. Walk to Pip, then Scarves: tap a colour to see it, buy it once you have the apples.
+5. Open the Book, then tap Play 1-2.
+6. To see the first Heart without playing 1-2 and 1-3: add `?fresh&unlock`, beat Thornback, tap Bring it home.
+
 ## Objectives
 
 | Stage | Star 1 | Star 2 | Star 3 | Friend | Hint |
@@ -46,7 +54,7 @@ All in software Chromium with touch emulation.
 | Check | Result |
 |---|---|
 | `node tools/test/progress.js`, `node tools/test/save.js` | Pass |
-| `village.py new`: the whole World 1 loop | 36 of 36 |
+| `village.py new`: the whole World 1 loop | 38 of 38 |
 | `village.py old`: existing player | 7 of 7 |
 | `village.py robust`: pause, fall, restart, quit, rotation, background, blocked storage, damaged save, speed test page | 17 of 17 |
 | `village.py memory`: ten village and stage round trips | Pass. From trip 3 to 9: 516 shapes, 68 textures, 116 shaders each time; script memory 211 to 212 MB |
