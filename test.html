@@ -23,7 +23,7 @@ if(location.protocol==='file:'){
 <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
 <link rel="manifest" href="manifest.json">
 <title>RUMBLE RUN — The Lumen Trail</title>
-<meta name="rr-build" content="test 35">
+<meta name="rr-build" content="test 36">
 <style>
   :root{
     --gold:#ffce4b; --gold-deep:#e89b1c; --teal:#3fd6c0; --teal-deep:#127e74;
@@ -4222,7 +4222,7 @@ THREE.DefaultLoadingManager.setURLModifier(u=>(/^(\.\/)?assets\//.test(u)&&u.ind
 <script src="pace.js?v=2"></script>
 <script src="ambient.js?v=2"></script>
 <script src="vendor/meshopt_simplifier.js"></script>
-<script src="stream.js?v=13"></script>
+<script src="stream.js?v=14"></script>
 <script>
 /* three.js r128 post-processing (MIT, three.js authors) */
 if(window.THREE){
@@ -12468,6 +12468,8 @@ initThree=function RR44_initThree(){
   applyQuality();
 };
 
+/* everything the 1.5 s sweep would convert, converted now: called while the loading card is up, so nothing is repainted a second into the run */
+RR.settle=()=>{ try{ upgradeTree(World.root,qual()!=='low'); (World.crates||[]).forEach(skinCrate); }catch(e){} };
 // per-frame visual update rides on the camera update (runs in play, death and level-complete states)
 const _updCam=updateCamera;
 let sweepT=0;
@@ -15438,7 +15440,7 @@ vec4 rrW = modelMatrix * mvPosition; rrW.xyz = rrWarp(rrW.xyz);
 mvPosition = viewMatrix * rrW; gl_Position = projectionMatrix * mvPosition;`).replace('vec4 mvPosition = modelViewMatrix * vec4( 0.0, 0.0, 0.0, 1.0 );','vec4 rrW = modelMatrix * vec4( 0.0, 0.0, 0.0, 1.0 ); rrW.xyz = rrWarp(rrW.xyz); vec4 mvPosition = viewMatrix * rrW;'); };
   m.customProgramCacheKey=function(){ return (prevKey?prevKey():'')+'|rrbend3'; }; m.needsUpdate=true; }
 function bendTree(root){ if(!root) return; root.traverse(o=>{ if(!(o.isMesh||o.isSprite||o.isPoints)) return; if(o.renderOrder<0) return; o.frustumCulled=false; const ms=Array.isArray(o.material)?o.material:[o.material]; ms.forEach(bendMat); if(BEND.on&&o.isMesh&&!BEND.nocut) try{ cutMesh(o); }catch(e){ if(!BEND.err){ BEND.err=String(e.stack||e); console.warn('[turns]',e); } } }); }
-window.RR_bendArt=bendTree;
+window.RR_bendArt=bendTree; window.RR_bendAll=()=>{ if(BEND.on) bendAll(); };
 /* bends bring scenery closer: big pieces shrink to the room they have, and nothing may stand between the camera and Rumble */
 function fitScenery(){ const L=[]; const look=o=>{ if(o.isInstancedMesh&&!o.userData.rrFit&&!o.userData.rrLodOf&&o.instanceMatrix.usage!==THREE.DynamicDrawUsage&&!/GRASS|footings|RRW|RRG|plank|Contact|Weather|pictures/i.test(o.name||'')&&!o.geometry.attributes.cell) L.push(o); for(const c of o.children) look(c); }; if(World.root) look(World.root); const A=scene.getObjectByName('AtlasScenery'); if(A) look(A); if(!L.length) return;
   const items=new Map(), M=new THREE.Matrix4(), V=new THREE.Vector3(); for(const o of L){ o.userData.rrFit=1; if(o.count<1&&!o.userData.poses) { delete o.userData.rrFit; continue; } const g=o.geometry; if(!g.boundingBox) g.computeBoundingBox(); const b=g.boundingBox, bx=Math.max(Math.abs(b.min.x),b.max.x,Math.abs(b.min.z),b.max.z), P=o.userData.poses, n=P?P.length:o.count, a=o.instanceMatrix.array; o.updateWorldMatrix(true,false);
@@ -18903,7 +18905,7 @@ body.rr64 #btnJump.pressed{box-shadow:0 1px 0 #a8580c,0 0 0 6px rgba(255,214,90,
     const col=el('div','col');
     col.appendChild(el('div','r64logo','<span><i class="paw">'+ICON.paw+'</i>RUMBLE</span><span>RUN</span>'));
     col.appendChild(el('div','r64sub r64title','The Lumen Trail'));
-    const actions=el('div','trailActions');col.append(actions);actions.appendChild(btn('gold play','Play Test 35',()=>click('playBtn')));
+    const actions=el('div','trailActions');col.append(actions);actions.appendChild(btn('gold play','Play Test 36',()=>click('playBtn')));
     actions.appendChild(btn('stage','Stage Select',()=>click('levelsBtn')));
     const minis=el('div','minis');
     const m1=el('button','r64mini',ICON.gear+'Settings'); m1.onclick=()=>click('settingsBtn');
@@ -20445,7 +20447,7 @@ body.rr64 #menu .r64mini svg{width:56%;height:56%}
 </style>
 <style>body.rr64 #menu .trailActions .play{font-size:min(2.7vw,5vh,34px)}</style>
 <script src="crush.js?v=2"></script>
-<script src="fair.js?v=2"></script>
+<script src="fair.js?v=3"></script>
 <script src="polish.js?v=4"></script>
 <script src="bosses.js?v=4"></script>
 <script src="worlds.js?v=5"></script>
@@ -20455,13 +20457,13 @@ body.rr64 #menu .r64mini svg{width:56%;height:56%}
 <script src="map.js?v=4"></script>
 <script src="maplife.js?v=2"></script>
 <script src="hero.js?v=4"></script>
-<script src="moments.js?v=4"></script>
+<script src="moments.js?v=5"></script>
 <script src="life.js?v=5"></script>
 <script src="chunks.js?v=3"></script>
 <script src="lod.js?v=11"></script>
-<script src="gfx.js?v=16"></script>
-<script src="clean.js?v=3"></script>
-<script src="foes.js?v=3"></script>
+<script src="gfx.js?v=17"></script>
+<script src="clean.js?v=4"></script>
+<script src="foes.js?v=4"></script>
 <script src="paper.js?v=6"></script>
 <script src="notes.js?v=1"></script>
 <script src="kits.js?v=5"></script>
