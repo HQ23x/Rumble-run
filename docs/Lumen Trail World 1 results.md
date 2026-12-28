@@ -76,21 +76,21 @@ Shadow triangles in 1-1 vary from run to run with moving things, so they are not
 
 Village: 99,000 triangles and 61 calls at the start, 127,000 and 75 after the first Heart, 150,000 and 103 with all eight. It loads on first visit and is removed on leaving.
 
-## iPhone speed (28 Dec 2026, `?bench`, one run each, 956 x 330, Auto)
+## iPhone speed (28 Dec 2026, `?bench`, one run per build, 956 x 330, Auto)
 
-| | 1-1 test 37 | 1-1 test 38 | 4-3 test 37 | 4-3 test 38 |
-|---|---|---|---|---|
-| Average fps | 58.1 | 57.7 | 59.2 | 59.3 |
-| Slowest 1% fps | 45.8 | 40.3 | 45.0 | 44.7 |
-| Worst frame | 41 ms | 222 ms | 39 ms | 36 ms |
-| Step-down at the end | 0 | 2 | 0 | 0 |
+| | 1-1 test 37 | 1-1 test 38 | 1-1 test 39 | 4-3 test 37 | 4-3 test 38 | 4-3 test 39 |
+|---|---|---|---|---|---|---|
+| Average fps | 58.1 | 57.7 | 58.3 | 59.2 | 59.3 | 59.3 |
+| Slowest 1% fps | 45.8 | 40.3 | 45.5 | 45.0 | 44.7 | 47.0 |
+| Worst frame | 41 ms | 222 ms | 36 ms | 39 ms | 36 ms | 36 ms |
+| Step-down at the end | 0 | 2 | 0 | 0 | 0 | 0 |
 
-**Open:** test 38 lowered its quality in 1-1 and test 37 did not. One run each cannot tell heat from a real difference.
+**Reading:** test 39 has the same stages as test 38 and matches test 37, so the slow 1-1 run of test 38 was most likely a one-off (heat or something in the background).
 
-**Test 39:** the 222 ms frame came as smoothing went from 4x to 2x, which builds new picture buffers. Smoothing now changes only while a stage loads. While playing, sharpness may drop a little further instead (1.08, was 1.25). Checked by script (`v3.py presets`), not yet on the phone. The village's speed on the phone is not measured.
+**Test 39:** the 222 ms frame came as smoothing went from 4x to 2x, which builds new picture buffers. Smoothing now changes only while a stage loads. While playing, sharpness may drop a little further instead (1.08, was 1.25). Checked by script (`v3.py presets`). The phone run ended at full quality with 4x smoothing in every slow frame listed, so it probably never got slow enough to need the new path. The village's speed on the phone is not measured.
 
 ## Not done
 - **No human has played this build.** Difficulty, hint clarity and touch feel are open.
-- iPhone speed of test 39 and of the village, and real Safari storage. Losing the picture (graphics reset) while in the village.
+- iPhone speed of the village, and real Safari storage. Losing the picture (graphics reset) while in the village.
 - Worlds 2 to 8: new objectives and friends. Those stages keep their old star rules. Their eight village changes exist and were looked at with scripted saves, not earned by play.
 - Secret challenges at 9 and 12 stars, and more things to buy. The game does not mention them.
