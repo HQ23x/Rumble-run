@@ -23,7 +23,7 @@ if(location.protocol==='file:'){
 <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
 <link rel="manifest" href="manifest.json">
 <title>RUMBLE RUN — The Lumen Trail</title>
-<meta name="rr-build" content="test 36">
+<meta name="rr-build" content="test 37">
 <style>
   :root{
     --gold:#ffce4b; --gold-deep:#e89b1c; --teal:#3fd6c0; --teal-deep:#127e74;
@@ -13938,10 +13938,14 @@ function lavaTex(){ const c=document.createElement('canvas'); c.width=c.height=1
 function addLava(speeds){ const len=World.length||300, ps=plats(); const minTop=Math.min(...ps.map(p=>p.top));
   const tex=lavaTex(); const m=new THREE.Mesh(new THREE.BoxGeometry(60,1,len+80), new THREE.MeshBasicMaterial({map:tex,color:0xffffff}));
   m.position.set(0,0,Z(len/2)); m.userData.rr45=true; World.root.add(m);
-  const glow=new THREE.Mesh(new THREE.PlaneGeometry(60,len+80), new THREE.MeshBasicMaterial({color:0xff6a20,transparent:true,opacity:.35,depthWrite:false}));
+  /* the route winds over itself, so only the stretch around Rumble may glow: a sheet as long as the stage would hang across the picture from another turn.
+     Its rows run from the far end to the start, ready cut for the turns; placeGlow picks the ones to draw */
+  const rows=Math.ceil((len+80)/3.4), gg=new THREE.PlaneGeometry(60,len+80,5,rows); gg.userData.rrCut=true;
+  const glow=new THREE.Mesh(gg, new THREE.MeshBasicMaterial({color:0xff6a20,transparent:true,opacity:.35,depthWrite:false})); glow.userData.rrRows={end:len+40,step:(len+80)/rows,rows,n:5*6};
   glow.rotation.x=-Math.PI/2; glow.position.set(0,.6,Z(len/2)); World.root.add(glow);
   const c=cps(); SP.lava={m,glow,tex,y:minTop-4,floor:minTop-4,speeds,cps:c,start:(c[0]||30),grace:0,best:0,idle:0}; placeLava(); }
-function placeLava(){ const L=SP.lava; L.m.position.y=L.y-.5; L.glow.position.y=L.y+.02; }
+function placeLava(){ const L=SP.lava; L.m.position.y=L.y-.5; L.glow.position.y=L.y+.02; placeGlow(L.glow); }
+function placeGlow(g){ const R=g.userData.rrRows, d=camera?-camera.position.z:0, at=q=>Math.max(0,Math.min(R.rows,(R.end-q)/R.step)), a=Math.floor(at(d+camera.far+12)), b=Math.ceil(at(d-32)); g.geometry.setDrawRange(a*R.n,(b-a)*R.n); }
 function lavaCap(d){ const ps=plats(); let mn=Infinity; for(const p of ps){ if(p.d1>d+4&&p.d0<d+30&&inCorr(p,3.5)) mn=Math.min(mn,p.top); } return mn===Infinity?Infinity:mn-.7; }
 function updateLava(dt){ const L=SP.lava; if(!L) return; const P0=Player, d=D(P0.pos.z);
   L.tex.offset.y+=dt*.05; L.tex.offset.x=Math.sin(performance.now()*.0003)*.05; L.glow.material.opacity=.28+.1*Math.sin(performance.now()*.004);
@@ -18905,7 +18909,7 @@ body.rr64 #btnJump.pressed{box-shadow:0 1px 0 #a8580c,0 0 0 6px rgba(255,214,90,
     const col=el('div','col');
     col.appendChild(el('div','r64logo','<span><i class="paw">'+ICON.paw+'</i>RUMBLE</span><span>RUN</span>'));
     col.appendChild(el('div','r64sub r64title','The Lumen Trail'));
-    const actions=el('div','trailActions');col.append(actions);actions.appendChild(btn('gold play','Play Test 36',()=>click('playBtn')));
+    const actions=el('div','trailActions');col.append(actions);actions.appendChild(btn('gold play','Play Test 37',()=>click('playBtn')));
     actions.appendChild(btn('stage','Stage Select',()=>click('levelsBtn')));
     const minis=el('div','minis');
     const m1=el('button','r64mini',ICON.gear+'Settings'); m1.onclick=()=>click('settingsBtn');
