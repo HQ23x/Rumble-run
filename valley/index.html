@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><base href="../">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="robots" content="noindex">
+<title>Rumble Run - test valley</title>
+<style>
+:root{--l:env(safe-area-inset-left,0px);--r:env(safe-area-inset-right,0px);--b:env(safe-area-inset-bottom,0px);--t:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+html,body{margin:0;height:100%;overflow:hidden;background:#9fd6ee;overscroll-behavior:none;touch-action:none;font:700 15px/1.25 ui-rounded,"SF Pro Rounded",system-ui,sans-serif;color:#fff6e6}
+canvas,#pad{position:fixed;inset:0;width:100%;height:100%;touch-action:none}
+.pill{position:fixed;top:calc(var(--t) + 10px);height:38px;padding:0 13px;border-radius:19px;background:#2a1a3dd9;border:2px solid #fff3dd;display:flex;align-items:center;gap:8px;color:inherit;font:inherit}
+#hud{left:calc(var(--l) + 14px)}#gear{right:calc(var(--r) + 14px);width:44px;height:44px;padding:0;justify-content:center;border-radius:50%;top:calc(var(--t) + 7px)}
+#hud i{width:13px;height:18px;border-radius:6px;background:#6b5b80;border:2px solid #b9a9cc}#hud i.on{background:#ffc040;border-color:#ffeab0}
+#hud b{min-width:20px}#hud .a{width:12px;height:12px;border-radius:50%;background:#e5352f;margin-left:6px}
+#stick{position:fixed;left:calc(var(--l) + 34px);bottom:calc(var(--b) + 26px);width:122px;height:122px;border-radius:50%;background:#2a1a3d66;border:3px solid #fff3ddcc;pointer-events:none}
+#knob{position:absolute;left:50%;top:50%;width:52px;height:52px;margin:-26px;border-radius:50%;background:#ffe2a0;border:3px solid #fff6e0}
+.btn{position:fixed;border-radius:50%;border:3px solid #fff3dd;display:flex;align-items:center;justify-content:center;font-weight:800;letter-spacing:.03em;touch-action:none;color:#2a1a3d}
+.btn.on{transform:scale(.93);filter:brightness(1.15)}
+#jump{right:calc(var(--r) + 34px);bottom:calc(var(--b) + 66px);width:100px;height:100px;background:#ffc23c;font-size:17px}
+#slide{right:calc(var(--r) + 132px);bottom:calc(var(--b) + 22px);width:74px;height:74px;background:#18a5b0;color:#fff;font-size:13px}
+#msg{position:fixed;left:50%;bottom:calc(var(--b) + 18px);transform:translateX(-50%);padding:7px 14px;border-radius:16px;background:#2a1a3dcc;font-size:14px;opacity:0;transition:opacity .35s;pointer-events:none;white-space:nowrap}#msg.on{opacity:1}
+#fps{position:fixed;left:50%;bottom:2px;transform:translateX(-50%);font:600 9px/1.3 ui-monospace,Menlo,monospace;color:#12303a;background:#ffffff55;border-radius:6px;padding:0 6px;pointer-events:none;white-space:nowrap}
+#menu{position:fixed;right:calc(var(--r) + 14px);top:calc(var(--t) + 58px);width:270px;padding:12px;border-radius:18px;background:#2a1a3df2;border:2px solid #fff3dd;display:none}#menu.on{display:block}
+#menu button{display:flex;justify-content:space-between;width:100%;min-height:44px;margin-top:6px;padding:0 13px;align-items:center;border-radius:12px;border:0;background:#4a3565;color:inherit;font:inherit}#menu button span{color:#ffd27a}#menu button:first-child{margin-top:0}
+#load{position:fixed;inset:0;background:#2a1a3d;display:flex;align-items:center;justify-content:center;font-size:18px;text-align:center;padding:24px;transition:opacity .4s;white-space:pre-line}#load.off{opacity:0;pointer-events:none}
+#turn{display:none;position:fixed;inset:0;background:#2a1a3d;align-items:center;justify-content:center;font-size:19px}
+@media(orientation:portrait) and (pointer:coarse){#turn{display:flex}}
+@media(pointer:fine){#stick,.btn{opacity:.55}}
+</style></head><body>
+<canvas id="game"></canvas><div id="pad"></div>
+<div id="stick"><div id="knob"></div></div><div class="btn" id="jump">JUMP</div><div class="btn" id="slide">SLIDE</div>
+<div class="pill" id="hud"><i></i><i></i><i></i><span class="a"></span><b id="apples">0</b><b id="time">0:00</b></div>
+<button class="pill" id="gear" aria-label="Settings"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></svg></button>
+<div id="menu"><button id="mAuto">Camera follows by itself<span></span></button><button id="mSpeed">Turning speed<span></span></button><button id="mFlip">Drag direction<span></span></button><button id="mAgain">Start again</button></div>
+<div id="msg" role="status"></div><div id="fps"></div><div id="load">Loading the valley</div><div id="turn">Turn your phone sideways</div>
+<script src="valley/three.min.js"></script><script src="valley/GLTFLoader.js"></script>
+<script src="valley/valley.js?v=1"></script><script src="valley/rumble.js?v=1"></script><script src="hero.js?v=5"></script><script>VALLEY.go()</script>
+</body></html>
