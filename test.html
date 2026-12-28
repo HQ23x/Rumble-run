@@ -23,7 +23,7 @@ if(location.protocol==='file:'){
 <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
 <link rel="manifest" href="manifest.json">
 <title>RUMBLE RUN — The Lumen Trail</title>
-<meta name="rr-build" content="test 37">
+<meta name="rr-build" content="test 38">
 <style>
   :root{
     --gold:#ffce4b; --gold-deep:#e89b1c; --teal:#3fd6c0; --teal-deep:#127e74;
@@ -429,7 +429,7 @@ if(location.protocol==='file:'){
     <h1>RUMBLE<br>RUN</h1>
     <div class="sub">THE LUMEN TRAIL</div>
   </div>
-  <div class="tagline">Help Rumble chase down Baron Rustbite & recover the stolen Lumens.<br><span style="opacity:.65;font-size:12px;">Build: 47.00 · worlds &amp; bosses</span></div>
+  <div class="tagline">Follow the Lumen Trail and bring the light home.<br><span style="opacity:.65;font-size:12px;">Build: 47.00 · worlds &amp; bosses</span></div>
   <div class="menu">
     <button class="btn" id="playBtn">▶ Play</button>
     <button class="btn secondary" id="levelsBtn">Level Select</button>
@@ -512,7 +512,7 @@ if(location.protocol==='file:'){
 <!-- ============== Game Over ============== -->
 <div class="screen scanlines vignette hidden" id="gameover">
   <div class="logo"><h1 style="font-size:clamp(30px,9vw,64px);color:var(--danger);">WIPED OUT</h1></div>
-  <div class="tagline">Baron Rustbite got away… this time.</div>
+  <div class="tagline">The trail is still waiting.</div>
   <div class="menu">
     <button class="btn" id="goRetry">↻ Try Again</button>
     <button class="btn ghost" id="goMenu">Quit to Menu</button>
@@ -4223,6 +4223,7 @@ THREE.DefaultLoadingManager.setURLModifier(u=>(/^(\.\/)?assets\//.test(u)&&u.ind
 <script src="ambient.js?v=2"></script>
 <script src="vendor/meshopt_simplifier.js"></script>
 <script src="stream.js?v=14"></script>
+<script src="progress.js?v=1"></script>
 <script>
 /* three.js r128 post-processing (MIT, three.js authors) */
 if(window.THREE){
@@ -5161,13 +5162,15 @@ const $=id=>document.getElementById(id);
 const TAU=Math.PI*2;
 
 /* ---------------- save / progress ---------------- */
-const SAVE_KEY='rumbleRun.save.v1';
+const SAVE_KEY='rumbleRun.save.v1'+(typeof location!=='undefined'&&/test/.test(location.pathname)&&/[?&]fresh/.test(location.search)?'.fresh':'');   // test page only: ?fresh plays as a new player with a save of its own, ?fresh=reset empties that one
 const SAVE_NS='rr2-test:';   // the test page keeps its own copy of the save; tools/golive.py empties this for the live page
+if(typeof location!=='undefined'&&/test/.test(location.pathname)&&/[?&]fresh=reset/.test(location.search)) try{ localStorage.removeItem(SAVE_NS+SAVE_KEY); history.replaceState(null,'',location.pathname+location.search.replace('fresh=reset','fresh')); }catch(e){}
 let mem={};   // whatever could not be written (private mode, storage full, blocked in a frame) lives here for this visit, and wins over the older copy on disk
 function lsGet(k){ if(k in mem) return mem[k]; try{ let v=localStorage.getItem(SAVE_NS+k); if(v===null&&SAVE_NS){ v=localStorage.getItem(k); if(v!==null) try{ localStorage.setItem(SAVE_NS+k,v); }catch(e){} } return v; }catch(e){ return null; } }
 function lsSet(k,v){ try{ localStorage.setItem(SAVE_NS+k,v); delete mem[k]; return true; }catch(e){ mem[k]=v; return false; } }
 const defaultSave={ unlocked:26, best:{}, settings:{
   volume:0.7, music:true, sfx:true, shake:true, touch:false, quality:'med' } };
+const SAVE_RAW=lsGet(SAVE_KEY);   // what was there before this visit: tells a new player from a returning one
 let save=loadSave();
 /* A damaged save never costs more than the damaged part: each value is checked on its own, good ones are kept, bad ones fall back.
    A save that cannot be read at all is set aside under '.damaged' before a new one is written over it. */
@@ -5326,7 +5329,7 @@ startMusic(theme){ this.stopMusic(); if(!this.started) return;
 const Input={ left:false,right:false,fwd:false,back:false,
   jumpPressed:false, spinPressed:false, slidePressed:false, dev:{key:{},touch:{},pad:{}},
   held(a){ return !!(this.dev.key[a]||this.dev.touch[a]||this.dev.pad[a]); },
-  press(d,a){ const was=this.held(a); this.dev[d][a]=true; if(!was&&Game.state==='play'&&!Player.dead) this[a+'Pressed']=true; },
+  press(d,a){ const was=this.held(a); this.dev[d][a]=true; if(!was&&(Game.state==='play'||Game.state==='village')&&!Player.dead) this[a+'Pressed']=true; },
   release(d,a){ this.dev[d][a]=false; },
   flush(){ this.jumpPressed=this.spinPressed=this.slidePressed=false; },
   drop(d){ this.dev[d]={}; if(d==='key') this.left=this.right=this.fwd=this.back=false; if(d==='touch') this.ax=this.az=0; if(d==='pad') this.gpAx=this.gpAz=0; },
@@ -10093,24 +10096,28 @@ const Game={
     $('hud').style.display = (id===null && (this.state==='play'))?'block':'none';
   },
   togglePause(){ if(this.state==='play'){ this.state='pause'; Audio2.stopMusic(); this.showScreen('pause'); $('touch').classList.remove('active'); }
-    else if(this.state==='pause'){ this.resume(); } },
+    else if(this.state==='pause'){ this.resume(); } else if(this.state==='village') RRVillage.back(); },
   resume(){ this.state='play'; this.showScreen(null); this.refreshTouch(); Audio2.resume(); Audio2.startMusic(LEVELS[this.levelIdx].theme); },
   refreshTouch(){ const m=S.touchMode, want = m==='on' || m!=='off' && matchMedia('(pointer:coarse)').matches;
-    $('touch').classList.toggle('active', want && this.state==='play'); },
+    $('touch').classList.toggle('active', want && (this.state==='play'||this.state==='village')); },
 
   /* everything that belongs to the attempt being left behind stops here. Delayed work remembers the attempt number and does nothing once it has changed */
   attempt:0, later(ms,f){ const a=this.attempt; return setTimeout(()=>{ if(a===this.attempt) f(); },ms); },
   endAttempt(){ this.attempt++; this.deathAnimTime=0; this.hitPause=0; this.shake=0; this.cameraMode='normal'; Input.flush(); const P=Player;
     P.dead=false; P.inputFrozen=false; P.invuln=0; P.hurtT=0; P.jumping=false; P.spinning=false; P.spinTimer=0; P.sliding=false; P.slideTimer=0; P.celebrate=0; P.vel&&P.vel.set(0,0,0); P.squash=1;
     if(P.group){ P.group.scale.setScalar(1); P.group.rotation.set(0,0,0); } if(P.spinDisc) P.spinDisc.visible=false; for(const fx of spinTrailPool){ fx.visible=false; fx._life=0; } },
-  start(idx){ this.levelIdx=idx; this.lives=3; this.beginLevel(true); },
+  /* every way into a stage comes through here, so this is where a locked one is refused */
+  start(idx){ const p=window.RRProg; if(p&&!p.canPlay(idx)){ if(window.RRNote) RRNote(p.why(p.idOf(idx)),'tip',2600); if(this.state==='menu') this.showScreen('levels'); return false; }
+    if(this.state==='village') RRVillage.leave(); this.levelIdx=idx; this.lives=3; this.beginLevel(true); return true; },
+  /* the village: a place of its own, outside the levels. o.story plays the opening, o.show the change that was just earned */
+  village(o){ document.body.classList.add('rrVeil'); const core=window.RRStream&&RRStream.prep?RRStream.prep(0,true):[]; return Promise.all([RR_loadVillage(),Promise.race([Promise.all(core),new Promise(r=>setTimeout(r,20000))])]).then(([v])=>{ if(this.state!=='village'){ this.endAttempt(); Audio2.stopMusic(); World.clear(); } this.showScreen(null); $('hud').style.display='none'; this.state='village'; document.body.classList.remove('r64dim','emberWin'); if(window.RRMoments&&RRMoments.clear) RRMoments.clear(); try{ v.enter(o||{}); }catch(e){ console.warn('[village]',e); v.leave(true); this.state='menu'; this.showScreen('menu'); throw e; } this.refreshTouch(); }).catch(e=>{ document.body.classList.remove('rrVeil'); throw e; }); },
   // each attempt starts from a clean score and death count; lives carry over on Restart/Replay (Start and Retry reset them to 3)
   beginLevel(flyover){ this.endAttempt(); const L=LEVELS[this.levelIdx]; this.score=0; this.deaths=0; if(!(this.lives>0)) this.lives=3;
     if(menuDiorama) menuDiorama.group.visible=false;
     buildLevel(this.levelIdx);
     this.hp=MAXHP; this.lumens=0; this.relics=0; this.crates=0; this.time=0; this.hintShown=0;
     this.shake=0; this.totalLumens=World.collectibles.filter(c=>c.kind!=='relic').length; this.totalRelics=World.collectibles.filter(c=>c.kind==='relic').length; this.damageTaken=0; this.maxCombo=1; this.resetCombo();
-    this.hitPause=0; this.cameraMode='normal'; $('floaters').innerHTML='';
+    this.hitPause=0; this.cameraMode='normal'; $('floaters').innerHTML=''; this.result=null; if(window.RRTrail) RRTrail.begin();
     { const bb=$('bossbar'); if(bb) bb.style.display='none'; currentBossBarWidth=100; bossBarFlash=0; }
     const sp=new THREE.Vector3(0,spawnSafeY(0,Z(2),0.5),Z(2)); this.startPos.copy(sp); this.checkpoint.copy(sp);
     if(!Player.group) Player.build();
@@ -10126,7 +10133,7 @@ const Game={
   restartLevel(){ this.beginLevel(); },
 
   setCheckpoint(p){ this.checkpoint.set(p.x, spawnSafeY(p.x,p.z,Math.max(0.5,(p.y||0.8)-0.3)), p.z); },
-  respawn(){ World.deltaRestore?.();if(this.levelIdx===0&&window.Valley)Valley.restore(); this.cameraMode='normal'; Player.reset(this.checkpoint); Player.invuln=1.2;
+  respawn(){ World.deltaRestore?.();if(this.levelIdx===0&&window.Valley)Valley.restore(); if(window.RRTrail) RRTrail.respawn(); this.cameraMode='normal'; Player.reset(this.checkpoint); Player.invuln=1.2;
     camera.position.set(this.checkpoint.x, this.checkpoint.y+5, this.checkpoint.z+8); },
 
   damage(){ if(this.state!=='play') return; this.hp--; this.damageTaken++; this.pulseHUD('health'); this.resetCombo(); this.updateHUD(); if(this.hp<=0) this.loseLife(); },
@@ -10164,13 +10171,10 @@ const Game={
     let stars=1;
     if(lumenPct>=0.50 || cratePct>=0.45) stars=2;
     if((lumenPct>=0.78 && cratePct>=0.55) || (lumenPct>=0.65 && this.relics>0)) stars=3;
-    // CHALLENGES: when a level has goals, each goal is one star, and stars add up across runs.
-    const GL=levelGoals(this.levelIdx); let goalHTML='', goalBits=0;
+    // World 1: each feat is one star, and stars add up across runs (progress.js). Other stages score apples and crates.
     const key='L'+this.levelIdx; const old=save.best[key]||{};
-    if(GL){ const res=GL.map(g=>g.check(this)); res.forEach((ok,i)=>{ if(ok) goalBits|=1<<i; });
-      const all=goalBits|(old.goals||0); stars=[0,1,2].filter(i=>all&(1<<i)).length;
-      goalHTML='<div class="goalList">'+GL.map((g,i)=>'<div class="goalRow'+(res[i]?' ok':(old.goals&(1<<i))?' had':'')+'"><i>'+(res[i]||(old.goals&(1<<i))?'★':'☆')+'</i><span>'+g.label+'</span><b>'+g.status(this)+'</b></div>').join('')+'</div>';
-      this.nextGoal=GL.find((g,i)=>!(all&(1<<i))); }
+    /* rescues, feats, Hearts and apples of this run go into the same save as the record below, and both are written together, before anything is shown */
+    const prog=this.result=window.RRTrail?RRTrail.finish():null; const GL=window.RRProg&&RRProgress.FEATS[RRProg.idOf(this.levelIdx)]||null; if(GL) stars=RRProg.stars(RRProg.idOf(this.levelIdx));
     save.unlocked=Math.max(save.unlocked, Math.min(LEVELS.length, this.levelIdx+2));
     const newBestScore=!old.score||final>old.score, newBestTime=!old.time||this.time<old.time, newBestStars=!old.stars||stars>old.stars;
     save.best[key]={
@@ -10183,18 +10187,18 @@ const Game={
       crates:Math.max(this.crates,old.crates||0),
       totalCrates:Math.max(crateTotal,old.totalCrates||0),
       noDamage:!!(old.noDamage||(this.damageTaken===0&&!this.deaths)),
-      goals:(old.goals||0)|goalBits,
+      goals:old.goals||0,
       obj:{lumens:this.totalLumens>0, crates:eligCrates>0, relic:(this.totalRelics||0)>0},   // what this stage offers
       allLumens:!!(old.allLumens||(this.totalLumens>0&&this.lumens>=this.totalLumens)),   // bonus apples from crates count toward the total
       allCrates:!!(old.allCrates||(eligCrates>0&&smashed>=eligCrates))
     };
-    persist();
+    this.saved=persist();
     const totalStars=Object.values(save.best||{}).reduce((a,b)=>a+(b.stars||0),0);
     const totalRelics=Object.values(save.best||{}).filter(b=>b.relic).length;
     const isFinal=window.RR_isFinal?RR_isFinal(this.levelIdx):this.levelIdx===LEVELS.length-1; const ctot=campaignTotals();
     $('completePanel').innerHTML=
       `<div class="big">${isFinal?'VICTORY! ':''}${'★'.repeat(stars)}${'☆'.repeat(3-stars)}</div>`+
-      line('Level',LEVELS[this.levelIdx].name)+ goalHTML+ (GL&&this.nextGoal?line('Next goal',this.nextGoal.label):'')+
+      line('Level',LEVELS[this.levelIdx].name)+
       line('Apples',`${this.lumens} / ${this.totalLumens}`)+ (eligCrates?line('Crates Smashed',`${smashed} / ${eligCrates}`):'')+
       ((this.totalRelics||0)>0?line('Golden Apple',this.relics>0?'Found':'Missing'):'')+ line('Max Combo','x'+this.maxCombo)+ line('Damage Taken',this.damageTaken)+
       ((newBestScore||newBestStars)?line('Record','New Best!'):'')+
@@ -10412,7 +10416,7 @@ function handleCrateContacts(){ const P=Player; const spinR=2.0;
     const dx=Math.abs(ox), dz=Math.abs(oz);
     if(!(dx<1.35 && dz<1.35 && Math.abs(dy)<2)) continue;
     if(c.type==='nitro'){ nitroDeath(c); continue; }
-    if(c.type==='bounce'){ if(P.vel.y<=0 && P.pos.y>m.y+0.15){ P.vel.y=TUNE.jump*1.25; P.pos.y=m.y+0.55; Audio2.bounce(); P.squash=0.7; c.userData.bounceT=0.2; setCrateHit(c,0.16);
+    if(c.type==='bounce'){ if(P.vel.y<=0 && P.pos.y>m.y+0.15){ P.vel.y=TUNE.jump*1.25; P.pos.y=m.y+0.55; Audio2.bounce(); if(window.RRTrail) RRTrail.bounce(c); P.squash=0.7; c.userData.bounceT=0.2; setCrateHit(c,0.16);
         Particles.spawn(m.x,m.y+0.55,m.z,0x2fd6c0,6,{spd:4,life:0.4}); } continue; }
     if(c.type==='tnt'){ if(P.vel.y<-1 && P.pos.y>m.y+0.3){ setCrateHit(c,0.22); triggerTNT(c); P.vel.y=TUNE.jump*0.35; } continue; }
     if((c.type==='exclaim'||c.type==='letter') && P.vel.y<=0 && P.pos.y>m.y+0.3){ breakCrate(c,false); P.vel.y=TUNE.jump*0.5; continue; }
@@ -10814,24 +10818,14 @@ function updateCamera(dt){ const P=Player;
   if(rimLight) rimLight.position.set(P.pos.x+7,P.pos.y+8,P.pos.z+10);
   if(warmFill) warmFill.position.set(P.pos.x-10,6,P.pos.z-14);
 }
-/* Level challenges: three goals per level, one star each. Stars are kept across runs, so different
-   runs can earn different stars (a careful run for apples, a fast one for the clock). */
-const GOALS={'1-1':{paws:3}};
-function levelGoals(idx){ const L=LEVELS[idx], G=L&&GOALS[(L.name||"").slice(0,3)]; if(!G) return null;
-  const relicN=()=>World.collectibles.filter(c=>c.kind==='relic').length, apT=g=>idx===0?Math.ceil(g.totalLumens*.75):g.totalLumens-relicN();
-  return [
-    {label:idx===0?'Collect '+apT(Game)+' apples':'Collect every apple', check:g=>g.lumens>=apT(g), status:g=>g.lumens+' / '+apT(g)},
-    {label:'Find the golden apple', check:g=>g.relics>0, status:g=>g.relics>0?'Found':'Hidden'},
-    {label:'Collect 3 golden paws',check:g=>(window.Valley?.count||0)>=G.paws,status:g=>(window.Valley?.count||0)+' / '+G.paws} ]; }
-function showGoalCard(idx){ let el=$('goalCard'); if(!el){ el=document.createElement('div'); el.id='goalCard'; document.body.appendChild(el);
+/* the three feats of a World 1 stage, shown on the fly-in. Words and records: progress.js */
+function showGoalCard(idx){ let el=$('goalCard'); const p=window.RRProg, id=p&&p.idOf(idx), F=p&&RRProgress.FEATS[id]; if(!F){ if(el) el.classList.remove('show'); return; } if(!el){ el=document.createElement('div'); el.id='goalCard'; document.body.appendChild(el);
     const st=document.createElement('style'); st.textContent=
     '#goalCard{position:fixed;left:50%;right:auto;top:calc(env(safe-area-inset-top,0px) + 62px);transform:translate(-50%,-12px);max-width:min(78vw,420px);opacity:0;transition:.45s;z-index:40;pointer-events:none;background:rgba(34,12,40,.66);backdrop-filter:blur(8px);border-radius:16px;padding:14px 18px;color:#fff;font-weight:800;min-width:240px;box-shadow:0 10px 30px rgba(0,0,0,.35)}'+
     '#goalCard.show{opacity:1;transform:translate(-50%,0)}#goalCard h4{margin:0 0 8px;font-size:13px;letter-spacing:.12em;color:#ffd84a}'+
-    '#goalCard div,.goalRow{display:flex;gap:10px;align-items:center;margin:5px 0;font-size:15px}#goalCard i,.goalRow i{font-style:normal;color:#ffd84a;width:18px}'+
-    '.goalList{margin:8px 0 10px}.goalRow{justify-content:flex-start}.goalRow span{flex:1;text-align:left}.goalRow b{opacity:.85}.goalRow.ok i{color:#ffe36a;text-shadow:0 0 10px #ffb400}.goalRow:not(.ok):not(.had){opacity:.65}';
+    '#goalCard div{display:flex;gap:10px;align-items:center;margin:5px 0;font-size:15px}#goalCard i{font-style:normal;color:#ffd84a;width:18px}';
     document.head.appendChild(st); }
-  const GL=levelGoals(idx); if(!GL){ el.classList.remove('show'); return; } const b=(save.best['L'+idx]||{}).goals||0;
-  el.innerHTML='<h4>CHALLENGES</h4>'+GL.map((g,i)=>'<div><i>'+(b&(1<<i)?'★':'☆')+'</i>'+g.label+'</div>').join('');
+  el.innerHTML='<h4>STARS</h4>'+F.map(q=>'<div><i>'+(p.has(id,q[0])?'★':'☆')+'</i>'+q[1]+'</div>').join('');
   el.classList.add('show'); clearTimeout(el._t); el._t=setTimeout(()=>el.classList.remove('show'),5200); }
 /* Intro flyover: before the first run of a level the camera sweeps from the far end of the course back
    to Rumble, so you see the level before you play it. Any key or tap skips it. */
@@ -10860,6 +10854,7 @@ function loop(){ requestAnimationFrame(loop);
   if(Game.hitPause>0){ Game.hitPause=Math.max(0,Game.hitPause-realDt); dt=0; }
   Particles.update(dt); updatePhase4Visuals(dt); updateTntLabels();
   pollGamepad();
+  if(Game.state==='village'){ RRVillage.frame(dt); return; }
   if(Game.state==='play'){
     Game.time+=dt; Game.tickCombo(dt);
     if(Game.deathAnimTime>0){
@@ -10869,7 +10864,7 @@ function loop(){ requestAnimationFrame(loop);
       updatePlayer(dt);
       if(!checkFallKillZones() && Player.pos.y<-8) Game.fallDeath();
       updateTriggers(dt);
-      updateChase(dt); updateEnemies(dt); updateBoss(dt); updateProjectiles(dt); updateCollectibles(dt); updateDecos(dt); updateBackground(dt);
+      updateChase(dt); updateEnemies(dt); updateBoss(dt); updateProjectiles(dt); updateCollectibles(dt); if(window.RRTrail) RRTrail.tick(dt); updateDecos(dt); updateBackground(dt);
       Player.updateAnim(dt); updateCamera(dt);
       const depth=-Player.pos.z;
       while(Game.hintShown<Game.hintQueue.length && depth>Game.hintQueue[Game.hintShown][0]){ Game.hint(Game.hintQueue[Game.hintShown][1]); Game.hintShown++; }
@@ -10991,9 +10986,11 @@ function enableLevelSelectHardScroll(){
   }
 }
 
+/* Play: a new player gets the opening and goes straight on to 1-1; everyone else goes on where the trail stops. When the whole trail is done, home */
+function playOn(){ const p=window.RRProg; if(!p) return Game.start(0); if(p.isNew()&&!p.seen('opening')) return Game.village({story:true}).catch(()=>Game.start(0)); const n=p.next(); if(n) return Game.start(p.at[n]); return Game.village().catch(()=>Game.showScreen('levels')); }
 function wireUI(){
    save.unlocked=LEVELS.length; persist();
-  $('playBtn').onclick=()=>{ Audio2.init(); Game.start(0); };
+  $('playBtn').onclick=()=>{ Audio2.init(); playOn(); };
   $('levelsBtn').onclick=()=>{ buildLevelGrid(); enableLevelSelectHardScroll(); Game.showScreen('levels'); setTimeout(()=>{ const g=$('levelGrid'); if(g) g.scrollTop=0; },0); };
   $('settingsBtn').onclick=()=>Game.showScreen('settings');
   $('howBtn').onclick=()=>Game.showScreen('how');
@@ -11001,8 +10998,8 @@ function wireUI(){
   $('settingsBack').onclick=()=>Game.showScreen(Game.state==='pause'?'pause':'menu');
   $('howBack').onclick=()=>Game.showScreen('menu');
   $('resetProg').onclick=()=>{ const n=Object.keys(save.best||{}).length; if(!n){ Game.toast('No records to reset'); return; }
-    if(!confirm('Reset all records? This clears best scores, stars and golden apples for '+n+' of '+LEVELS.length+' stages and cannot be undone.')) return;
-    save.unlocked=LEVELS.length; save.best={}; persist(); buildLevelGrid(); enableLevelSelectHardScroll(); Game.toast('Records reset — all '+LEVELS.length+' stages stay unlocked'); };
+    if(!confirm('Start over? This clears scores, stars, rescued friends, Hearts, apples and scarves, and cannot be undone.')) return;
+    save.unlocked=LEVELS.length; save.best={}; if(window.RRProg) RRProg.reset(); persist(); buildLevelGrid(); enableLevelSelectHardScroll(); Game.toast('Everything was reset'); };
   $('pauseBtn').onclick=()=>Game.togglePause();
   $('resumeBtn').onclick=()=>Game.resume();
   $('restartBtn').onclick=()=>Game.restartLevel();
@@ -14396,6 +14393,9 @@ buildLevel_1_1_LumenTrail=function(L){
  p=path(281,344,0,0,3,0,10,-6);trail(p,[285,290,297,304,311,318,325,332,338]);
  p=path(344,386,0,0,0,0,22);cp(p,349);box(p,364,-3);box(p,364,3);
  for(const side of [-1,1])apples(0,368,side*6.5,384,0,5);
+ // Pip's hollow: a flat side clearing off the wide one. Open towards the trail, no jump, nothing dangerous.
+ path(351,377,-13.6,-13.6,0,0,6.6);
+ if(window.RRTrail)RRTrail.place('1-1',{friend:{id:'pip',x:-14.2,y:0,d:369,ry:1.2,track:[[-3.2,349],[-6.4,353],[-9.8,359],[-13,366]],out:[-2,392]}});
  // Independent paths on opposite river banks. No compulsory collectible demands a U-turn.
  p=path(386,451,-6.5,-6.5,0,0,8,-2.7);trail(p,[389,397,405,413,421,429,437,445]);guard(p,416,1);box(p,440,-2);
  p=path(454,498,-6.5,-6.5,0,0,7,1.7,'wood');trail(p,[457,466,475,484,493]);
@@ -14868,6 +14868,8 @@ buildLevel_1_3_WaterfallChase=function(L){
  const stones=World.solids.filter(s=>s.kind==='falling').map(s=>[s,s.mesh.position.clone(),s.c.clone()]);
  World.deltaRestore=()=>{for(const [s,p,c] of stones){Object.assign(s.data,{fall:false,timer:0,vy:0});s.mesh.position.copy(p);s.mesh.visible=true;s.c.copy(c);if(!World.solids.includes(s))World.solids.push(s)}};
  lane(451,478,1,6,13,5);addCheckpoint(461,1,6);
+ if(window.RRTrail)RRTrail.place('1-3',{friend:{id:'ollie',x:-8,y:1,d:257,ry:1.3,track:[[-1.5,246],[-4,248.6],[-6.6,253]],out:[-1,272]},
+  wheels:[[-6.6,49,0],[8.2,143,0],[-4.7,312,5]],marks:[[2,396,6],[-3.8,408,6],[.8,420,6],[.4,432,6],[2.9,444,6]]});
  lane(478,495,3,4,9,4);lane(495,513,0,2,10,4);lane(513,556,0,0,16,8);
  for(let s of [-1,1]){elevCrate('mystery',s*4,528,0);flow(s*9.6,6,540,18,14,true,PI/2)}
  finish(556,546,0);
@@ -14889,6 +14891,13 @@ buildLevel_1_2_BouncewoodGrove=function(L){ const len=292;
   slab(169,3.2,1.5,4,4,TEX.wood); bonusZone(106,176,7);
   run(173,200,3,11); addCheckpoint(182,0,3);
   run(200,236,3,13); bonusZone(200,236,7); apples(-3,204,3,204,3,4);
+  // three marked springs on open ground: a miss costs nothing, walk back and start again
+  const pads=[187,197.5,208].map(d=>elevCrate('bounce',3.1,d,3)); for(const d of[192.2,202.7]) placeLumen({x:3.1,d,y:8.2});
+  // treetop lookout over the low path, one hop from the high branches; a fall lands on the path below
+  slab(132.5,-1.05,7.9,2.6,6.4,TEX.wood); for(const d of[131,134]) placeLumen({x:-1.05,d,y:9.2});
+  // Hazel's stumps, before the vines
+  slab(215,-4.4,4.4,2.6,2.6,TEX.wood); slab(219.6,-4.8,5.9,2.8,2.8,TEX.wood);
+  if(window.RRTrail)RRTrail.place('1-2',{friend:{id:'hazel',x:-4.8,y:5.9,y0:3,d:220,ry:.7,track:[[-.6,206],[-2.2,209],[-4,212.6]],out:[-1.5,232]},pads,padY:3,lookout:[-1.05,7.9,-132.5],flag:[-.2,135.2,7.9]});
   vineGap(236,244); branch(244,251,0,3,3.4); vineGap(251,259);
   const c={d:259,top:3,x:0,tex:TEX.grass,len,alt:1,L}; kRun(c,16); kFin(c,24); };
 
@@ -16269,7 +16278,7 @@ ARENAS.thornback={ name:'THORNBACK', theme:'jungle',
   for(let i=0;i<5;i++) spike(gate,[(i-2)*1.3,4.1,0],.8,.14,0x4a3e2a);
   const gm=new THREE.Mesh(BOX(),INVIS()); gm.scale.set(7,5,1); gm.position.set(0,2.5,Z(42.5)); gm.userData.rr44=true; World.root.add(gm); ARENA.gateSolid=World.addSolid(gm,gm.position,{x:3.5,y:2.5,z:.5},'wall',{}); ARENA.gateSolid.rr45=true; ARENA.gate=gate;
   ARENA.tint=skyTint();
-  addCheckpoint(6,-2.6,0); finish(92,86,0);
+  addCheckpoint(6,-2.6,0); finish(92,86,0); if(window.RRTrail)RRTrail.place('1-B',{});
   Game.hintQueue=[[3,'Thornback, the beetle king. Stand in front of a stump so he charges into it!'],[8,'When he\'s stuck, jump on his glowing back (or spin him).']];
   // the boss
   const m=thornbackModel(); m.scale.setScalar(1.15); m.position.set(0,0,cz-4); m.rotation.y=0; World.root.add(m); m.userData.rr44=true;
@@ -16295,7 +16304,7 @@ ARENAS.thornback={ name:'THORNBACK', theme:'jungle',
     if(b.st<=0){ const r=Math.random(); if(ph>=2&&r<(ph===3?.38:.32)) { b.state='dig'; b.st=.9; sfx('thud'); } else if(ph>=2&&r<.55){ b.state='roots'; b.st=.8; } else { b.state='windup'; b.st=ph===3?.65:.9; b.combo=ph===3?2:1; } } }
   else if(S==='windup'){ face(P0.pos.x,P0.pos.z,6); u.hornTip.material=b.st%0.2<.1?M(0xffffff,{emissive:0xffffff}):M(ACCENT,{emissive:0xff3a00,roughness:.3});
     if(Math.random()<dt*25) try{ Particles.spawn(b.pos.x-Math.sin(m.rotation.y)*2,.2,b.pos.z-Math.cos(m.rotation.y)*2,0x9a7a52,2,{spd:2.5,size:.12,life:.5,grav:-6}); }catch(_){}
-    if(b.st<=0){ b.state='charge'; b.st=2.2; b.dir.set(Math.sin(m.rotation.y),0,Math.cos(m.rotation.y)); b.speed=0; sfx('boom'); } }
+    if(b.st<=0){ b.state='charge'; b.charges=(b.charges||0)+1; b.st=2.2; b.dir.set(Math.sin(m.rotation.y),0,Math.cos(m.rotation.y)); b.speed=0; sfx('boom'); } }
   else if(S==='charge'){ b.speed=Math.min(ph===3?17:14.5,b.speed+dt*40); b.pos.addScaledVector(b.dir,b.speed*dt); Game.camShake(.05);
     if(Math.random()<dt*30) try{ Particles.spawn(b.pos.x,.2,b.pos.z,0x9a7a52,2,{spd:3,size:.14,life:.5,grav:-5}); }catch(_){}
     for(const s of ARENA.stumps){ if(!s.alive) continue; if(Math.hypot(b.pos.x+b.dir.x*2.6-s.x,b.pos.z+b.dir.z*2.6-s.z)<2.2){ this.stun(s); return; } }
@@ -17197,6 +17206,8 @@ C47.polishRumble=polishRumble; C47.polishEnemy=polishEnemy;
 function boot(){
   if(!window.THREE){ $('bootmsg').textContent="Couldn't load the 3D engine. Put three.min.js next to this file or connect to the internet, then reload."; return; }
   try{
+    /* progress is read before anything writes the save. The save as it was is put aside once, so the version before the village can be restored */
+    window.RRProg=RRProgress.create(LEVELS.map(L=>L.name)).attach(save,SAVE_RAW!==null); RRProg.dev=/[?&]bench/.test(location.search)||!!SAVE_NS&&/[?&]unlock/.test(location.search); if(RRProg.migrated&&lsGet(SAVE_KEY+'.before-village')===null) lsSet(SAVE_KEY+'.before-village',SAVE_RAW);
     initThree(); Particles.init(); setupTouch(); wireUI(); buildLevelGrid();
     Player.build(); Player.setVisible(false);
     buildMenuDiorama();
@@ -18813,6 +18824,7 @@ body.rr64 :is(#menu,#levels,#pause,#complete,#gameover).r64on::before, body.rr64
 .r64card .stars svg.on{fill:#ffc83a;filter:drop-shadow(0 1px 0 #a8580c);}
 .r64card.sel,.r64card:focus-visible{outline:none;border-color:#ffd84a;box-shadow:0 0 0 4px #ffb21e,0 0 26px rgba(255,190,40,.75),0 8px 0 #12081a;transform:translateY(-3px);}
 .r64card:active{transform:translateY(2px);}
+.r64card.shut .img{filter:grayscale(1) brightness(.55);} .r64card.shut .stars{font-size:clamp(10px,2.7vh,13px);font-weight:700;color:#7a5a5a;}
 .r64card.boss .img::after{content:"BOSS";position:relative;display:inline-block;margin:6px;padding:2px 8px;border-radius:8px;background:#c8243a;color:#fff;font:700 11px var(--ff);letter-spacing:.08em;}
 /* ---- PAUSE ---- */
 body.r64dim #game{filter:brightness(.5) saturate(.75) blur(2px);}
@@ -18835,6 +18847,9 @@ body.r64dim #hud,body.r64dim #touch,body.r64dim #goalCard,body.r64dim #levelIntr
 .r64res .lines div{display:flex;justify-content:space-between;border-bottom:1px dashed rgba(255,241,220,.18);padding:2px 0;} .r64res .lines b{color:#ffd84a;}
 .r64res .acts{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;width:100%;} .r64res .acts .r64b{font-size:clamp(14px,4vh,19px);padding:.5em 1.2em;} .r64res .acts .r64b.gold{font-size:clamp(16px,4.6vh,22px);padding:.5em 1.5em;}
 .r64res .msg{text-align:center;opacity:.85;font-weight:600;}
+.r64res .home{opacity:1;font-size:clamp(13px,3.9vh,18px);line-height:1.25;color:#fff3d2;} .r64res .home p{margin:0 0 2px;} .r64res .home p:first-child{font-size:1.12em;color:#ffe08a;} .r64res .warn{color:#ffb8a8;opacity:1;font-size:12px;}
+.r64res .feats{display:flex;flex-direction:column;gap:3px;align-self:center;font-size:clamp(12px,3.3vh,15px);font-weight:600;} .r64res .feats div{display:flex;gap:7px;align-items:center;opacity:.62;} .r64res .feats svg{fill:#6d4c76;width:1.15em;height:1.15em;} .r64res .feats .on{opacity:1;} .r64res .feats .on svg{fill:#ffc83a;} .r64res .feats .new span{color:#ffe08a;} .r64res .feats .new span::after{content:"new";margin-left:7px;padding:0 6px;border-radius:9px;background:#7fe3cf;color:#17303a;font-size:.78em;}
+.r64res .sum{display:flex;align-items:center;gap:5px;font-weight:600;font-size:clamp(12px,3.1vh,14px);opacity:.92;} .r64res .sum b{color:#ffd84a;} .r64res .acts{flex-wrap:nowrap!important;gap:8px!important;} .r64res .acts .r64b{white-space:nowrap;min-height:44px;padding:0 clamp(9px,1.3vw,18px)!important;font-size:clamp(12px,1.55vw,18px)!important;} .r64res .acts .ico{flex:none;width:44px;padding:0!important;} .r64home .play span{font-family:var(--fd)!important;} .r64home .play small{display:block;font:600 max(12px,.6em)/1.15 var(--ff)!important;letter-spacing:.01em;text-transform:none;opacity:.85;} 
 /* ---- SETTINGS / CONTROLS (engine panels, restyled) ---- */
 body.rr64 #settings,body.rr64 #how{background:radial-gradient(ellipse at 50% 120%,#4f2a58,#1b0d20 70%)!important;}
 body.rr64 :is(#settings,#how) .panel{background:linear-gradient(180deg,rgba(58,29,66,.97),rgba(34,16,40,.97))!important;border:3px solid rgba(255,241,220,.85)!important;border-radius:22px!important;color:var(--iv)!important;font-family:var(--ff)!important;max-height:calc(100vh - 24px);overflow:auto;}
@@ -18909,18 +18924,20 @@ body.rr64 #btnJump.pressed{box-shadow:0 1px 0 #a8580c,0 0 0 6px rgba(255,214,90,
     const col=el('div','col');
     col.appendChild(el('div','r64logo','<span><i class="paw">'+ICON.paw+'</i>RUMBLE</span><span>RUN</span>'));
     col.appendChild(el('div','r64sub r64title','The Lumen Trail'));
-    const actions=el('div','trailActions');col.append(actions);actions.appendChild(btn('gold play','Play Test 37',()=>click('playBtn')));
+    const actions=el('div','trailActions');col.append(actions);const play=btn('gold play','Play Test 38',()=>click('playBtn')), first=play.textContent; actions.appendChild(play);
     actions.appendChild(btn('stage','Stage Select',()=>click('levelsBtn')));
+    R64.home=()=>{ const p=window.RRProg; if(!p) return; if(window.RRHero) RRHero.scarf(p.scarf().col); const n=p.next(), fresh=p.isNew(); play.innerHTML=fresh?first:n?'<span>Continue<small>'+(n==='1-1'?'1-1 ':'')+LEVELS[p.at[n]].name.replace(/^Baron/,'4-B Baron')+'</small></span>':'Village'; vil.style.display=fresh?'none':''; };
     const minis=el('div','minis');
     const m1=el('button','r64mini',ICON.gear+'Settings'); m1.onclick=()=>click('settingsBtn');
     const m2=el('button','r64mini',ICON.pad+'Controls'); m2.onclick=()=>click('howBtn');
-    m1.title='Settings';m2.title='Controls';minis.append(m1,m2); col.appendChild(minis); L.appendChild(col); }
+    const vil=el('button','r64mini vil','<svg viewBox="0 0 32 32"><path d="M16 3c4 0 7 2.6 7.4 6 2.6.7 4.6 2.9 4.6 5.6 0 3.3-2.9 5.9-6.5 5.9h-3.700V28h-3.600v-7.500h-3.700C6.900 20.500 4 17.900 4 14.600c0-2.700 2-4.900 4.600-5.600C9 5.600 12 3 16 3z"/></svg>Village'); vil.onclick=()=>{ try{ Audio2.init(); }catch(_){} Game.village().catch(()=>{ if(window.RRNote) RRNote('The village could not be loaded. Try again.','bad',2600); }); };
+    m1.title='Settings';m2.title='Controls';vil.title='Village';minis.append(vil,m1,m2); m1.setAttribute('aria-label','Settings'); m2.setAttribute('aria-label','Controls'); vil.setAttribute('aria-label','Village'); col.appendChild(minis); L.appendChild(col); }
 
   /* ---------- STAGE SELECT ---------- */
   function worlds(){ const R=(window.RR_route?RR_route():LEVELS.map((_,i)=>i)); const W=[];
     R.forEach(i=>{ const Lv=LEVELS[i]; let name=Lv.world||'World'; if(name==='Finale'&&W.length) name=W[W.length-1].name;
       let w=W.find(x=>x.name===name); if(!w){ w={name,theme:Lv.theme,ids:[]}; W.push(w); } w.ids.push(i); });
-    const T=LEVELS.map((L,i)=>L.gbx?i:-1).filter(i=>i>=0); if(T.length) W.push({name:'Test Levels',theme:'jungle',ids:T});   /* GBX concept-art test levels, outside the campaign */
+    const T=LEVELS.map((L,i)=>L.gbx?i:-1).filter(i=>i>=0); if(T.length&&(!window.RRProg||RRProg.can(null))) W.push({name:'Test Levels',theme:'jungle',ids:T});   /* GBX concept-art test levels, outside the campaign */
     return W; }
   R64.worlds=worlds;
   function buildStages(){ const L=layer('levels','r64stages'); if(!L) return;
@@ -18947,7 +18964,8 @@ body.rr64 #btnJump.pressed{box-shadow:0 1px 0 #a8580c,0 0 0 6px rgba(255,214,90,
       const c=el('button','r64card'+(boss?' boss':'')+(i===last?' sel':''));
       const title=Lv.name.replace(/^\S+\s+/,'').replace(/ Finale$/,'');
       c.innerHTML='<div class="img" style="background-image:url(assets/ui/stages/'+(k==='Bar'?'Bar':k)+'.jpg'+VER()+')"></div><div class="txt"><b>'+(k==='Bar'?'4-B':k)+'</b><span>'+title+'</span><div class="stars">'+starsHTML((bs&&bs.stars)||0)+'</div></div>';
-      c.onclick=()=>{ try{ Audio2.init(); }catch(_){} $('levels').classList.add('hidden'); Game.start(i); };
+      const shut=window.RRProg&&!RRProg.canPlay(i); if(shut){ c.classList.add('shut'); c.querySelector('.stars').textContent=RRProg.why(RRProg.idOf(i)); c.setAttribute('aria-disabled','true'); }
+      c.onclick=()=>{ if(shut) return; try{ Audio2.init(); }catch(_){} $('levels').classList.add('hidden'); Game.start(i); };
       c.addEventListener('pointerenter',()=>{ cards.querySelectorAll('.sel').forEach(x=>x.classList.remove('sel')); c.classList.add('sel'); });
       cards.appendChild(c); });
     const sel=cards.querySelector('.sel')||cards.firstChild; if(sel){ sel.classList.add('sel'); sel.scrollIntoView({inline:'center',block:'nearest'}); }
@@ -18969,21 +18987,27 @@ body.rr64 #btnJump.pressed{box-shadow:0 1px 0 #a8580c,0 0 0 6px rgba(255,214,90,
       side.appendChild(btn('','Restart Stage',()=>click('restartBtn')));
       const links=el('div','links'); links.appendChild(btn('plain',ICON.gear+'Settings',()=>click('pauseSettings'))); links.appendChild(btn('plain',ICON.exit+'Quit to Title',()=>click('quitBtn'))); side.appendChild(links); L.appendChild(side); }
     const Lv=LEVELS[Game.levelIdx]||{name:''}; L.querySelector('.stg').textContent=Lv.name.replace(/^\S+\s+/,'');
-    L.querySelector('.r64obj').innerHTML=objectives(); }
+    const p=window.RRProg, id=p&&p.idOf(Game.levelIdx), F=p&&RRProgress.FEATS[id], now=Game.run&&Game.run.feats; L.querySelector('.r64obj').innerHTML=(F?F.slice(1).map(f=>'<div class="'+(p.has(id,f[0])||now&&now.has(f[0])?'ok':'')+'">'+ICON.star+f[1]+'</div>').join(''):'')+objectives(); }
 
   /* ---------- RESULTS / GAME OVER ---------- */
-  function buildComplete(){ const L=layer('complete','r64res'); if(!L) return; L.innerHTML='';
+  function buildComplete(){ const L=layer('complete','r64res'); if(!L) return; L.innerHTML=''; const p=window.RRProg, id=p&&p.idOf(Game.levelIdx), F=p&&RRProgress.FEATS[id], q=Game.result;
     const card=el('div','card r64panel'); const t=$('rrClearTitle'); card.appendChild(el('h2','r64title',(t?t.textContent:'Stage Clear').replace(/\s+/g,' ').trim()));
-    const big=document.querySelector('#completePanel .big'); const stars=big?(big.textContent.match(/★/g)||[]).length:((bestOf(Game.levelIdx)||{}).stars||0);   /* this run's stars, as the engine scored them */ card.appendChild(el('div','bigstars',starsHTML(stars)));
-    const rows=[...document.querySelectorAll('#completePanel .scoreLine')].map(r=>'<div><span>'+(r.children[0]?r.children[0].textContent:'')+'</span><b>'+(r.children[1]?r.children[1].textContent:'')+'</b></div>').join('');
-    if(rows) card.appendChild(el('div','lines',rows));
-    if(Game.levelIdx===0&&window.Valley)card.appendChild(el('div','msg','Golden paws  '+Valley.count+' / 3'));
-    const acts=el('div','acts'), nb=$('nextBtn'), hasNext=nb&&nb.style.display!=='none';
-    if(hasNext){ acts.appendChild(btn('gold',(nb.textContent||'Next').replace(/[▶›]/g,'').trim()||'Next Stage',()=>click('nextBtn'))); acts.appendChild(btn('',ICON.restart+'Replay',()=>click('replayBtn'))); }
-    else acts.appendChild(btn('gold',ICON.restart+'Replay',()=>click('replayBtn')));
-    acts.appendChild(btn('',ICON.exit+'Title',()=>click('completeMenu'))); card.appendChild(acts); L.appendChild(card); }
+    const big=document.querySelector('#completePanel .big'); const stars=big?(big.textContent.match(/★/g)||[]).length:((bestOf(Game.levelIdx)||{}).stars||0);   /* as the engine scored them */ card.appendChild(el('div','bigstars',starsHTML(stars)));
+    if(q){ const m=changed(q); card.appendChild(el('div','msg home',m.map(x=>'<p>'+x+'</p>').join(''))); }
+    if(Game.saved===false) card.appendChild(el('div','msg warn','This device is not letting the game save. Your progress lasts until you close the page.'));
+    if(F){ card.appendChild(el('div','feats',F.map(f=>{ const on=p.has(id,f[0]), nw=q&&q.feats.includes(f[0]); return '<div class="'+(on?'on':'')+(nw?' new':'')+'">'+ICON.star+'<span>'+f[1]+'</span></div>'; }).join(''))); card.appendChild(el('div','sum',ICON.apple+'<b>'+Game.lumens+'</b> / '+Game.totalLumens+(q?' &nbsp;·&nbsp; '+p.data().apples+' saved':'')+' &nbsp;·&nbsp; Score <b>'+Game.score+'</b>'+(Game.levelIdx===0&&window.Valley?' &nbsp;·&nbsp; Golden paws '+Valley.count+' / 3':''))); card.classList.add('w1'); }
+    else { const rows=[...document.querySelectorAll('#completePanel .scoreLine')].map(r=>'<div><span>'+(r.children[0]?r.children[0].textContent:'')+'</span><b>'+(r.children[1]?r.children[1].textContent:'')+'</b></div>').join(''); if(rows) card.appendChild(el('div','lines',rows)); }
+    const acts=el('div','acts'), nb=$('nextBtn'), hasNext=nb&&nb.style.display!=='none', heart=q&&q.heart>=0, goV=()=>Game.village({show:q}).catch(()=>{ if(window.RRNote) RRNote('The village could not be loaded. Try again.','bad',2600); });
+    if(heart) acts.appendChild(btn('gold','Bring it home',goV)); if(hasNext) acts.appendChild(btn(heart?'':'gold','Next Stage',()=>click('nextBtn'))); if(q&&!heart) acts.appendChild(btn('','Visit Village',goV));
+    acts.appendChild(btn(hasNext||heart?'':'gold',ICON.restart+'Replay',()=>click('replayBtn'))); { const x=btn('ico',ICON.exit,()=>click('completeMenu')); x.title='Title'; x.setAttribute('aria-label','Title'); acts.appendChild(x); } card.appendChild(acts); L.appendChild(card); }
+  /* what this run changed at home, in plain words. Only what really happened */
+  const ORD=['first','second','third','fourth','fifth','sixth','seventh','eighth'];
+  function changed(q){ const p=window.RRProg, D=RRProgress, m=[]; for(const f of q.friends) m.push(D.FRIENDS[f].name+' made it home.'); const n=p.mainCleared();
+    if(q.heart>=0) m.push('The '+ORD[q.heart]+' Heart is yours. '+D.HEARTS[q.heart].gift); else if(q.first&&/^[1-8]-[1-3]$/.test(q.stage)) m.push(n<=3?'The '+ORD[n-1]+' lantern is glowing.':'New flowers opened in the village.');
+    if(q.opened&&/-1$/.test(q.opened)) m.push('The road to '+LEVELS[p.at[q.opened]].world.replace(/ \/ .*/,'')+' is open.'); if(q.golden) m.push('A golden apple for the book.');
+    const lost=Object.keys(D.FRIENDS).find(f=>D.FRIENDS[f].stage===q.stage&&!p.friend(f)); if(lost) m.push('Someone is still out there. '+D.FRIENDS[lost].hint); if(!m.length) m.push(q.apples?q.apples+' more apples for the village.':'Home looks the same, but Rumble had fun.'); return m.slice(0,3); }
   function buildOver(){ const L=layer('gameover','r64res'); if(!L) return; if(L.dataset.ok) return; L.dataset.ok=1;
-    const card=el('div','card r64panel'); card.appendChild(el('h2','r64title','Wiped Out')); card.appendChild(el('div','msg','Baron Rustbite got away… this time.'));
+    const card=el('div','card r64panel'); card.appendChild(el('h2','r64title','Wiped Out')); card.appendChild(el('div','msg','The trail is still waiting.'));
     const acts=el('div','acts'); acts.appendChild(btn('gold',ICON.restart+'Try Again',()=>click('goRetry'))); acts.appendChild(btn('',ICON.exit+'Quit to Title',()=>click('goMenu')));
     card.appendChild(acts); L.appendChild(card); }
 
@@ -19026,7 +19050,7 @@ body.rr64 #btnJump.pressed{box-shadow:0 1px 0 #a8580c,0 0 0 6px rgba(255,214,90,
   /* ---------- screen hook ---------- */
   const _show=Game.showScreen.bind(Game);
   Game.showScreen=function(id){ const r=_show(id);
-    try{ if(id==='menu') buildHome(); if(id==='levels') buildStages(); if(id==='pause') buildPause(); if(id==='complete') buildComplete(); if(id==='gameover') buildOver();
+    try{ if(id==='menu'){ buildHome(); R64.home&&R64.home(); } if(id==='levels') buildStages(); if(id==='pause') buildPause(); if(id==='complete') buildComplete(); if(id==='gameover') buildOver();
       document.body.classList.toggle('emberWin',id==='complete');document.body.classList.toggle('r64dim',id==='pause'||id==='complete'||id==='gameover'||(id==='settings'&&Game.state==='pause'));
       if(id==='levels'){ const W=worlds(); const li=Game.levelIdx; const wi=W.findIndex(w=>w.ids.includes(li)); if(wi>=0&&!R64.pickedWorld){ R64.world=wi; buildStages(); } }
       const s=id&&$(id); if(s){ const f=s.querySelector('.r64 .gold, .r64card.sel'); if(f&&matchMedia('(pointer:fine)').matches) setTimeout(()=>{ try{ f.focus({preventScroll:true}); }catch(_){} },30); }
@@ -20458,10 +20482,10 @@ body.rr64 #menu .r64mini svg{width:56%;height:56%}
 <script src="look.js?v=9"></script>
 <script src="ground.js?v=6"></script>
 <script src="wild.js?v=5"></script>
-<script src="map.js?v=4"></script>
+<script src="map.js?v=5"></script>
 <script src="maplife.js?v=2"></script>
-<script src="hero.js?v=4"></script>
-<script src="moments.js?v=5"></script>
+<script src="hero.js?v=5"></script>
+<script src="moments.js?v=6"></script>
 <script src="life.js?v=5"></script>
 <script src="chunks.js?v=3"></script>
 <script src="lod.js?v=11"></script>
@@ -20471,7 +20495,13 @@ body.rr64 #menu .r64mini svg{width:56%;height:56%}
 <script src="paper.js?v=6"></script>
 <script src="notes.js?v=1"></script>
 <script src="kits.js?v=5"></script>
-<script src="garden.js?v=24"></script>
+<script src="garden.js?v=25"></script>
+<script src="trail.js?v=1"></script>
+<style>body::after{content:"";position:fixed;inset:0;z-index:9500;background:#1b0d20;opacity:0;pointer-events:none;transition:opacity .35s}body.rrVeil::after{opacity:1;pointer-events:auto;transition:none}</style>
+<script>
+/* the village is only downloaded when someone goes there */
+window.RR_loadVillage=()=>window.RRVillage?Promise.resolve(RRVillage):RR_loadVillage.p||(RR_loadVillage.p=new Promise((ok,no)=>{ const e=document.createElement('script'); e.src="village.js?v=1"; e.onload=()=>window.RRVillage?ok(RRVillage):no(new Error('village')); e.onerror=()=>no(new Error('village')); document.head.appendChild(e); }).catch(e=>{ RR_loadVillage.p=null; throw e; }));
+</script>
 <script>if(/[?&](fps|bench)/.test(location.search)) document.write('<script src="diag.js?v=5"><\/script>');</script>
 </body>
 </html>

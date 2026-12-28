@@ -1,0 +1,77 @@
+# Rumble Run: The Lumen Trail, World 1 (test 38)
+
+Branch `living-village`. **Not merged, not published.** `index.html`, `live/`, `fair.js` and `crush.js` are identical to `main`.
+
+**Base:** `main` at `d58fb71` (test 36: holds `pacing-v3` and the verified test 34 fixes) plus `3e2c1ef` (test 37: the pink haze fix in 4-3).
+
+## What is playable
+Play, opening, 1-1, results, Next Stage / Visit Village / Replay, village, scarf, Continue, 1-2, 1-3, Thornback, first Heart, World 2.
+
+- **Test as a new player:** add `?fresh` to the address. It uses its own save. `?fresh=reset` starts it over.
+- **Open every stage (test page only):** add `?unlock`. It opens stages, it does not finish them.
+
+## Objectives
+
+| Stage | Star 1 | Star 2 | Star 3 | Friend | Hint |
+|---|---|---|---|---|---|
+| 1-1 | Reach the gate | 80% of the apples on your path | Path behind the waterfall | Pip | Tracks off the wide clearing before the river splits |
+| 1-2 | Reach the gate | 3 marked springs in a row | Treetop lookout | Hazel | Tall stumps before the last vines |
+| 1-3 | Reach the gate | 3 water wheels | 5 paw marks in one crossing | Ollie | Left where the river paths meet |
+| 1-B | Beat Thornback | No damage | Before his 9th charge | none | none |
+
+Stars are kept for good and can come from different runs. Friends are counted apart from stars.
+
+### Substitutions
+| Brief | Built | Why |
+|---|---|---|
+| Thornback in three attack cycles | Before his 9th charge | He has 6 health and loses 1 per stun, so three cannot be done |
+| Marked bridge without falling | Step on all 5 marks in one crossing, a fall starts it over | Shows on screen what counts |
+| 80% of 1-1 apples | 80% of what one river side can reach (173 of 216) | The stage holds 237, but the river splits and nobody can pass both sides |
+
+### Reached by real movement
+Steered input with the game's own movement and collision, enemies' damage not judged: Pip and back, waterfall path, three springs, Hazel, lookout, three wheels, Ollie, five bridge marks. No falls. The vines at 236 to 259 m in 1-2 were crossed 4 times out of 4, and both 1-2 extras come before them. **Thornback's two feats were not reached by a player or robot**, only their counting was tested.
+
+## Apples and scarves
+One pass holds up to 216 (1-1), 123 (1-2) and 118 (1-3) apples. Scarves cost 120, 220 and 350, red is free, gold is for both golden apples of World 1. Colour only. An animal's rescue never costs apples.
+
+## Saves
+- New data sits in `save.prog` with a version number. The old fields keep their shape.
+- An existing player's save is copied aside before the first change (`.before-village`), and every stage stays open. No rescue or win is invented.
+- A win is stored before any animation, once per run.
+- **Rollback, tested:** the previous build opened a new save, won 1-3 and saved. Going forward again kept Pip, apples, scarf and the 1-3 win. To roll back, use the base commit. Nothing on the live game has to be undone.
+
+## Test results
+All in software Chromium with touch emulation.
+
+| Check | Result |
+|---|---|
+| `node tools/test/progress.js`, `node tools/test/save.js` | Pass |
+| `village.py new`: the whole World 1 loop | 36 of 36 |
+| `village.py old`: existing player | 7 of 7 |
+| `village.py robust`: pause, fall, restart, quit, rotation, background, blocked storage, damaged save, speed test page | 17 of 17 |
+| `village.py memory`: ten village and stage round trips | Pass. From trip 3 to 9: 516 shapes, 68 textures, 116 shaders each time; script memory 211 to 212 MB |
+| `v3.py stars, presets, tabs, recover`: older checks | Pass |
+| Layout at 956 x 330 and 956 x 386 | Looked at: title, results, village, book, scarves |
+
+In the scripted loop Rumble is placed next to things and the game does the rest.
+
+## Drawing work against the base
+Same points on the route, same settings, counted, not timed.
+
+| Average | 1-1 base | 1-1 new | 4-3 base | 4-3 new |
+|---|---|---|---|---|
+| Triangles, main picture | 231,000 | 230,000 | 177,500 | 177,500 |
+| Draw calls, main picture | 149 | 150 | 138 | 139 |
+| Draw calls, shadows | 39 | 38 | 43 | 43 |
+
+Shadow triangles in 1-1 vary from run to run with moving things, so they are not compared.
+
+Village: 99,000 triangles and 61 calls at the start, 127,000 and 75 after the first Heart, 150,000 and 103 with all eight. It loads on first visit and is removed on leaving.
+
+**iPhone speed is not measured.** Run `?bench` on the base and on this build, on the same phone.
+
+## Not done
+- **No human has played this build.** Difficulty, hint clarity and touch feel are open.
+- iPhone speed and real Safari storage. Losing the picture (graphics reset) while in the village.
+- Worlds 2 to 8: new objectives and friends. Those stages keep their old star rules. Their eight village changes exist and were looked at with scripted saves, not earned by play.
+- Secret challenges at 9 and 12 stars, and more things to buy. The game does not mention them.

@@ -13,12 +13,12 @@ MENU='typeof Game!=="undefined"&&typeof scene!=="undefined"&&scene&&Game.state==
 def ctx(b,w=956,h=330,**k):
     c=b.new_context(viewport={'width':w,'height':h},is_mobile=True,has_touch=True,user_agent=UA,**k);c.set_default_timeout(150000);return c
 def opn(c,q=''):
-    pg=c.new_page();pg.err=[];pg.on('pageerror',lambda e:pg.err.append(str(e)[:200]));pg.on('dialog',lambda d:d.accept());pg.goto(U+page+q);pg.wait_for_function(MENU);return pg
+    pg=c.new_page();pg.err=[];pg.on('pageerror',lambda e:pg.err.append(str(e)[:200]));pg.on('dialog',lambda d:d.accept());pg.goto(U+page+q);pg.wait_for_function(MENU);pg.evaluate("()=>{if(window.RRProg){RRProg.data().access='all';try{persist()}catch(e){}}}");return pg   # these checks jump between stages, so every stage is open
 LIST="()=>{const n=document.querySelector('#levels .r64world .name small').textContent;return [n,[...document.querySelectorAll('#levels .r64card')].map(c=>c.querySelectorAll('.stars svg.on').length)]}"
 def lst(pg,w=0):
     pg.evaluate("w=>{const R=RR64UI();R.pickedWorld=true;R.world=w;R.buildStages()}",w);return pg.evaluate(LIST)
 with sync_playwright() as p:
-    b=p.chromium.launch(args=['--use-gl=swiftshader','--enable-unsafe-swiftshader'])
+    b=p.chromium.launch(executable_path=os.environ.get('CHROME') or None,args=['--use-gl=swiftshader','--enable-unsafe-swiftshader'])
     if what=='stars':
         c=ctx(b);pg=opn(c);find="()=>{window.RR64UI=()=>window.R64||window.RR64||(window.RR44&&RR44.R64)}";pg.evaluate(find)
         if not pg.evaluate("!!RR64UI()"):print('no handle');sys.exit(2)
