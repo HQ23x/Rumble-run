@@ -23,7 +23,7 @@ if(location.protocol==='file:'){
 <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
 <link rel="manifest" href="manifest.json">
 <title>RUMBLE RUN — The Lumen Trail</title>
-<meta name="rr-build" content="test 38">
+<meta name="rr-build" content="test 39">
 <style>
   :root{
     --gold:#ffce4b; --gold-deep:#e89b1c; --teal:#3fd6c0; --teal-deep:#127e74;
@@ -18924,7 +18924,7 @@ body.rr64 #btnJump.pressed{box-shadow:0 1px 0 #a8580c,0 0 0 6px rgba(255,214,90,
     const col=el('div','col');
     col.appendChild(el('div','r64logo','<span><i class="paw">'+ICON.paw+'</i>RUMBLE</span><span>RUN</span>'));
     col.appendChild(el('div','r64sub r64title','The Lumen Trail'));
-    const actions=el('div','trailActions');col.append(actions);const play=btn('gold play','Play Test 38',()=>click('playBtn')), first=play.textContent; actions.appendChild(play);
+    const actions=el('div','trailActions');col.append(actions);const play=btn('gold play','Play Test 39',()=>click('playBtn')), first=play.textContent; actions.appendChild(play);
     actions.appendChild(btn('stage','Stage Select',()=>click('levelsBtn')));
     R64.home=()=>{ const p=window.RRProg; if(!p) return; if(window.RRHero) RRHero.scarf(p.scarf().col); const n=p.next(), fresh=p.isNew(); play.innerHTML=fresh?first:n?'<span>Continue<small>'+(n==='1-1'?'1-1 ':'')+LEVELS[p.at[n]].name.replace(/^Baron/,'4-B Baron')+'</small></span>':'Village'; vil.style.display=fresh?'none':''; };
     const minis=el('div','minis');
@@ -20489,7 +20489,7 @@ body.rr64 #menu .r64mini svg{width:56%;height:56%}
 <script src="life.js?v=5"></script>
 <script src="chunks.js?v=3"></script>
 <script src="lod.js?v=11"></script>
-<script src="gfx.js?v=17"></script>
+<script src="gfx.js?v=18"></script>
 <script src="clean.js?v=4"></script>
 <script src="foes.js?v=4"></script>
 <script src="paper.js?v=6"></script>
